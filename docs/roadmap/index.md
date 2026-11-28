@@ -38,7 +38,9 @@ longer run back to back. Work proceeds in this order:
 6. V6 Home (#119; done), with #120 the skeleton, #101 What's due cards, #104 R1 Question cards, #121
    the Question page and #102 notices.
 7. #105 R2 "Did this answer your question?" (delivered).
-8. Document intake: #106 D1 (the table construct), #17 and #18, #90, #9.
+8. Document intake (approved order, 2026-11-28): #133 ADR-0034 (the table construct and row-bearing Fill
+   targets), #106 (the table construct), #135 (the Super statement Fill target), then the MCP half
+   (#17, #134, #18), then #136 (the Exposure profile Fill target, with #90); #9 follows #135.
 9. #88 concentration and target gap, #6 the glide path, #89 asset-class returns (M4); V7 and V8.
 10. M5 Super import (#7, which keeps #8 and #10).
 
@@ -61,7 +63,8 @@ document, checks run, the owner confirming; a new provider's layout needs no cod
   synthetic statement fills the Super statement form with Investment options and a synthetic
   factsheet fills the Exposure profile form; profiles are authored and tested over MCP, proposed and
   activated by the owner; each fill reports what it read and what is left to type.
-- **Sub-issues of #95:** #106, #17, #18, #90, #9 (moved from M5); #19 stays optional.
+- **Sub-issues of #95:** #133 (ADR-0034), #106, #135, #17, #134, #18, #136, #90, #9 (moved from M5);
+  #19 stays optional.
 
 **In flight alongside:**
 - **Orientation** (inserted 2026-11-03): someone can open Finance360 cold and know why

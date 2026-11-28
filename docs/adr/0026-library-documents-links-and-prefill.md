@@ -1,8 +1,9 @@
 # 0026. Library: one document store, generic links, and pre-fill beside the source
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-11-08
 **Issue:** — (amends ADR-0019 section 7 and ADR-0024 sections 5, 7 and 8)
+**Amended by ADR-0034:** section 4's Fill target gains row groups (Investment options; one per Exposure Dimension).
 
 ## Context
 
@@ -101,6 +102,11 @@ Profiles stay data (ADR-0024): a profile's `target` must name a registered targe
 its form's. (As built: the owning capability declares its target as plain data, since it may not import
 Document intake, and `main.py` registers it before the profiles; a profile is validated when it registers.) A **new document variant is a new JSON profile for an existing target: no code**. A new
 target (a form) is code, and these will plateau.
+
+_Amended by ADR-0034 section 3: a target may also declare **row groups** (named columns with types and,
+for a closed vocabulary, its keys; and the row checks with their tolerances), and a profile's `tables`
+are validated against them on registration. Field types gain `date`; column types are `text`, `money`,
+`decimal` and `percent`._
 
 **One flow from either end.** Each target form accepts `?fromDocument=<id>`:
 

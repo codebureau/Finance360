@@ -1,8 +1,9 @@
 # 0027. Profile authoring through Claude Code and MCP: access tokens, a thin MCP server, proposed profiles
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-11-08
 **Issue:** — (amends ADR-0005, ADR-0010, ADR-0024 sections 3 and 6, ADR-0026 section 7)
+**Amended by ADR-0034:** `list_fill_targets` returns row groups and `test_profile` reports rows (section 2 tools table); nothing beyond what section 2 allows.
 
 ## Context
 
@@ -68,6 +69,9 @@ Developer slice; this ADR only specifies it.
   values (profiles hold none, ADR-0024 section 3). Any later tool is a new decision.
 - `test_profile` returns figures as text amounts (no more sensitive than the words already exported, and
   the "wrong number paired" failure needs them). It writes nothing, and the Reading is still never stored.
+- _Amended by ADR-0034 section 8: for tables it adds counts, each row's page and per-cell found state,
+  numeric cells as text amounts, mapped labels as vocabulary keys, and each row check's residual and
+  tolerance. It returns no text-cell content._
 
 ### 3. Access: a personal access token
 

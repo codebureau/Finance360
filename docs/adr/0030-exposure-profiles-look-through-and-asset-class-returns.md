@@ -3,6 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-11-22
 **Issue:** #82 (epic #5, M4 Look-through analytics; unblocks #83 to #88, #6 and #89)
+**Amended by ADR-0034:** section 3's `source` gains `document` (a factsheet fill).
 
 ## Context
 
@@ -61,8 +62,9 @@ owner.
   - `instrument_id`;
   - `as_at`: the date the published composition is as at;
   - `age_from`: nullable whole years, a glide-path band (section 7);
-  - provenance: `source` (`manual`, a registered Provider key, or `ai`, meaning AI-proposed and
-    owner-confirmed), `retrieved_on` (date), and `provenance_note` (required, as for Prices).
+  - provenance: `source` (`manual`, a registered Provider key, `ai`, meaning AI-proposed and
+    owner-confirmed, or `document`, read from a Library document by a Document profile and
+    owner-confirmed, ADR-0034 section 7), `retrieved_on` (date), and `provenance_note` (required, as for Prices).
 - **Children, immutable** (a correction writes new ones, as Super statement options do):
   - `exposure_weight` (`profile_id`, `dimension_key`, `label_key`, `weight_ppm`);
   - `exposure_reference` (`profile_id`, `instrument_id`, `weight_ppm`) (section 5).
