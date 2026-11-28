@@ -182,7 +182,8 @@ _Avoid_: Template, Mapping (on its own)
 
 **Document profile**:
 A saved description of one layout of a PDF or pasted-text document: the labels to look for, the
-sections they sit in, how a value pairs with its label, and the sums that must agree. Reading with it
+sections they sit in, how a value pairs with its label, the tables of repeated rows it reads, any
+mapping of a row's wording to a closed vocabulary, and the sums that must agree. Reading with it
 is deterministic. The counterpart of an Import profile for documents rather than column files; it may
 be shipped in a release or saved in the instance once the owner activates it. Claude Code (over MCP) or an
 optional in-app model may propose or repair one, never read a document itself (ADR-0024, ADR-0027).
@@ -196,9 +197,21 @@ _Avoid_: Draft (a draft is the unsaved JSON being tried), Pending
 
 **Reading**:
 What a Document profile finds in one document: the figures it found with where on the page, the figures
-it did not find, and the result of each check. Nothing is stored from a Reading until the owner
+it did not find, the rows of each table (each cell found or not), and the result of each check. Nothing is stored from a Reading until the owner
 confirms; confirming a Tax record's form or an Import's diff is that step. A Reading is not a record.
 _Avoid_: Extraction, Scan, Result
+
+**Table**:
+The construct in a Document profile that finds a header line in a document and reads one row per line
+beneath it, each cell paired to its column by position, into one Row group of the Fill target. A row it
+cannot read in full is reported and left to type, never guessed (ADR-0034).
+_Avoid_: Grid, Repeating section
+
+**Row group**:
+The repeated rows a Fill target accepts, with typed columns and the check on their total: a Super
+statement's Investment options, or one Exposure Dimension's weights. The target's domain owns the
+tolerance (ADR-0034).
+_Avoid_: List, Line items
 
 **FX rate**:
 A dated rate for one ordered currency pair, with source and provenance: units of the second currency
@@ -249,8 +262,8 @@ _Avoid_: Starting balance, Initial holdings
 
 **Exposure profile**:
 A dated breakdown of one Instrument across the Dimensions as exact percentage weights (parts per
-million), each stated Dimension summing to 100% within a stated tolerance, with its source (`manual`, a Provider, or
-`ai` confirmed by the owner) and retrieval date. Corrections supersede. A fund-of-funds' profile
+million), each stated Dimension summing to 100% within a stated tolerance, with its source (`manual`, a Provider,
+`ai` or `document`, the last two confirmed by the owner) and retrieval date. Corrections supersede. A fund-of-funds' profile
 references other Instruments by weight, possibly beside direct weights, and is resolved recursively;
 a super Investment option gets one through the Instrument it is mapped to (ADR-0030).
 _Avoid_: Allocation (that is a target or a mix), Composition, Holdings list
@@ -441,7 +454,7 @@ _Avoid_: Attachment, Reference
 
 **Fill target**:
 A form that a Reading can fill (the income statement, the Super statement), registered once with its
-fillable fields. A Document profile names the target it feeds; a new layout for an existing target needs
+fillable fields and any Row groups. A Document profile names the target it feeds; a new layout for an existing target needs
 no code (ADR-0026).
 _Avoid_: Template, Destination
 

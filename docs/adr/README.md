@@ -59,13 +59,14 @@ Superseding is explicit: the new ADR names what it supersedes, and the old one's
 | [0021](0021-ask-panel-and-ai-gateway-first-slice.md) | The Ask panel and the AI gateway's first slice | Proposed |
 | [0022](0022-captured-rule-figures-in-the-running-app.md) | Captured Rule figures: AI-guided capture in the running app | Accepted |
 | [0023](0023-ask-levels-search-first-ai-optional.md) | Ask levels: search first, AI optional | Proposed |
-| [0024](0024-document-intake-load-match-check-confirm.md) | Document intake: load, match, check, confirm | Proposed |
+| [0024](0024-document-intake-load-match-check-confirm.md) | Document intake: load, match, check, confirm | Accepted |
 | [0025](0025-super-statement-record.md) | Super statement: an Account's year, recorded under Accounts | Accepted |
-| [0026](0026-library-documents-links-and-prefill.md) | Library: one document store, generic links, and pre-fill beside the source | Proposed |
-| [0027](0027-profile-authoring-through-claude-code-and-mcp.md) | Profile authoring through Claude Code and MCP: access tokens, a thin MCP server, proposed profiles | Proposed |
+| [0026](0026-library-documents-links-and-prefill.md) | Library: one document store, generic links, and pre-fill beside the source | Accepted |
+| [0027](0027-profile-authoring-through-claude-code-and-mcp.md) | Profile authoring through Claude Code and MCP: access tokens, a thin MCP server, proposed profiles | Accepted |
 | [0028](0028-regular-deduction-from-super-line-debit.md) | Regular deduction from super: the Line debit | Proposed |
 | [0029](0029-household-facts-and-age-pension-means-test-in-the-projection.md) | Household facts for the Age Pension, and how the means test reads the projection | Accepted |
 | [0030](0030-exposure-profiles-look-through-and-asset-class-returns.md) | Exposure profiles, look-through lines and asset-class returns | Accepted |
 | [0031](0031-visual-layer-chart-kit-display-preferences-and-palette.md) | Visual layer: chart kit, switchable chart forms, Display preferences, palette and colour | Proposed |
 | [0032](0032-questions-readiness-ask-prompts-and-answer-ratings.md) | Questions as the navigation spine: readiness, the next step, Ask prompts and Answer ratings | Proposed |
 | [0033](0033-notices-recent-changes.md) | Notices: a small stored record of what a write moved, kept as Recent changes | Accepted |
+| [0034](0034-document-profile-tables-and-fill-targets-with-rows.md) | Document profile tables, and Fill targets that take rows | Accepted |

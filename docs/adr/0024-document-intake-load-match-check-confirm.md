@@ -1,8 +1,9 @@
 # 0024. Document intake: load, match, check, confirm
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-11-07
 **Issue:** — (part of the Tax planning epic; bears on the super-fund, overseas pension, payslip and image-import Importers)
+**Amended by ADR-0034:** the table construct (sections 3 and 9), rows in the Reading (section 4), and the Super statement as a pre-fill, not an Import (section 5).
 
 ## Context
 
@@ -116,6 +117,9 @@ cannot contain behaviour. The **matcher and its vocabulary are code and closed.*
 - **A profile holds no values and no personal text.** A label, a phrase or a section marker that contains a
   digit run of six or more characters is invalid on load. That keeps a name, an ABN or an account number
   from ever being saved inside a profile, which matters once AI proposes them (section 6).
+- _Amended by ADR-0034 sections 1, 2, 5 and 6: a profile may also hold `tables` (a header, typed columns
+  located by column bands, one row per Line, an optional label-to-vocabulary `map`); field and column
+  types gain `decimal`, `percent` and `date`; `sums` gain `minus`. Still closed, still data._
 
 **Where profiles live.** Shipped profiles are JSON files in a plug-in package, registered at start-up
 from `main.py` into `capabilities/documents/registry.py` (the Importer registry's shape). **Saved
@@ -155,6 +159,10 @@ required) and each check's result. Outcomes:
   An optional figure not found stays blank for typing.
 - **`ok`**: everything found and every check passed. Still not stored.
 
+_Amended by ADR-0034 section 4: a Reading also carries tables (rows, each cell found or not with its
+page, and row checks with a residual and the tolerance applied). A partial row is returned with its
+found cells filled and the rest named; a table crossing a page break is reported, not read._
+
 Sum disagreement is a warning with the figures filled rather than a failure, which refines "fail
 loudly": the values are exactly what the page states, so nothing is guessed, and refusing to show them
 would leave the owner no way to see why they disagree. the first consumer's outcome ("if the parts don't add up, the user
@@ -174,6 +182,9 @@ is warned") is this.
   attaches the same file through the existing Evidence endpoint (which re-hashes and stores it). If the
   attach fails the record exists without Evidence, the screen says so and offers a retry, and the Evidence
   health check (ADR-0019) already covers the rest. A discarded form stores nothing.
+- _Amended by ADR-0034 section 9: the Super statement is **not** an Import. It is a per-Account, per-year
+  record saved from its own form (ADR-0025), so a Reading pre-fills it as it does a Tax record (ADR-0026
+  section 4)._
 - **Canonical records (Valuations, Holdings, Transactions, a super-fund statement and any later statement): an Import.** A
   document Importer implements the **existing, unchanged Importer protocol**: `claims(content, name)` is
   "a profile claims this document" and `parse` is load, match and check, mapped to a `ParsedFile`.
@@ -287,13 +298,13 @@ audit or service), so purity is enforced, not hoped for. The Developer adds the 
    Needs ADR-0023 slice 2 (a model to configure) to be useful, but not to build.
 3. **Later, each its own issue:** the super-fund statement as a document Importer (it needs a **table construct** in the profile
    schema, header labels, column ranges and repeating rows, which is a closed addition to the schema and
-   matcher, decided when it is designed); payslips as another Tax-style pre-fill profile, one per
+   matcher, decided when it is designed; **decided in ADR-0034**); payslips as another Tax-style pre-fill profile, one per
    payroll layout, where slice 2 repairs earn their keep.
 
 **Do NOT build** (slice 1 or 2): OCR or image reading (the image-import path); a profile editor in the app; a visual
 profile designer; fuzzy label matching; regular expressions in profiles; profile "scripts" or any
 executable content; a CSV path through Document profiles; the table construct or row-repeating
-sections; payer blocks beyond what the income statement form takes; a second PDF library; stored Readings, staged
+sections (_now ADR-0034_); payer blocks beyond what the income statement form takes; a second PDF library; stored Readings, staged
 documents or an upload queue; a server-side temporary store of uploaded files; AI reading figures
 directly; AI on every upload; auto-saving a profile; matching more than the ATO income statement profile;
 payslip or super-fund profiles; a framework for plug-in document types (a profile is data and the matcher is
