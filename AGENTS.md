@@ -122,7 +122,7 @@ Commands marked *planned* don't exist yet; the issue that makes each real update
 keep them in step with the `Dockerfile`). Within each job the steps run in this order:
 
 1. **backend**: `uv sync --frozen` → `ruff check .` → `ruff format --check .` → `pyright` →
-   `pytest -m "not slow and not platform"` (tier 1) → `pytest -m slow` (tier 2, only when its
+   `pytest -n auto -m "not slow and not platform"` (tier 1, in parallel) → `pytest -m slow` (tier 2, only when its
    paths changed; see below) → `lint-imports` → `alembic upgrade head` →
    `alembic check` (against a temp `FINANCE360_DATA_DIR`; fails if a model change lacks a migration).
 2. **frontend** (in `frontend/`): `npm ci` → `npm run typecheck` → `npm run lint` → `npm test` →
