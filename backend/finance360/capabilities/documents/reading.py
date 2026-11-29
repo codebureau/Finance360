@@ -10,6 +10,8 @@ document**; a reason and a check message are fixed wording that names keys, neve
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
 
 from finance360.core.money import Money
 
@@ -37,6 +39,23 @@ NOT_AN_AMOUNT = "not_an_amount"
 NOT_A_YEAR = "not_a_year"
 NEGATIVE = "negative"
 TOO_LONG = "too_long"
+NOT_A_DATE = "not_a_date"
+NOT_A_NUMBER = "not_a_number"  # a decimal cell (units, a unit price) that is not one
+NOT_A_PERCENT = "not_a_percent"
+TOO_PRECISE = "too_precise"  # more decimal places than the target takes: never rounded
+OUT_OF_RANGE = "out_of_range"  # a percent above 100
+EMPTY = "empty"  # a cell with nothing in its column
+UNMAPPED_LABEL = "unmapped_label"  # a row's wording that the profile's map does not name
+
+#: Why a table was not found (ADR-0034 section 4).
+HEADER_NOT_FOUND = "header_not_found"
+NO_POSITIONS = "no_positions"  # pasted text has no page geometry
+NO_ROWS = "no_rows"
+TOO_MANY_ROWS = "too_many_rows"
+
+#: A table's status.
+TABLE_READ = "read"
+TABLE_NOT_FOUND = "not_found"
 
 #: Check results.
 AGREE = "agree"
@@ -55,7 +74,8 @@ class Part:
 @dataclass(frozen=True)
 class Found:
     key: str
-    value: Money | str | int  # Money for money, text for text, the year a period ends in for fy
+    #: Money for money, text for text, the year a period ends in for fy, a date for date.
+    value: Money | str | int | date
     page: int  # 1-based; 0 when the line was absent. A repeated figure: the first row's page
     label: str  # the profile's label variant that matched; empty when absent
     how: str = READ
@@ -79,6 +99,58 @@ class Check:
     #: Parts the document did not state that the sum counted as zero (the profile says so per
     #: field), so the person can see what the check assumed.
     assumed_zero: tuple[str, ...] = ()
+    #: A row check only (the target owns it): sum minus the target, signed integers in unit
+    #: (minor or ppm), and the tolerance allowed. None for any other check. The
+    #: residual is reported, never added to a row or taken out of one (ADR-0034 section 5).
+    residual: int | None = None
+    tolerance: int | None = None
+    unit: str | None = None
+
+
+@dataclass(frozen=True)
+class Box:
+    """A cell's words' extent on its page. Geometry, so floats are allowed (see model)."""
+
+    x0: float
+    x1: float
+    top: float
+    bottom: float
+
+
+@dataclass(frozen=True)
+class Cell:
+    key: str  # the column's key
+    found: bool
+    text: str  # as printed (whitespace-normalised); empty when the column had no word
+    #: Money, a Decimal, parts per million (an int) for a percent, or text; None when
+    #: not found. For a mapped text column, the vocabulary key chosen.
+    value: Money | Decimal | int | str | None
+    reason: str | None  # why it was not found
+    box: Box | None
+
+
+@dataclass(frozen=True)
+class RowRead:
+    index: int  # 0-based, in reading order
+    page: int  # 1-based
+    cells: tuple[Cell, ...]
+
+    @property
+    def partial(self) -> bool:
+        return any(not c.found for c in self.cells)
+
+
+@dataclass(frozen=True)
+class TableRead:
+    key: str
+    status: str  # TABLE_READ or TABLE_NOT_FOUND
+    reason: str | None
+    required: bool
+    rows: tuple[RowRead, ...]
+    #: Lines under the header that are not rows (a sub-heading, a wrapped name, a footer).
+    skipped_lines: int
+    #: The table's end is not on the header's page: only that page's rows are read.
+    crosses_page: bool
 
 
 @dataclass(frozen=True)
@@ -89,3 +161,4 @@ class Reading:
     found: tuple[Found, ...]
     not_found: tuple[NotFound, ...]
     checks: tuple[Check, ...]
+    tables: tuple[TableRead, ...] = ()

@@ -175,3 +175,29 @@ def register_income_statement_target() -> None:
             link_kind=fill_target.LINK_KIND,
         )
     )
+
+
+def register_super_statement_target() -> None:
+    """The ``position.super_statement`` Fill target (with its ``options`` row group), as
+    ``create_app`` registers it, for a test that builds no app."""
+    from finance360.capabilities.documents import registry as document_registry
+    from finance360.capabilities.position import super_statement_fill_target as fill
+
+    document_registry.register_target(
+        document_registry.FillTarget(
+            key=fill.KEY,
+            title=fill.TITLE,
+            fields=tuple(document_registry.TargetField(k, t) for k, t in fill.FIELDS),
+            has_period=fill.HAS_PERIOD,
+            link_kind=fill.LINK_KIND,
+            row_groups=tuple(
+                document_registry.RowGroup(
+                    g.key,
+                    g.title,
+                    tuple(document_registry.TargetColumn(*c) for c in g.columns),
+                    tuple(document_registry.RowCheck(*c) for c in g.checks),
+                )
+                for g in fill.ROW_GROUPS
+            ),
+        )
+    )

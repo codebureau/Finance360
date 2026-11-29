@@ -36,6 +36,10 @@ class Page:
 @dataclass(frozen=True)
 class Document:
     pages: tuple[Page, ...]
+    #: Whether word positions are real page geometry. A PDF loader sets it; pasted text has only a
+    #: character column, so a rule that needs positions (a table) reports "no positions" on it
+    #: (ADR-0034 section 1).
+    positional: bool = False
 
 
 @dataclass(frozen=True)

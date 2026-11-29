@@ -9,28 +9,23 @@ validated against its target when it registers, so a new document variant is a J
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from finance360.capabilities.documents.profile import (
+    COLUMN_TYPES,
+    TYPES,
+    Profile,
+    ProfileError,
+)
+from finance360.capabilities.documents.target import FillTarget as FillTarget
+from finance360.capabilities.documents.target import RowCheck as RowCheck
+from finance360.capabilities.documents.target import RowGroup as RowGroup
+from finance360.capabilities.documents.target import TargetColumn as TargetColumn
+from finance360.capabilities.documents.target import TargetField as TargetField
 
-from finance360.capabilities.documents.profile import TYPES, Profile, ProfileError
-
-
-@dataclass(frozen=True)
-class TargetField:
-    key: str
-    #: One of ``profile.TYPES``: ``money``, ``fy`` or ``text``.
-    type: str
-
-
-@dataclass(frozen=True)
-class FillTarget:
-    #: Such as ``tax.income_statement``: what a profile's ``target`` names.
-    key: str
-    title: str
-    fields: tuple[TargetField, ...]
-    #: Whether the form has a period (a financial year) that a Reading is checked against.
-    has_period: bool
-    #: The Link kind (``library`` registry key) the saved record gets its document under.
-    link_kind: str
+#: What a row check can be (ADR-0034 section 5) and the units its integers are in.
+CHECK_KINDS = ("sum_to_field", "sum_to_value")
+CHECK_UNITS = ("minor", "ppm")
+#: The column types a check can add up: money (minor units) and percent (parts per million).
+SUMMABLE = ("money", "percent")
 
 
 _TARGETS: dict[str, FillTarget] = {}
@@ -55,10 +50,41 @@ def register_target(target: FillTarget) -> None:
             raise ValueError(f"Fill target {target.key!r} field {f.key!r} has an unknown type")
     if len({f.key for f in target.fields}) != len(target.fields):
         raise ValueError(f"Fill target {target.key!r} repeats a field key")
+    _check_row_groups(target)
     existing = _TARGETS.get(target.key)
     if existing is not None and existing != target:
         raise ValueError(f"A Fill target is already registered under {target.key!r}")
     _TARGETS[target.key] = target
+
+
+def _check_row_groups(target: FillTarget) -> None:
+    where = f"Fill target {target.key!r}"
+    if len({g.key for g in target.row_groups}) != len(target.row_groups):
+        raise ValueError(f"{where} repeats a row group key")
+    fields = {f.key: f.type for f in target.fields}
+    for group in target.row_groups:
+        if len({c.key for c in group.columns}) != len(group.columns):
+            raise ValueError(f"{where} row group {group.key!r} repeats a column key")
+        columns = {c.key: c for c in group.columns}
+        for c in group.columns:
+            if c.type not in COLUMN_TYPES:
+                raise ValueError(f"{where} column {c.key!r} has an unknown type")
+            if c.vocabulary is not None and c.type != "text":
+                raise ValueError(f"{where} column {c.key!r} has a vocabulary but is not text")
+            if c.type == "decimal" and c.scale is None:
+                raise ValueError(f"{where} decimal column {c.key!r} has no scale")
+        for check in group.checks:
+            column = columns.get(check.column)
+            if column is None:
+                raise ValueError(f"{where} has a check on a missing column {check.column!r}")
+            if check.kind not in CHECK_KINDS or check.unit not in CHECK_UNITS:
+                raise ValueError(f"{where} has a check of an unknown kind or unit")
+            if column.type not in SUMMABLE or check.tolerance < 0:
+                raise ValueError(f"{where} has a check that cannot add up {check.column!r}")
+            if check.kind == "sum_to_field" and fields.get(check.field or "") != "money":
+                raise ValueError(f"{where} has a check naming a missing money field")
+            if check.kind == "sum_to_value" and check.value is None:
+                raise ValueError(f"{where} has a sum_to_value check with no value")
 
 
 def unregister_target(key: str) -> None:
@@ -94,6 +120,56 @@ def validate(profile: Profile) -> None:
                 f"The profile {profile.key!r} reads field {field.key!r} as {field.type}, "
                 f"but target {target.key!r} declares it as {declared[field.key]}."
             )
+    _validate_tables(profile, target)
+
+
+def _validate_tables(profile: Profile, target: FillTarget) -> None:
+    groups = {g.key: g for g in target.row_groups}
+    for table in profile.tables:
+        group = groups.get(table.key)
+        if group is None:
+            raise ProfileError(
+                f"The profile {profile.key!r} has table {table.key!r}, which target "
+                f"{target.key!r} has no row group for."
+            )
+        declared = {c.key: c for c in group.columns}
+        for column in table.columns:
+            want = declared.get(column.key)
+            if want is None:
+                raise ProfileError(
+                    f"Table {table.key!r} has column {column.key!r}, which row group "
+                    f"{group.key!r} does not have."
+                )
+            if want.type != column.type:
+                raise ProfileError(
+                    f"Table {table.key!r} reads column {column.key!r} as {column.type}, "
+                    f"but row group {group.key!r} declares it as {want.type}."
+                )
+            if want.vocabulary is not None:
+                if not column.map:
+                    raise ProfileError(
+                        f"Column {column.key!r} of table {table.key!r} needs a map: the target "
+                        "gives it a vocabulary."
+                    )
+                known = {k for k, _ in want.vocabulary}
+                for _, to in column.map:
+                    if to not in known:
+                        raise ProfileError(
+                            f"Column {column.key!r} of table {table.key!r} maps to {to!r}, "
+                            "which is not in the vocabulary."
+                        )
+            elif column.map:
+                raise ProfileError(
+                    f"Column {column.key!r} of table {table.key!r} has a map, but the target "
+                    "gives it no vocabulary."
+                )
+        present = {c.key for c in table.columns}
+        for c in group.columns:
+            if c.required and c.key not in present:
+                raise ProfileError(
+                    f"Table {table.key!r} lacks column {c.key!r}, which row group "
+                    f"{group.key!r} requires."
+                )
 
 
 def register(profile: Profile) -> None:

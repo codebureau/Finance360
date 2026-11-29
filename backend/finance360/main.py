@@ -78,6 +78,7 @@ from finance360.capabilities.position import derived as position_derived
 from finance360.capabilities.position import due as position_due
 from finance360.capabilities.position import link_kinds as position_link_kinds
 from finance360.capabilities.position import questions as position_questions
+from finance360.capabilities.position import super_statement_fill_target as super_fill_target
 from finance360.capabilities.position import super_statements as position_super_statements
 from finance360.capabilities.position import valuations as position_valuations
 from finance360.capabilities.projection import income_streams as projection_income_streams
@@ -347,6 +348,24 @@ def create_app(
             fields=tuple(document_profiles.TargetField(k, t) for k, t in tax_fill_target.FIELDS),
             has_period=tax_fill_target.HAS_PERIOD,
             link_kind=tax_fill_target.LINK_KIND,
+        )
+    )
+    document_profiles.register_target(
+        document_profiles.FillTarget(
+            key=super_fill_target.KEY,
+            title=super_fill_target.TITLE,
+            fields=tuple(document_profiles.TargetField(k, t) for k, t in super_fill_target.FIELDS),
+            has_period=super_fill_target.HAS_PERIOD,
+            link_kind=super_fill_target.LINK_KIND,
+            row_groups=tuple(
+                document_profiles.RowGroup(
+                    g.key,
+                    g.title,
+                    tuple(document_profiles.TargetColumn(*c) for c in g.columns),
+                    tuple(document_profiles.RowCheck(*c) for c in g.checks),
+                )
+                for g in super_fill_target.ROW_GROUPS
+            ),
         )
     )
     document_profiles.register(ATO_INCOME_STATEMENT)  # and Document profiles (ADR-0024)

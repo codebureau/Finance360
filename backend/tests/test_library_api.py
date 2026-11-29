@@ -43,6 +43,7 @@ SAMPLE_PDF = (
 ).read_bytes()
 RECEIPT_NAME = "sample_donation_receipt.txt"
 ATO_SAMPLE_NAME = "ato_income_statement_sample.pdf"
+SUPER_SAMPLE_NAME = "super_statement_sample.pdf"
 CTX = AuditContext("owner", "login:1", "test")
 
 
@@ -854,21 +855,24 @@ def test_the_fixture_adds_an_unlinked_document_and_keeps_the_receipt_linked(
     shutil.copytree(REPO / "fixtures" / "sample_household", data)
     with owner_client(create_app(settings_for(data))) as client:
         page = listed(client)
-        # The sample ATO statement is the test document of the fixture's Proposed profile.
+        # The sample ATO and super statements are the test documents of the fixture's two
+        # Proposed profiles.
         assert sorted(names(page)) == [
             ATO_SAMPLE_NAME,
             RECEIPT_NAME,
             "sample_savings_statement.txt",
+            SUPER_SAMPLE_NAME,
         ]
         assert sorted(names(listed(client, unlinked=True))) == [
             ATO_SAMPLE_NAME,
             "sample_savings_statement.txt",
+            SUPER_SAMPLE_NAME,
         ]
         assert names(listed(client, linked_kind="tax_record")) == [RECEIPT_NAME]
         assert names(listed(client, q="interest paid")) == ["sample_savings_statement.txt"]
-        assert client.get("/api/library/check").json() == {"checked": 3, "problems": []}
+        assert client.get("/api/library/check").json() == {"checked": 4, "problems": []}
     with owner_client(create_app(settings_for(data))) as again:  # a restart adds nothing
-        assert listed(again)["total"] == 3
+        assert listed(again)["total"] == 4
 
 
 def test_the_check_can_be_narrowed_to_one_records_documents(

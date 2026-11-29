@@ -20,7 +20,12 @@ import jsonschema
 
 from finance360.capabilities.documents.text import normalise
 
-TYPES = ("money", "fy", "text")
+TYPES = ("money", "fy", "text", "date")
+#: What a table column's cells can be (ADR-0034 section 2).
+COLUMN_TYPES = ("text", "money", "decimal", "percent")
+#: The most rows a table reads and the most columns a table may have (ADR-0034 section 1).
+MAX_ROWS = 100
+MAX_COLUMNS = 12
 #: The closed set of pairing rules (ADR-0024 section 3). ``below`` is added only if a real sample
 #: needs it.
 PAIRS = ("same_row", "next_line")
@@ -81,6 +86,52 @@ SCHEMA: dict[str, Any] = {
                 "properties": {
                     "total": _KEY,
                     "plus": {"type": "array", "minItems": 1, "maxItems": 20, "items": _KEY},
+                    "minus": {"type": "array", "maxItems": 20, "items": _KEY},
+                },
+            },
+        },
+        "tables": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["key", "columns"],
+                "properties": {
+                    "key": _KEY,
+                    "required": {"type": "boolean"},
+                    "section": _KEY,
+                    "end": {"type": "array", "maxItems": 10, "items": _TEXT},
+                    "columns": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": MAX_COLUMNS,
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": False,
+                            "required": ["key", "type", "header"],
+                            "properties": {
+                                "key": _KEY,
+                                "type": {"enum": list(COLUMN_TYPES)},
+                                "header": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "maxItems": 10,
+                                    "items": _TEXT,
+                                },
+                                "map": {
+                                    "type": "array",
+                                    "maxItems": 100,
+                                    "items": {
+                                        "type": "object",
+                                        "additionalProperties": False,
+                                        "required": ["text", "to"],
+                                        "properties": {"text": _TEXT, "to": _KEY},
+                                    },
+                                },
+                            },
+                        },
+                    },
                 },
             },
         },
@@ -121,6 +172,33 @@ class FieldSpec:
 class SumSpec:
     total: str
     plus: tuple[str, ...]
+    #: Parts subtracted: ``total = sum(plus) - sum(minus)`` (ADR-0034 section 5).
+    minus: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ColumnSpec:
+    """One column of a table: its cells' type, the header wording that locates it, and (for a
+    column the target gives a vocabulary) the wording-to-label ``map``."""
+
+    key: str
+    type: str
+    header: tuple[str, ...]
+    #: ``(printed wording, vocabulary key)`` pairs, matched on the whole cell, exactly.
+    map: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class TableSpec:
+    """A table: a header Line, then one row per Line beneath it (ADR-0034 section 1). ``key`` names
+    a row group of the profile's target."""
+
+    key: str
+    columns: tuple[ColumnSpec, ...]
+    section: str | None = None
+    #: The first Line that starts one of these ends the table.
+    end: tuple[str, ...] = ()
+    required: bool = False
 
 
 @dataclass(frozen=True)
@@ -133,6 +211,7 @@ class Profile:
     sections: tuple[Section, ...]
     fields: tuple[FieldSpec, ...]
     sums: tuple[SumSpec, ...]
+    tables: tuple[TableSpec, ...] = ()
 
 
 def _digit_run(text: str) -> bool:
@@ -166,7 +245,28 @@ def load_profile(raw: object) -> Profile:
         )
         for f in data["fields"]
     )
-    sums = tuple(SumSpec(s["total"], tuple(s["plus"])) for s in data.get("sums", []))
+    sums = tuple(
+        SumSpec(s["total"], tuple(s["plus"]), tuple(s.get("minus", [])))
+        for s in data.get("sums", [])
+    )
+    tables = tuple(
+        TableSpec(
+            t["key"],
+            tuple(
+                ColumnSpec(
+                    c["key"],
+                    c["type"],
+                    tuple(c["header"]),
+                    tuple((m["text"], m["to"]) for m in c.get("map", [])),
+                )
+                for c in t["columns"]
+            ),
+            t.get("section"),
+            tuple(t.get("end", [])),
+            t.get("required", False),
+        )
+        for t in data.get("tables", [])
+    )
     profile = Profile(
         data["key"],
         data["version"],
@@ -176,6 +276,7 @@ def load_profile(raw: object) -> Profile:
         sections,
         fields,
         sums,
+        tables,
     )
     _check(profile)
     return profile
@@ -187,6 +288,9 @@ def _check(profile: Profile) -> None:
         *(s.start for s in profile.sections),
         *(s.end for s in profile.sections if s.end),
         *(label for f in profile.fields for label in f.labels),
+        *(e for t in profile.tables for e in t.end),
+        *(h for t in profile.tables for c in t.columns for h in c.header),
+        *(text for t in profile.tables for c in t.columns for text, _ in c.map),
     ]
     for phrase in phrases:
         if _digit_run(phrase):
@@ -211,9 +315,31 @@ def _check(profile: Profile) -> None:
             raise ProfileError(f"Field '{f.key}' counts as zero in a sum, but is not money.")
     by_key = {f.key: f for f in profile.fields}
     for s in profile.sums:
-        for key in (s.total, *s.plus):
+        for key in (s.total, *s.plus, *s.minus):
             if key not in by_key or by_key[key].type != "money":
                 raise ProfileError(f"A sum names '{key}', which is not a money field.")
+    _check_tables(profile, section_keys)
+
+
+def _check_tables(profile: Profile, section_keys: set[str]) -> None:
+    """The table definitions, as far as the profile alone can tell (the registry checks them
+    against the target). Messages name keys, never wording."""
+    table_keys = [t.key for t in profile.tables]
+    if len(set(table_keys)) != len(table_keys):
+        raise ProfileError("The profile has two tables for one row group.")
+    for t in profile.tables:
+        if t.section is None and not t.end:
+            raise ProfileError(f"Table '{t.key}' has neither a section nor an end: no stated end.")
+        if t.section is not None and t.section not in section_keys:
+            raise ProfileError(f"Table '{t.key}' names a section the profile does not have.")
+        if len({c.key for c in t.columns}) != len(t.columns):
+            raise ProfileError(f"Table '{t.key}' repeats a column key.")
+        for c in t.columns:
+            if c.map and c.type != "text":
+                raise ProfileError(f"Column '{c.key}' of table '{t.key}' maps text, not a figure.")
+            texts = [normalise(text) for text, _ in c.map]
+            if len(set(texts)) != len(texts):
+                raise ProfileError(f"Column '{c.key}' of table '{t.key}' maps one wording twice.")
 
 
 def to_json(profile: Profile) -> dict[str, Any]:
@@ -247,5 +373,34 @@ def to_json(profile: Profile) -> dict[str, Any]:
         ]
     out["fields"] = fields
     if profile.sums:
-        out["sums"] = [{"total": s.total, "plus": list(s.plus)} for s in profile.sums]
+        out["sums"] = [
+            {
+                "total": s.total,
+                "plus": list(s.plus),
+                **({"minus": list(s.minus)} if s.minus else {}),
+            }
+            for s in profile.sums
+        ]
+    if profile.tables:
+        out["tables"] = [_table_json(t) for t in profile.tables]
     return out
+
+
+def _table_json(t: TableSpec) -> dict[str, Any]:
+    item: dict[str, Any] = {"key": t.key}
+    if t.required:
+        item["required"] = True
+    if t.section is not None:
+        item["section"] = t.section
+    if t.end:
+        item["end"] = list(t.end)
+    item["columns"] = [
+        {
+            "key": c.key,
+            "type": c.type,
+            "header": list(c.header),
+            **({"map": [{"text": text, "to": to} for text, to in c.map]} if c.map else {}),
+        }
+        for c in t.columns
+    ]
+    return item

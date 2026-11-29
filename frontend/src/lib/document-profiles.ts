@@ -2,6 +2,7 @@ import createClient from "openapi-fetch";
 
 import type { components, paths } from "@/api/schema";
 import { toApiError } from "@/lib/household";
+import { OUTFLOW_FIELDS, RECEIVED_FIELDS, ROLL_FIELDS } from "@/lib/super-statements";
 import { STATEMENT_GROUPS } from "@/lib/tax";
 
 export type ProfileSummary = components["schemas"]["ProfileSummaryOut"];
@@ -108,6 +109,18 @@ export const NOT_FOUND_TEXT: Record<string, string> = {
   not_a_year: "what is beside it is not a year",
   negative: "it is negative and the profile does not allow that",
   too_long: "the text beside it is too long",
+  not_a_date: "what is beside it is not a full date",
+  // A table, or one of its cells.
+  header_not_found: "its header line is not in the document",
+  no_positions: "pasted text has no page positions, which a table needs",
+  no_rows: "no row sits beneath its header",
+  too_many_rows: "it has more rows than are read",
+  empty: "the cell is empty",
+  not_a_number: "it is not a number",
+  not_a_percent: "it is not a percentage",
+  too_precise: "it has more decimal places than the form takes, and is not rounded",
+  out_of_range: "it is above 100%",
+  unmapped_label: "the profile does not map this wording",
 };
 
 const TAX_NAMES: Record<string, string> = {
@@ -115,9 +128,42 @@ const TAX_NAMES: Record<string, string> = {
   ...Object.fromEntries(STATEMENT_GROUPS.flatMap((g) => g.fields).map((f) => [f.key, f.name])),
 };
 
+const SUPER_NAMES: Record<string, string> = {
+  period: "Period",
+  ...Object.fromEntries([...ROLL_FIELDS, ...OUTFLOW_FIELDS, ...RECEIVED_FIELDS].map((f) => [f.key, f.label])),
+};
+
 /** The form's name for a field of a Fill target; the key itself where the form is not known here. */
 export function fieldName(target: string, key: string): string {
+  if (target === "position.super_statement") return SUPER_NAMES[key] ?? key;
   return target === "tax.income_statement" ? (TAX_NAMES[key] ?? key) : key;
+}
+
+/** The name of a row group (what a table fills) and of its columns, for the screen. */
+const GROUP_NAMES: Record<string, string> = { options: "Investment options" };
+const COLUMN_NAMES: Record<string, string> = {
+  name: "Name",
+  units: "Units",
+  unit_price: "Unit price",
+  value: "Value",
+  label: "Label",
+  weight: "Weight",
+};
+export const groupName = (key: string) => GROUP_NAMES[key] ?? key;
+export const columnName = (key: string) => COLUMN_NAMES[key] ?? key;
+
+/**
+ * A row check's integer (minor units or parts per million) as signed text, by integer arithmetic
+ * only: never a float. Minor units are shown to two places (the form's currency), ppm as a percent.
+ */
+export function residualText(value: number, unit: string | null | undefined): string {
+  const sign = value < 0 ? "-" : "";
+  const abs = Math.abs(value);
+  if (unit === "ppm") {
+    const frac = String(abs % 10000).padStart(4, "0").replace(/0+$/, "");
+    return `${sign}${Math.floor(abs / 10000)}${frac ? `.${frac}` : ""}%`;
+  }
+  return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
 }
 
 /** Whether a reading is good enough to save or activate. */
