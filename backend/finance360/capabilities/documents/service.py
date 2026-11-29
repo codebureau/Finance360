@@ -7,7 +7,11 @@ for the request only.
 
 from __future__ import annotations
 
+import copy
+from typing import Any
+
 from finance360.capabilities.documents import checks, loader, matcher, registry
+from finance360.capabilities.documents import profile as profile_spec
 from finance360.capabilities.documents.loader import LoadError as LoadError
 from finance360.capabilities.documents.model import Document
 from finance360.capabilities.documents.profile import Profile as Profile
@@ -18,10 +22,15 @@ from finance360.capabilities.documents.reading import Check as Check
 from finance360.capabilities.documents.reading import Found as Found
 from finance360.capabilities.documents.reading import NotFound as NotFound
 from finance360.capabilities.documents.reading import TableRead as TableRead
+from finance360.capabilities.documents.registry import all_targets as all_targets
 from finance360.capabilities.documents.registry import get_target as get_target
 from finance360.capabilities.documents.registry import saved_profile as saved_profile
 from finance360.capabilities.documents.registry import shipped_profile as shipped_profile
 from finance360.capabilities.documents.registry import shipped_profiles as shipped_profiles
+from finance360.capabilities.documents.target import FillTarget as FillTarget
+from finance360.capabilities.documents.target import RowCheck as RowCheck
+from finance360.capabilities.documents.target import RowGroup as RowGroup
+from finance360.capabilities.documents.target import TargetColumn as TargetColumn
 
 
 class UnknownTarget(ValueError):
@@ -75,3 +84,20 @@ def read_text(text: str, target: str, expected_fy: int | None = None) -> Reading
 def failed_profiles() -> dict[int, tuple[str, str]]:
     """Saved profiles that failed to load at start-up: row id -> (key, reason)."""
     return registry.failed()
+
+
+def profile_schema() -> dict[str, Any]:
+    """The JSON Schema a profile is validated against, and the closed vocabulary it draws on (the
+    field and column types, the pairing rules and the limits). Plain data for an authoring client;
+    a copy, so no caller can change the schema the app validates with."""
+    return {
+        "schema": copy.deepcopy(profile_spec.SCHEMA),
+        "vocabulary": {
+            "field_types": list(profile_spec.TYPES),
+            "column_types": list(profile_spec.COLUMN_TYPES),
+            "pairs": list(profile_spec.PAIRS),
+            "max_digit_run": profile_spec.MAX_DIGIT_RUN,
+            "max_rows": profile_spec.MAX_ROWS,
+            "max_columns": profile_spec.MAX_COLUMNS,
+        },
+    }

@@ -25,7 +25,20 @@ MAX_LIMIT = 200
 #: The only ``auth_event.detail`` keys ever returned. ``detail`` is meant to hold non-sensitive
 #: facts only; this allow-list makes that a property of the read side too, so a secret that
 #: was ever put there by mistake cannot reach a client.
-AUTH_DETAIL_KEYS = ("client", "user_agent", "via", "trusted", "seconds")
+AUTH_DETAIL_KEYS = (
+    "client",
+    "user_agent",
+    "via",
+    "trusted",
+    "seconds",
+    # Access tokens and MCP calls (ADR-0027 section 3): ids and counts, never content.
+    "token_id",
+    "scopes",
+    "tool",
+    "outcome",
+    "count",
+    "days",
+)
 
 AUTH_KIND_LABELS = {
     "setup": "Owner set up",
@@ -38,6 +51,9 @@ AUTH_KIND_LABELS = {
     "totp_begin": "Authenticator enrolment started",
     "totp_confirmed": "Authenticator enabled",
     "totp_disabled": "Authenticator disabled",
+    "token_created": "Access token created",
+    "token_revoked": "Access token revoked",
+    "mcp_call": "MCP tool called",
 }
 
 

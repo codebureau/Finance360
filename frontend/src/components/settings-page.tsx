@@ -9,7 +9,7 @@ import { PageHeader } from "@/components/ui/page-header";
 export function SettingsPage() {
   return (
     <div className="flex max-w-2xl flex-col gap-6">
-      <PageHeader title="Settings" description="Appearance, the AI log, Document profiles, your sign-in and security." />
+      <PageHeader title="Settings" description="Appearance, the AI log, Document profiles, Access tokens, your sign-in and security." />
       <Card>
         <CardHeader>
           <CardTitle>Density</CardTitle>
@@ -48,6 +48,20 @@ export function SettingsPage() {
             className="w-fit text-sm text-primary underline underline-offset-4"
           >
             Open Document profiles
+          </Link>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Access tokens</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          <p className="text-sm text-muted-foreground">
+            Let an MCP client on your machine, such as Claude Code, read how documents are read. Create one, see when it
+            was last used, and revoke it.
+          </p>
+          <Link to="/settings/access-tokens" className="w-fit text-sm text-primary underline underline-offset-4">
+            Open Access tokens
           </Link>
         </CardContent>
       </Card>

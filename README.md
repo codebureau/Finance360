@@ -41,7 +41,7 @@ The app is behind a login; there is no default password and no switch that turns
   Docker: `docker compose exec finance360 cat /data/setup-code`), then the setup page asks for a
   password. Alternatively set `FINANCE360_OWNER_PASSWORD_FILE` (see `.env.example`).
 - **Lost password:** on the host, `docker compose exec finance360 python -m finance360.auth reset`
-  sets a new password, turns TOTP off and signs every device out.
+  sets a new password, turns TOTP off, signs every device out and revokes every Access token.
 
 Built personal-first, and open source.
 

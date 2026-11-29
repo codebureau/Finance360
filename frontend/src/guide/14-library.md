@@ -48,9 +48,20 @@ How a table shows when you test or review a profile:
 
 A profile can also say that a sum has a part taken away, such as a closing balance that is the opening balance plus contributions and returns, less withdrawals. A profile for a Super statement fills the form: see [Accounts and imports](/guide/accounts-and-imports). The Investment option rows become the form's option rows, and the PDF it was read from is filed here, linked to the statement, when you save.
 
+## Access tokens: letting an MCP client read how documents are read
+An **Access token** lets an MCP client on your own machine, such as Claude Code, connect to Finance360 and read how documents are read: the forms a profile can fill (with their fields and rows), the format a profile must follow, and the profiles you already have. It is for writing a new profile in a conversation. It cannot change anything: it cannot save, activate or retire a profile, it cannot see your accounts or figures, and it works only on the MCP connection, never on the rest of Finance360.
+
+Open them from **Access tokens** in [Settings](/settings), or go straight to [Access tokens](/settings/access-tokens).
+- **Create Access token** asks what it is for (such as the machine) and how long it lasts: 90 days unless you choose otherwise, and a year at most. The token is shown **once**, when you create it. Finance360 keeps only a fingerprint, so a lost token cannot be shown again; revoke it and create another. Put it in an environment variable on the machine that uses it, never in a file you commit. The steps for a Windows machine, including trusting Finance360's certificate, are in `docs/mcp-setup.md`.
+- The list shows each token's label, its start (to tell tokens apart), when it expires, when it was last used and whether it is **Active**, **Expired** or **Revoked**.
+- **Revoke Access token** (in the row's menu) switches a token off at once: its next call is refused, and it cannot be switched on again. An expired token stops working by itself. With no active token, nothing can connect.
+- Creating a token, revoking one and every tool call are recorded in the [Audit trail](/audit) under Sign-ins: which token, which tool and how many results, never any content. A token can only be made or revoked while you are signed in. Resetting a lost password on the host (`python -m finance360.auth reset`) revokes every Access token as well as signing out every session; the reset tells you how many, and the Audit trail has one entry for each.
+
+Today the tools are the three that read how documents are read. Tools that read **a document's words** (and one that tries a draft profile on a document) are **coming later**. When they arrive, reading a document through your MCP client sends its words to that client's AI provider, for example Anthropic for Claude Code. Finance360 masks account and member numbers first, but it cannot catch every name or address, and it cannot see what the client does with the words. The Audit trail records what was sent and when.
+
 ## If a file goes missing or changes
 Finance360 checks that each stored file is still there and unchanged. If one is not, the Library and Tax records screens warn you and the file is not served. Add the same file again, or restore it from a Backup. A changed file is never overwritten.
 
 ## Coming later
 - Starting a new record from a document in the Library.
-- Authoring a profile with Claude Code over MCP, so a new layout needs only a conversation and one Activate click.
+- Reading a document's words, and trying a draft profile on a document, through an MCP client, and proposing the profile from the conversation. Together with the Access tokens above, a new layout will need only a conversation and one Activate click.

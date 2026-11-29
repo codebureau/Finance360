@@ -1,6 +1,7 @@
 """Table models. Import every model module here so ``Base.metadata`` (Alembic's target) sees it."""
 
 from finance360.core.models import (
+    access_token,
     account,
     account_identifier,
     ai_log,
@@ -34,6 +35,7 @@ from finance360.core.models import (
 )
 
 __all__ = [
+    "access_token",
     "account",
     "account_identifier",
     "ai_log",

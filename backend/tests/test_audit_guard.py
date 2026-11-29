@@ -46,7 +46,7 @@ import finance360.capabilities.questions as questions_pkg
 import finance360.capabilities.reference as reference_pkg
 import finance360.capabilities.tax as tax_pkg
 import finance360.core
-from finance360.capabilities.auth import logins, totp
+from finance360.capabilities.auth import logins, tokens, totp
 from finance360.capabilities.auth import service as auth_service
 from finance360.capabilities.auth.types import AuthAttempt, Principal, Role
 from finance360.capabilities.documents import registry as document_registry
@@ -1471,7 +1471,7 @@ def test_a_mutator_cannot_hide_behind_another_that_audits(
 
 # --- auth: its own writer, auth_event ------------------------------------------------------
 
-AUTH_MODULES: tuple[ModuleType, ...] = (logins, auth_service)
+AUTH_MODULES: tuple[ModuleType, ...] = (logins, auth_service, tokens)
 
 #: function -> the auth_event kind(s) it must write when exercised.
 AUTH_MUTATORS = {
@@ -1486,6 +1486,10 @@ AUTH_MUTATORS = {
     "logins.totp_disable": "totp_disabled",
     "service.sign_in": "login",
     "service.logout": "logout",
+    "tokens.create": "token_created",
+    "tokens.revoke": "token_revoked",
+    "tokens.record_call": "mcp_call",
+    "tokens.revoke_all": "token_revoked",
 }
 AUTH_NOT_AUDITED = {
     "logins.get_login": "read",
@@ -1493,6 +1497,9 @@ AUTH_NOT_AUDITED = {
     "logins.setup_required": "read",
     "logins.charge_attempt": "counts an attempt; the failure is audited by record_failure",
     "service.login": "delegates to sign_in; a failed login is written by the provider",
+    "tokens.list_tokens": "read",
+    "tokens.authenticate": "checks a token and touches its last use; each tool call is audited "
+    "by record_call, and a refused one changes nothing",
 }
 
 
@@ -1585,6 +1592,20 @@ def test_every_auth_mutator_writes_an_auth_event(
                 auth_service.sign_in(
                     s, Principal(login.id, Role.OWNER), attempt, trust_device=False
                 )
+            case "tokens.create":
+                assert login
+                tokens.create(s, login.id, "Sample laptop", None, now=NOW)
+            case "tokens.revoke":
+                assert login
+                row, _ = tokens.create(s, login.id, "Sample laptop", None, now=NOW)
+                tokens.revoke(s, row.id, login.id, now=NOW)
+            case "tokens.revoke_all":
+                assert login
+                tokens.create(s, login.id, "Sample laptop", None, now=NOW)
+                assert tokens.revoke_all(s, login.id, now=NOW, via="password_reset") == 1
+            case "tokens.record_call":
+                assert login
+                tokens.record_call(s, 1, login.id, "list_profiles", now=NOW, detail={})
             case "service.logout":
                 assert login
                 token = auth_service.sessions.issue(s, login.id, trusted=False, now=NOW)

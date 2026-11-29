@@ -76,6 +76,9 @@ export const AUTH_KINDS = [
   { key: "password_reset", label: "Password reset" },
   { key: "totp_confirmed", label: "Authenticator enabled" },
   { key: "totp_disabled", label: "Authenticator disabled" },
+  { key: "token_created", label: "Access token created" },
+  { key: "token_revoked", label: "Access token revoked" },
+  { key: "mcp_call", label: "MCP tool called" },
 ] as const;
 
 const client = createClient<paths>({
