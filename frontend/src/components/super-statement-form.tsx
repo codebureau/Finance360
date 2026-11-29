@@ -1,9 +1,11 @@
-import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { FieldMessage, GeneralError, inputClass } from "@/components/form-fields";
 import { FinancialYearSelect, financialYears } from "@/components/financial-year-select";
+import { PrefillLayout } from "@/components/prefill-layout";
+import { useSuperStatementReader } from "@/components/super-statement-reader";
 import { Button } from "@/components/ui/button";
 import { useDirtyFormProps } from "@/components/ui/dismiss-guard";
 import {
@@ -15,14 +17,21 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { ApiError } from "@/lib/household";
+import { addAndLink } from "@/lib/library";
+import { announce, NOTICES_KEY } from "@/lib/notices";
+import { QUESTIONS_KEY } from "@/lib/questions";
+import type { OptionDraft, SuperFill } from "@/lib/super-statement-fill";
 import {
   addSuperStatement,
+  AMOUNT_FIELDS,
   CHECK_LABELS,
   checkSuperStatement,
   correctSuperStatement,
   OUTFLOW_FIELDS,
   RECEIVED_FIELDS,
   ROLL_FIELDS,
+  SUPER_STATEMENT_KIND,
+  type AmountKey,
   type SuperCheck,
   type SuperStatement,
   type SuperStatementInput,
@@ -30,15 +39,7 @@ import {
 import { currentFinancialYear, financialYearLabel } from "@/lib/tax";
 
 type Account = { id: number; name: string; currency: string };
-type OptionDraft = { name: string; units: string; unit_price: string; value: string };
-type AmountKey =
-  | (typeof ROLL_FIELDS)[number]["key"]
-  | (typeof OUTFLOW_FIELDS)[number]["key"]
-  | (typeof RECEIVED_FIELDS)[number]["key"];
-
-const ALL_AMOUNTS: AmountKey[] = [...ROLL_FIELDS, ...OUTFLOW_FIELDS, ...RECEIVED_FIELDS].map(
-  (f) => f.key,
-);
+const ALL_AMOUNTS: AmountKey[] = AMOUNT_FIELDS.map((f) => f.key);
 const OPTIONAL_KEYS: AmountKey[] = [...OUTFLOW_FIELDS, ...RECEIVED_FIELDS].map((f) => f.key);
 const CHECK_DEBOUNCE_MS = 300;
 
@@ -99,6 +100,7 @@ function MoneyField({
   error,
   field,
   currency,
+  note,
 }: {
   label: string;
   value: string;
@@ -106,6 +108,8 @@ function MoneyField({
   error: unknown;
   field: string;
   currency: string;
+  /** What says the figure was read from the PDF, under the input. */
+  note?: ReactNode;
 }) {
   return (
     <label className="flex flex-col gap-1 text-sm">
@@ -119,6 +123,7 @@ function MoneyField({
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
+      {note}
       <FieldMessage error={error} field={field} />
     </label>
   );
@@ -183,9 +188,34 @@ function SuperStatementForm({
   const [showOutflows, setShowOutflows] = useState(() =>
     OUTFLOW_FIELDS.some((f) => initial?.[f.key] != null),
   );
-  const setAmount = (k: AmountKey, v: string) => setAmounts((a) => ({ ...a, [k]: v }));
-  const setOption = (i: number, patch: Partial<OptionDraft>) =>
+  const queryClient = useQueryClient();
+  const years = financialYears([initial?.financial_year]).filter(
+    (y) => y < currentFinancialYear() && (y === year || !takenYears.includes(y)),
+  );
+  const selectable = initial ? [initial.financial_year] : years;
+  // Reading a PDF fills the figures, the year and the option rows (ADR-0034 section 9): a
+  // pre-fill. A figure not read is cleared only if an earlier reading had filled it.
+  const reader = useSuperStatementReader({
+    years: selectable,
+    apply: (fill: SuperFill, previous: AmountKey[]) => {
+      setAmounts((a) => {
+        const next = { ...a };
+        for (const k of previous) next[k] = "";
+        return { ...next, ...fill.amounts };
+      });
+      if (fill.options.length > 0) setOptions(fill.options);
+      if (OUTFLOW_FIELDS.some((f) => f.key in fill.amounts)) setShowOutflows(true);
+      if (fill.year !== null && selectable.includes(fill.year)) setYear(fill.year);
+    },
+  });
+  const setAmount = (k: AmountKey, v: string) => {
+    setAmounts((a) => ({ ...a, [k]: v }));
+    reader.edited(k);
+  };
+  const setOption = (i: number, patch: Partial<OptionDraft>) => {
     setOptions((list) => list.map((o, at) => (at === i ? { ...o, ...patch } : o)));
+    reader.optionEdited(i);
+  };
 
   const draft = toInput(year, amounts, options, []);
   // The live check follows the figures a moment after typing stops, and only once the roll is whole.
@@ -201,10 +231,31 @@ function SuperStatementForm({
   });
   const checkList = rollFilled && !checks.isError ? (checks.data ?? []) : [];
 
+  // The statement saved, when its PDF is still to be filed in the Library and linked (or that failed).
+  const [savedId, setSavedId] = useState<number | null>(null);
+  const attach = useMutation({
+    mutationFn: (id: number) => addAndLink(reader.file as File, SUPER_STATEMENT_KIND, id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["library-links"] });
+      void queryClient.invalidateQueries({ queryKey: ["library-documents"] });
+      onSaved();
+    },
+  });
   const save = useMutation({
     mutationFn: (input: SuperStatementInput) =>
       initial ? correctSuperStatement(initial.id, input) : addSuperStatement(account.id, input),
-    onSuccess: onSaved,
+    onSuccess: (saved) => {
+      // The write may have made a Notice and moved a Question's Readiness (ADR-0033).
+      announce(saved.notice);
+      void queryClient.invalidateQueries({ queryKey: NOTICES_KEY });
+      void queryClient.invalidateQueries({ queryKey: QUESTIONS_KEY });
+      if (reader.file) {
+        setSavedId(saved.id);
+        attach.mutate(saved.id);
+      } else {
+        onSaved();
+      }
+    },
   });
 
   // A refusal that names a check (the server is the authority) shows that check even if the live
@@ -226,7 +277,7 @@ function SuperStatementForm({
   );
   const isTicked = (name: SuperCheck["name"]) =>
     ticks[name] === true || (ticks[name] !== undefined && ticks[name] === byName(name)?.message);
-  const blocksSave = warned.some((n) => !isTicked(n));
+  const blocksSave = warned.some((n) => !isTicked(n)) || reader.blocksSave;
   const notice = (name: SuperCheck["name"]) => (
     <CheckNotice
       check={byName(name)}
@@ -241,9 +292,6 @@ function SuperStatementForm({
       }
     />
   );
-  const years = financialYears([initial?.financial_year]).filter(
-    (y) => y < currentFinancialYear() && (y === year || !takenYears.includes(y)),
-  );
   const label = initial
     ? `Correct Super statement ${financialYearLabel(initial.financial_year)}`
     : `Add Super statement to ${account.name}`;
@@ -256,10 +304,11 @@ function SuperStatementForm({
       error={save.error}
       field={key}
       currency={account.currency}
+      note={reader.mark(key)}
     />
   );
 
-  return (
+  const form = (
     <form
       aria-label={label}
       className="flex flex-col gap-4"
@@ -269,12 +318,14 @@ function SuperStatementForm({
         save.mutate(toInput(year, amounts, options, warned.filter(isTicked)));
       }}
     >
+      {reader.panel}
+
       <label className="flex flex-col gap-1 text-sm">
         Financial year
         <FinancialYearSelect
           value={year}
           onChange={(y) => y !== undefined && setYear(y)}
-          years={initial ? [initial.financial_year] : years}
+          years={selectable}
         />
         {initial && (
           <span className="text-xs text-muted-foreground">
@@ -368,12 +419,16 @@ function SuperStatementForm({
               />
               <FieldMessage error={save.error} field={`options.${i}.value`} />
             </label>
+            {reader.markOption(i)}
             <Button
               type="button"
               variant="ghost"
               className="w-fit"
               aria-label={`Remove option ${i + 1}`}
-              onClick={() => setOptions((list) => list.filter((_, at) => at !== i))}
+              onClick={() => {
+                setOptions((list) => list.filter((_, at) => at !== i));
+                reader.optionsChanged();
+              }}
             >
               <Trash2 size={16} />
               Remove option
@@ -384,9 +439,10 @@ function SuperStatementForm({
           type="button"
           variant="outline"
           className="w-fit"
-          onClick={() =>
-            setOptions((list) => [...list, { name: "", units: "", unit_price: "", value: "" }])
-          }
+          onClick={() => {
+            setOptions((list) => [...list, { name: "", units: "", unit_price: "", value: "" }]);
+            reader.optionsChanged();
+          }}
         >
           <Plus size={16} />
           Add option
@@ -396,21 +452,50 @@ function SuperStatementForm({
       </fieldset>
 
       <GeneralError error={save.error} />
-      {blocksSave && (
-        <p className="text-right text-xs text-muted-foreground">
-          Tick that you have checked the figures to save.
-        </p>
+      {savedId !== null && attach.isError ? (
+        <div
+          role="alert"
+          className="flex flex-col gap-2 rounded-md border border-warning bg-warning/10 p-3 text-sm"
+        >
+          <p>
+            The Super statement was saved, but the PDF could not be kept as a document:{" "}
+            {attach.error.message} You can try again, or close and add it from the statement&apos;s
+            Documents.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={onSaved}>
+              Close
+            </Button>
+            <Button
+              type="button"
+              disabled={attach.isPending}
+              onClick={() => attach.mutate(savedId)}
+            >
+              Try again
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {blocksSave && (
+            <p className="text-right text-xs text-muted-foreground">
+              Tick that you have checked the figures to save.
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <SheetClose asChild>
+              <Button variant="ghost">Cancel</Button>
+            </SheetClose>
+            <Button type="submit" disabled={save.isPending || attach.isPending || blocksSave}>
+              {initial ? "Save correction" : "Add Super statement"}
+            </Button>
+          </div>
+        </>
       )}
-      <div className="flex justify-end gap-2">
-        <SheetClose asChild>
-          <Button variant="ghost">Cancel</Button>
-        </SheetClose>
-        <Button type="submit" disabled={save.isPending || blocksSave}>
-          {initial ? "Save correction" : "Add Super statement"}
-        </Button>
-      </div>
     </form>
   );
+  // With a PDF chosen it sits beside the form (tabs on a phone): ADR-0026 section 5.
+  return <PrefillLayout form={form} document={reader.documentPane} jump={reader.jump} />;
 }
 
 /**
@@ -448,8 +533,8 @@ export function SuperStatementSheet({
             : `New Super statement for ${account.name}`}
         </SheetTitle>
         <SheetDescription className="text-sm text-muted-foreground">
-          Type the figures from the fund&apos;s annual statement. Saving also records the 30 June
-          Valuation.
+          Type the figures from the fund&apos;s annual statement, or choose its PDF to fill them in
+          for you to check. Saving also records the 30 June Valuation.
         </SheetDescription>
         <SuperStatementForm
           account={account}

@@ -261,3 +261,35 @@ def test_the_sample_household_has_a_rich_and_a_roll_only_statement_that_agree(
         history = sample.get(f"/api/accounts/{accounts[account]}/valuations").json()
         match = [v for v in history if v["id"] == statement["valuation_id"]]
         assert match and match[0]["as_at"] == day and match[0]["amount"] == statement["closing"]
+
+
+def test_saving_returns_the_notice_once_and_only_on_add_and_correct(client: TestClient) -> None:
+    account = _account(client)
+    created = client.post(f"/api/accounts/{account}/super-statements", json=_body())
+    assert created.status_code == 201, created.text
+    notice = created.json()["notice"]
+    assert notice["kind"] == "super_statement.saved"
+    assert notice["headline"] == "You saved a Super statement for Sample Super."
+    assert notice["delta"] == {"minor": 122_000, "currency": "AUD", "amount": "1220.00"}
+    assert notice["direction"] == "up"
+    statement_id = created.json()["id"]
+
+    # A read of the same statement carries no Notice, and the Recent changes list has the one.
+    assert client.get(f"/api/super-statements/{statement_id}").json()["notice"] is None
+    listed = client.get("/api/notices").json()["items"]
+    assert [n["kind"] for n in listed] == ["super_statement.saved"]
+
+    corrected = client.put(
+        f"/api/super-statements/{statement_id}",
+        json=_body(investment_returns="-50.00", closing="1120.00"),
+    )
+    assert corrected.status_code == 200, corrected.text
+    assert corrected.json()["notice"]["delta"]["minor"] == -10_000
+
+    # A refused save (a check that needs its tick) makes no Notice.
+    other = client.post(
+        f"/api/accounts/{account}/super-statements",
+        json=_body(period_start="2024-07-01", period_end="2025-06-30", closing="1.00"),
+    )
+    assert other.status_code == 422
+    assert len(client.get("/api/notices").json()["items"]) == 2

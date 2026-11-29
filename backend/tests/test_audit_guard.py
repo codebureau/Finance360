@@ -437,6 +437,18 @@ MUTATORS: dict[str, tuple[dict[str, bool | str], Exerciser]] = {
             s, CTX, i["statement"], _super_statement("1221.00"), today=TODAY
         ),
     ),
+    "notices.service.create_super_statement": (
+        {"super_account": True},
+        lambda s, e, i: notices.create_super_statement(
+            s, CTX, i["super_account"], _super_statement(), today=TODAY
+        ),
+    ),
+    "notices.service.correct_super_statement": (
+        {"super_statement": True},
+        lambda s, e, i: notices.correct_super_statement(
+            s, CTX, i["statement"], _super_statement("1221.00"), today=TODAY
+        ),
+    ),
     "position.super_statements.remove_super_statement": (
         {"super_statement": True},
         lambda s, e, i: super_statements.remove_super_statement(s, CTX, i["statement"]),
@@ -788,6 +800,8 @@ EXPECTED: dict[str, tuple[str, str]] = {
     "household.service.bootstrap": ("member", "create"),
     "position.accounts.load_fixture_accounts": ("account", "create"),
     "position.valuations.load_fixture_valuations": ("valuation", "create"),
+    "notices.service.create_super_statement": ("super_statement", "create"),
+    "notices.service.correct_super_statement": ("super_statement", "supersede"),
     "position.super_statements.create_super_statement": ("super_statement", "create"),
     "position.super_statements.correct_super_statement": ("super_statement", "supersede"),
     "position.super_statements.remove_super_statement": ("super_statement", "supersede"),

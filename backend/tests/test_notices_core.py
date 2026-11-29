@@ -87,6 +87,9 @@ def test_the_headline_uses_the_kind_and_the_account_name_only() -> None:
     assert headline("valuation.corrected", "Sample Savings") == (
         "You corrected a Valuation for Sample Savings."
     )
+    assert headline("super_statement.saved", "Sample Super") == (
+        "You saved a Super statement for Sample Super."
+    )
 
 
 def test_direction_comes_from_the_sign() -> None:

@@ -8175,6 +8175,8 @@ export interface components {
             investment_returns: string;
             /** Non Concessional Received */
             non_concessional_received: string | null;
+            /** @description Set on add and correct when the save moved the picture (ADR-0033). */
+            notice?: components["schemas"]["NoticeOut"] | null;
             /** Opening */
             opening: string;
             /** Options */

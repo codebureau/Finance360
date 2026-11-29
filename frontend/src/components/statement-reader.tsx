@@ -2,8 +2,9 @@ import { useMutation } from "@tanstack/react-query";
 import { FileUp } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { canJumpToPage, DocumentFrame } from "@/components/document-frame";
+import { DocumentFrame } from "@/components/document-frame";
 import { FieldMessage, GeneralError } from "@/components/form-fields";
+import { PageMark } from "@/components/page-mark";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -260,23 +261,13 @@ export function useStatementReader(opts: {
             </span>
           )}
           <Badge variant="info">Read from the PDF</Badge>
-          {from > 0 &&
-            (canJumpToPage() ? (
-              <Button
-                type="button"
-                variant="link"
-                className="text-xs underline"
-                aria-label={`Show page ${from} of the PDF`}
-                onClick={() => {
-                  setPage(from);
-                  setJump((n) => n + 1);
-                }}
-              >
-                page {from}
-              </Button>
-            ) : (
-              <span className="text-xs text-muted-foreground">page {from}</span>
-            ))}
+          <PageMark
+            page={from}
+            onShow={(p) => {
+              setPage(p);
+              setJump((n) => n + 1);
+            }}
+          />
         </span>
       );
     },

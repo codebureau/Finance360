@@ -16,6 +16,7 @@ const client = createClient<paths>({
 
 /** The form a Reading feeds, as the API names it. */
 export const INCOME_STATEMENT_TARGET = "tax.income_statement";
+export const SUPER_STATEMENT_TARGET = "position.super_statement";
 
 const rawBody = (body: unknown) => body as BodyInit;
 

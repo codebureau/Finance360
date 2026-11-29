@@ -201,6 +201,10 @@ it did not find, the rows of each table (each cell found or not), and the result
 confirms; confirming a Tax record's form or an Import's diff is that step. A Reading is not a record.
 _Avoid_: Extraction, Scan, Result
 
+**Reading summary**:
+What leads a form that a Reading has filled: a headline in plain words (how many figures and rows were read, and how many are left to type), what is left to type by name, and the exact figures one step behind it. It is on screen only; a Reading is never stored (ADR-0034).
+_Avoid_: Import summary, Report
+
 **Table**:
 The construct in a Document profile that finds a header line in a document and reads one row per line
 beneath it, each cell paired to its column by position, into one Row group of the Fill target. A row it
@@ -587,7 +591,7 @@ _Avoid_: Feedback, Score, Survey, Owner signal (the design-discussion name)
 A short, stored, owner-facing record that one write moved the picture: what was added, what it moved
 (the net Position change as an exact amount, or a Question whose Readiness changed) and a link to the
 affected view. Made by the same service call as the write, never audited, never a status history, and
-holding no account number, provider reference or document content (ADR-0033). Not a notice of
+holding no account number, provider reference or document content (ADR-0033). A Super statement save makes one too (`super_statement.saved`). Not a notice of
 assessment (see Lodged result).
 _Avoid_: Notification, Alert, Event, Activity, Toast (that is only how one is first shown)
 

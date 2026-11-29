@@ -23,6 +23,11 @@ PDF = (SAMPLE / "documents" / "super_statement_sample.pdf").read_bytes()
 PROFILE_TEXT = (SAMPLE / "documents" / "super_statement_sample_profile.json").read_text(
     encoding="utf-8"
 )
+PDF_DIFFERS = (SAMPLE / "documents" / "super_statement_sample_sum_differs.pdf").read_bytes()
+#: The API's Reading of the sample PDF, exactly. The frontend's pre-fill tests read the same file.
+GOLDEN = json.loads(
+    (SAMPLE / "documents" / "super_statement_sample_reading.json").read_text(encoding="utf-8")
+)
 KEY = "super-statement-sample-layout"
 TARGET = "position.super_statement"
 URL = "/api/document-profiles"
@@ -170,11 +175,11 @@ def test_a_duplicate_column_key_is_refused_with_a_clear_message(client: TestClie
 def test_a_proposed_profile_reads_nothing_until_activated_then_gives_rows(
     client: TestClient,
 ) -> None:
-    def read() -> Any:
+    def read(content: bytes = PDF) -> Any:
         return client.post(
             "/api/documents/read",
             params={"target": TARGET},
-            content=PDF,
+            content=content,
             headers={"Content-Type": "application/pdf"},
         )
 
@@ -187,6 +192,15 @@ def test_a_proposed_profile_reads_nothing_until_activated_then_gives_rows(
     body = res.json()
     assert (body["outcome"], body["profile_key"]) == ("ok", KEY)
     assert len(rows(body)) == 4
+    assert body == GOLDEN
+    # The second statement differs in one sum (the outflow breakdown): one check disagrees.
+    differs = read(PDF_DIFFERS).json()
+    assert differs["outcome"] == "warnings"
+    assert [(c["fields"][0], c["status"]) for c in differs["checks"]] == [
+        ("closing", "agree"),
+        ("withdrawals", "disagree"),
+        ("closing", "agree"),
+    ]
     # Pasted text of the same statement: the table is not found for want of positions, the labelled
     # figures are still read.
     text = (

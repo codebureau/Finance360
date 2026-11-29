@@ -21,6 +21,7 @@ from support import register_super_statement_target
 ROOT = Path(__file__).resolve().parents[2]
 DOCUMENTS = ROOT / "fixtures" / "sample_household" / "documents"
 PDF = DOCUMENTS / "super_statement_sample.pdf"
+PDF_DIFFERS = DOCUMENTS / "super_statement_sample_sum_differs.pdf"
 PROFILE_FILE = DOCUMENTS / "super_statement_sample_profile.json"
 TARGET = "position.super_statement"
 
@@ -68,23 +69,60 @@ def test_the_pdf_reads_to_its_exact_rows_with_pages(profile: Profile) -> None:
     assert tops == sorted(tops)
 
 
+#: Every figure the sample statement states, exactly: the balance roll, the outflow breakdown (fees
+#: taken inside the investment are stated but not part of its sum) and contributions received.
+EXPECTED_FIGURES = {
+    "period": 2026,
+    "opening": aud(10_000_000),
+    "contributions_in": aud(1_200_000),
+    "investment_returns": aud(670_250),
+    "withdrawals": aud(140_250),
+    "closing": aud(11_730_000),
+    "contributions_tax": aud(90_000),
+    "fees_before_rebate": aud(45_000),
+    "rebate": aud(6_750),
+    "fees_inside_investment": aud(52_000),
+    "insurance_premiums": aud(12_000),
+    "concessional_received": aud(600_000),
+    "non_concessional_received": aud(600_000),
+}
+
+
 def test_the_labelled_figures_and_checks_around_the_table(profile: Profile) -> None:
     reading = service.read_pdf(PDF.read_bytes(), TARGET)
     found = {f.key: f.value for f in reading.found}
-    assert found == {
-        "period": 2026,
-        "opening": aud(10_000_000),
-        "contributions_in": aud(1_200_000),
-        "investment_returns": aud(650_000),
-        "withdrawals": aud(120_000),
-        "closing": aud(11_730_000),
-    }
-    by_kind = {c.kind: c for c in reading.checks}
-    assert by_kind["sum"].status == r.AGREE  # the roll, with a subtracted withdrawal
-    assert by_kind["sum"].fields[-1] == "withdrawals"
-    rows = by_kind["rows"]
+    assert found == EXPECTED_FIGURES
+    assert reading.not_found == ()
+    roll, outflows = [c for c in reading.checks if c.kind == "sum"]
+    assert (roll.status, roll.fields) == (
+        r.AGREE,
+        ("closing", "opening", "contributions_in", "investment_returns", "withdrawals"),
+    )
+    # The outflow parts, the rebate subtracting, equal withdrawals; fees inside the investment are
+    # not in the sum.
+    assert (outflows.status, outflows.fields) == (
+        r.AGREE,
+        ("withdrawals", "contributions_tax", "fees_before_rebate", "insurance_premiums", "rebate"),
+    )
+    rows = next(c for c in reading.checks if c.kind == "rows")
     assert (rows.status, rows.residual, rows.tolerance, rows.unit) == (r.AGREE, 0, 4, "minor")
     assert sum(row.cells[3].value.amount_minor for row in reading.tables[0].rows) == 11_730_000  # type: ignore[union-attr]
+
+
+def test_the_second_statement_differs_in_one_sum_and_only_that_one(profile: Profile) -> None:
+    """The tick flow's file: insurance premiums are 150.00, so the outflow parts are 30.00 over
+    withdrawals. The roll and the options still agree; every figure is still read."""
+    reading = service.read_pdf(PDF_DIFFERS.read_bytes(), TARGET)
+    assert reading.outcome == r.WARNINGS
+    found = {f.key: f.value for f in reading.found}
+    assert found == {**EXPECTED_FIGURES, "insurance_premiums": aud(15_000)}
+    statuses = [(c.kind, c.fields[0], c.status) for c in reading.checks]
+    assert statuses == [
+        ("sum", "closing", r.AGREE),
+        ("sum", "withdrawals", r.DISAGREE),
+        ("rows", "closing", r.AGREE),
+    ]
+    assert [row.cells[3].value for row in reading.tables[0].rows] == [v for *_, v in EXPECTED]
 
 
 def test_the_same_statement_as_pasted_text_never_guesses_the_table(profile: Profile) -> None:

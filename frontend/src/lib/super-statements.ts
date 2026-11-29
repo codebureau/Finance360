@@ -44,6 +44,10 @@ export const RECEIVED_FIELDS = [
   { key: "non_concessional_received", label: "Non-concessional contributions received" },
 ] as const;
 
+/** Every amount of the form, in the order the form shows them. */
+export const AMOUNT_FIELDS = [...ROLL_FIELDS, ...OUTFLOW_FIELDS, ...RECEIVED_FIELDS] as const;
+export type AmountKey = (typeof AMOUNT_FIELDS)[number]["key"];
+
 export const CHECK_LABELS: Record<string, string> = {
   roll: "Balance roll",
   outflows: "Outflow breakdown",

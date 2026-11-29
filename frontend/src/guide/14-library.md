@@ -46,12 +46,11 @@ How a table shows when you test or review a profile:
 - A table is read from its header's page only. If it continues on the next page, that is reported and its check is not run.
 - Pasted text has no page positions, so a table is reported as not found for that reason. The rest of the profile is still read.
 
-A profile can also say that a sum has a part taken away, such as a closing balance that is the opening balance plus contributions and returns, less withdrawals. For now this shows what a profile reads; filling the Super statement form from the rows is coming later.
+A profile can also say that a sum has a part taken away, such as a closing balance that is the opening balance plus contributions and returns, less withdrawals. A profile for a Super statement fills the form: see [Accounts and imports](/guide/accounts-and-imports). The Investment option rows become the form's option rows, and the PDF it was read from is filed here, linked to the statement, when you save.
 
 ## If a file goes missing or changes
 Finance360 checks that each stored file is still there and unchanged. If one is not, the Library and Tax records screens warn you and the file is not served. Add the same file again, or restore it from a Backup. A changed file is never overwritten.
 
 ## Coming later
 - Starting a new record from a document in the Library.
-- Filling the Super statement form from its Investment option rows.
 - Authoring a profile with Claude Code over MCP, so a new layout needs only a conversation and one Activate click.
