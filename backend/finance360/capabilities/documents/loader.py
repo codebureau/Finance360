@@ -110,7 +110,7 @@ def _parse(content: bytes, cancelled: threading.Event) -> Document:
         layout: LTPage = aggregator.get_result()
         words = tuple(w for line in _text_lines(layout) for w in _words_of(line, layout.height))
         pages.append(Page(number, layout.width, layout.height, words))
-    return Document(tuple(pages))
+    return Document(tuple(pages), positional=True)
 
 
 def load_pdf(content: bytes) -> Document:

@@ -1,13 +1,17 @@
 import type { ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
+import { FiguresDisclosure } from "@/components/figures-disclosure";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Money } from "@/components/ui/money";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { Reading } from "@/lib/documents";
+import type { Reading, ReadingCheck, ReadingTable } from "@/lib/documents";
 import {
+  columnName,
   fieldName,
+  groupName,
   NOT_FOUND_TEXT,
+  residualText,
   STATUS,
   type ProfileDetail,
   type ProfileSummary,
@@ -61,6 +65,28 @@ export function ProfileDefinition({ profile }: { profile: ProfileDetail }) {
           </Table>
         </CardContent>
       </Card>
+      {profile.tables.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Tables it reads</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <p className="text-sm text-muted-foreground">
+              A table is found by its header line, then read one row per line beneath it, each cell by its column.
+            </p>
+            <ul aria-label="Tables it reads" className="flex flex-col gap-2 text-sm">
+              {profile.tables.map((t) => (
+                <li key={t.key}>
+                  <span className="font-medium">{groupName(t.key)}</span>
+                  {t.required && <span className="text-muted-foreground"> (required)</span>}: header with{" "}
+                  {t.columns.map((c) => `${columnName(c.key)} (${c.header.join(" / ")})`).join(", ")}
+                  {t.end.length > 0 && <>; ends at {t.end.map((e) => `"${e}"`).join(", ")}</>}.
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
       <Card>
         <CardHeader>
           <CardTitle>Checks</CardTitle>
@@ -73,6 +99,7 @@ export function ProfileDefinition({ profile }: { profile: ProfileDetail }) {
               {profile.sums.map((s) => (
                 <li key={s.total}>
                   {name(s.total)} must equal {s.plus.map(name).join(" + ")}
+                  {s.minus.length > 0 && ` − ${s.minus.map(name).join(" − ")}`}
                 </li>
               ))}
             </ul>
@@ -154,6 +181,9 @@ export function ReadingView({ reading, target }: { reading: Reading; target: str
           ))}
         </ul>
       )}
+      {reading.tables.map((t) => (
+        <TableView key={t.key} table={t} />
+      ))}
       {reading.checks.length > 0 && (
         <ul aria-label="Check results" className="flex flex-col gap-1 text-sm">
           {reading.checks.map((c, i) => (
@@ -162,10 +192,96 @@ export function ReadingView({ reading, target }: { reading: Reading; target: str
                 {c.status === "agree" ? "Agrees" : c.status === "disagree" ? "Disagrees" : "Not checked"}
               </Badge>
               {c.message}
+              <Residual check={c} />
             </li>
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+/** A row check's difference, on its own line: reported when nonzero, never folded into a row. */
+function Residual({ check }: { check: ReadingCheck }) {
+  if (check.residual == null || check.tolerance == null || check.residual === 0) return null;
+  const show = (n: number) =>
+    check.unit === "ppm" ? residualText(n, check.unit) : <Money amount={residualText(n, check.unit)} />;
+  return (
+    <span className="text-muted-foreground">
+      Difference {show(check.residual)}, allowed {show(check.tolerance)}.
+    </span>
+  );
+}
+
+/** How one table read: the count headline first, the rows one disclosure away. */
+function TableView({ table }: { table: ReadingTable }) {
+  const title = groupName(table.key);
+  if (table.status !== "read") {
+    return (
+      <p className="text-sm" data-testid={`table-${table.key}`}>
+        <span className="font-medium">{title}</span>
+        {table.required && <span className="text-muted-foreground"> (required)</span>} not found:{" "}
+        {NOT_FOUND_TEXT[table.reason ?? ""] ?? table.reason}.
+      </p>
+    );
+  }
+  const partial = table.rows.filter((r) => r.partial).length;
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const headline = [
+    `${title}: ${plural(table.rows.length, "row", "rows")} read`,
+    partial > 0 ? `${plural(partial, "row", "rows")} with a cell not read` : null,
+    table.skipped_lines > 0 ? `${plural(table.skipped_lines, "other line", "other lines")} skipped` : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const keys = table.rows[0]?.cells.map((c) => c.key) ?? [];
+  return (
+    <div className="flex flex-col gap-2" data-testid={`table-${table.key}`}>
+      <p className="text-sm font-medium">{headline}.</p>
+      {table.crosses_page && (
+        <p role="status" className="text-sm text-warning">
+          The table continues on the next page. Only the rows on its first page were read, and its check was not run.
+        </p>
+      )}
+      <FiguresDisclosure label="rows" name={title}>
+        <Table aria-label={`Rows of ${title}`} className="text-xs [&_td]:px-1.5 [&_th]:px-1.5">
+          <TableHeader>
+            <TableRow>
+              {keys.map((k) => (
+                <TableHead key={k}>{columnName(k)}</TableHead>
+              ))}
+              <TableHead className="w-10 text-right">Pg</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {table.rows.map((row) => (
+              <TableRow key={row.index}>
+                {row.cells.map((c) => (
+                  <TableCell key={c.key} className={c.kind && c.kind !== "text" ? "text-right" : undefined}>
+                    {c.found ? (
+                      c.kind === "money" ? (
+                        <Money amount={c.value} />
+                      ) : c.kind === "percent" ? (
+                        `${c.value}%`
+                      ) : c.kind === "text" && c.value !== c.text ? (
+                        `${c.text} → ${c.value}`
+                      ) : (
+                        c.value
+                      )
+                    ) : (
+                      <span className="text-muted-foreground">
+                        {c.text || "—"}{" "}
+                        <span className="text-xs">(not read: {NOT_FOUND_TEXT[c.reason ?? ""] ?? c.reason})</span>
+                      </span>
+                    )}
+                  </TableCell>
+                ))}
+                <TableCell className="text-right text-muted-foreground">{row.page}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </FiguresDisclosure>
     </div>
   );
 }

@@ -1,0 +1,129 @@
+{
+  "key": "super-statement-sample-layout",
+  "version": 1,
+  "title": "Sample super fund annual statement (pasted)",
+  "target": "position.super_statement",
+  "claim": [
+    "Annual Statement",
+    "Your investment options"
+  ],
+  "sections": [
+    {
+      "key": "options_section",
+      "start": "Your investment options",
+      "end": "Important information"
+    }
+  ],
+  "fields": [
+    {
+      "key": "period",
+      "type": "fy",
+      "labels": [
+        "Year ended"
+      ],
+      "pair": "same_row",
+      "required": true
+    },
+    {
+      "key": "opening",
+      "type": "money",
+      "labels": [
+        "Opening balance"
+      ],
+      "pair": "same_row",
+      "required": true
+    },
+    {
+      "key": "contributions_in",
+      "type": "money",
+      "labels": [
+        "Contributions received"
+      ],
+      "pair": "same_row",
+      "required": true
+    },
+    {
+      "key": "investment_returns",
+      "type": "money",
+      "labels": [
+        "Investment returns"
+      ],
+      "pair": "same_row",
+      "required": true,
+      "negative_ok": true
+    },
+    {
+      "key": "withdrawals",
+      "type": "money",
+      "labels": [
+        "Withdrawals"
+      ],
+      "pair": "same_row",
+      "required": true
+    },
+    {
+      "key": "closing",
+      "type": "money",
+      "labels": [
+        "Closing balance"
+      ],
+      "pair": "same_row",
+      "required": true
+    }
+  ],
+  "sums": [
+    {
+      "total": "closing",
+      "plus": [
+        "opening",
+        "contributions_in",
+        "investment_returns"
+      ],
+      "minus": [
+        "withdrawals"
+      ]
+    }
+  ],
+  "tables": [
+    {
+      "key": "options",
+      "required": true,
+      "section": "options_section",
+      "end": [
+        "Total investment"
+      ],
+      "columns": [
+        {
+          "key": "name",
+          "type": "text",
+          "header": [
+            "Investment option"
+          ]
+        },
+        {
+          "key": "units",
+          "type": "decimal",
+          "header": [
+            "Units"
+          ]
+        },
+        {
+          "key": "unit_price",
+          "type": "decimal",
+          "header": [
+            "Unit price",
+            "Price per unit"
+          ]
+        },
+        {
+          "key": "value",
+          "type": "money",
+          "header": [
+            "Value",
+            "Balance"
+          ]
+        }
+      ]
+    }
+  ]
+}

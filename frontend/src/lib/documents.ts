@@ -7,6 +7,7 @@ export type Reading = components["schemas"]["ReadingOut"];
 export type ReadingFound = components["schemas"]["FoundOut"];
 export type ReadingNotFound = components["schemas"]["NotFoundOut"];
 export type ReadingCheck = components["schemas"]["CheckOut"];
+export type ReadingTable = components["schemas"]["TableOut"];
 
 const client = createClient<paths>({
   baseUrl: window.location.origin,

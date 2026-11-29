@@ -35,9 +35,23 @@ Open them from **Document profiles** in [Settings](/settings), or go straight to
 
 Open a proposed profile to review it: the profile is run over its test document again, live, beside the document. **Activate profile** works only if it still reads that document, and only from your signed-in session. If another profile also claims the same document, you are told; the first by key reads it. **Retire profile** (in the menu) switches an active profile off at once, and the shipped profile with the same key, if there is one, reads again.
 
+### Tables: one row per line
+Some statements list repeated rows, such as a super fund's Investment options with their units, unit price and value. A profile can describe a **table**: the words in its header line, which form's rows it fills, and the line that ends it (or the section it sits in). Finance360 finds the one header line, then reads each line beneath it as a row, matching every cell to its column by where it sits on the page.
+
+How a table shows when you test or review a profile:
+- A headline comes first, such as "Investment options: 4 rows read". **Show rows** opens the rows, each cell as the document prints it and as it was read, with its page.
+- A line under the header with no figure in it (a sub-heading, a wrapped name or a footer) is not a row. It is counted ("1 other line skipped") and never read.
+- A cell that does not read (not a number, empty, or with more decimal places than the form takes) is shown as printed with the reason. Nothing is rounded, completed from the cell beside it or guessed, and the cells that did read are kept.
+- The form decides what its rows must add up to, and a profile cannot loosen it. For Investment options the values must add up to the closing balance, a cent allowed on each line. A difference is shown on its own line ("Difference 0.05, allowed 0.04"); it is never added to a row or taken out of one, and it does not stop the profile reading.
+- A table is read from its header's page only. If it continues on the next page, that is reported and its check is not run.
+- Pasted text has no page positions, so a table is reported as not found for that reason. The rest of the profile is still read.
+
+A profile can also say that a sum has a part taken away, such as a closing balance that is the opening balance plus contributions and returns, less withdrawals. For now this shows what a profile reads; filling the Super statement form from the rows is coming later.
+
 ## If a file goes missing or changes
 Finance360 checks that each stored file is still there and unchanged. If one is not, the Library and Tax records screens warn you and the file is not served. Add the same file again, or restore it from a Backup. A changed file is never overwritten.
 
 ## Coming later
 - Starting a new record from a document in the Library.
+- Filling the Super statement form from its Investment option rows.
 - Authoring a profile with Claude Code over MCP, so a new layout needs only a conversation and one Activate click.

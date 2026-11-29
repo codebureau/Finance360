@@ -37,6 +37,22 @@ SHIPPED = "shipped"
 class ProfileSumOut(BaseModel):
     total: str
     plus: list[str]
+    minus: list[str] = Field(description="Parts subtracted: total = plus - minus.")
+
+
+class ProfileColumnOut(BaseModel):
+    key: str
+    type: str = Field(description="'text', 'money', 'decimal' or 'percent'.")
+    header: list[str] = Field(description="The header wording that locates the column.")
+    mapped: int = Field(description="How many printed wordings it maps onto a vocabulary.")
+
+
+class ProfileTableOut(BaseModel):
+    key: str = Field(description="The target's row group the table fills.")
+    required: bool
+    section: str | None
+    end: list[str] = Field(description="The wording of the first Line after the table.")
+    columns: list[ProfileColumnOut]
 
 
 class ProfileFieldOut(BaseModel):
@@ -111,6 +127,7 @@ class ProfileDetailOut(ProfileSummaryOut):
     claim: list[str] = Field(description="The phrases a document must all contain to be claimed.")
     sections: list[ProfileSectionOut]
     fields: list[ProfileFieldOut]
+    tables: list[ProfileTableOut]
     profile_json: str = Field(description="The profile as JSON, for reading.")
     test_snapshot: SnapshotOut | None
     test_document: ProfileDocumentOut | None = Field(
@@ -161,7 +178,10 @@ def _facts(profile: Profile) -> dict[str, Any]:
         "target": profile.target,
         "target_title": _target_title(profile.target),
         "fills": [f.key for f in profile.fields],
-        "sums": [ProfileSumOut(total=s.total, plus=list(s.plus)) for s in profile.sums],
+        "sums": [
+            ProfileSumOut(total=s.total, plus=list(s.plus), minus=list(s.minus))
+            for s in profile.sums
+        ],
     }
 
 
@@ -219,7 +239,7 @@ def _row_summary(row: DocumentProfile) -> ProfileSummaryOut:
 
 def _detail_fields(profile: Profile | None) -> dict[str, Any]:
     if profile is None:
-        return {"claim": [], "sections": [], "fields": []}
+        return {"claim": [], "sections": [], "fields": [], "tables": []}
     return {
         "claim": list(profile.claim),
         "sections": [
@@ -239,6 +259,21 @@ def _detail_fields(profile: Profile | None) -> dict[str, Any]:
                 zero_in_sums=f.zero_in_sums,
             )
             for f in profile.fields
+        ],
+        "tables": [
+            ProfileTableOut(
+                key=t.key,
+                required=t.required,
+                section=t.section,
+                end=list(t.end),
+                columns=[
+                    ProfileColumnOut(
+                        key=c.key, type=c.type, header=list(c.header), mapped=len(c.map)
+                    )
+                    for c in t.columns
+                ],
+            )
+            for t in profile.tables
         ],
     }
 

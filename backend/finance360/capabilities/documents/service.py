@@ -13,9 +13,11 @@ from finance360.capabilities.documents.model import Document
 from finance360.capabilities.documents.profile import Profile as Profile
 from finance360.capabilities.documents.profile import to_json as to_json
 from finance360.capabilities.documents.reading import UNRECOGNISED, Reading
+from finance360.capabilities.documents.reading import Cell as Cell
 from finance360.capabilities.documents.reading import Check as Check
 from finance360.capabilities.documents.reading import Found as Found
 from finance360.capabilities.documents.reading import NotFound as NotFound
+from finance360.capabilities.documents.reading import TableRead as TableRead
 from finance360.capabilities.documents.registry import get_target as get_target
 from finance360.capabilities.documents.registry import saved_profile as saved_profile
 from finance360.capabilities.documents.registry import shipped_profile as shipped_profile
@@ -33,7 +35,10 @@ def read_document(document: Document, target: str, expected_fy: int | None = Non
     for profile in profiles:  # the first (by key) that claims the document reads it
         if matcher.claims(document, profile):
             return checks.evaluate(
-                profile, matcher.match(document, profile), expected_fy=expected_fy
+                profile,
+                matcher.match(document, profile),
+                expected_fy=expected_fy,
+                target=registry.get_target(profile.target),
             )
     return Reading(UNRECOGNISED, None, None, (), (), ())
 
@@ -46,7 +51,12 @@ def read_with_profile(
     claim is ``unrecognised``."""
     if not matcher.claims(document, profile):
         return Reading(UNRECOGNISED, None, None, (), (), ())
-    return checks.evaluate(profile, matcher.match(document, profile), expected_fy=expected_fy)
+    return checks.evaluate(
+        profile,
+        matcher.match(document, profile),
+        expected_fy=expected_fy,
+        target=registry.get_target(profile.target),
+    )
 
 
 def read_pdf(content: bytes, target: str, expected_fy: int | None = None) -> Reading:

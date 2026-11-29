@@ -3569,6 +3569,36 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** CellOut */
+        CellOut: {
+            /** Found */
+            found: boolean;
+            /**
+             * Key
+             * @description The column's key.
+             */
+            key: string;
+            /**
+             * Kind
+             * @description 'money', 'decimal', 'percent' or 'text' when found; null when not found.
+             */
+            kind: string | null;
+            /**
+             * Reason
+             * @description Why it was not found: 'empty', 'not_an_amount', 'not_a_number', 'not_a_percent', 'negative', 'too_precise', 'out_of_range', 'too_long' or 'unmapped_label'.
+             */
+            reason: string | null;
+            /**
+             * Text
+             * @description The cell as printed; empty when its column had no word.
+             */
+            text: string;
+            /**
+             * Value
+             * @description Money and decimals as plain decimal strings, a percent as a percent string ('62.5'), text as the vocabulary key it maps to or the text; null when not found.
+             */
+            value: string | null;
+        };
         /** ChangeIn */
         ChangeIn: {
             /** Key */
@@ -3615,10 +3645,25 @@ export interface components {
             /** Message */
             message: string;
             /**
+             * Residual
+             * @description A row check only: the rows' sum minus what it is compared with, signed, in `unit`. Reported when nonzero; never added to a row or taken out of one.
+             */
+            residual: number | null;
+            /**
              * Status
              * @description 'agree', 'disagree' or 'skipped'.
              */
             status: string;
+            /**
+             * Tolerance
+             * @description A row check only: the difference allowed, in `unit`.
+             */
+            tolerance: number | null;
+            /**
+             * Unit
+             * @description A row check only: 'minor' (minor units of the currency) or 'ppm' (parts per million).
+             */
+            unit: string | null;
         };
         /** ClassOut */
         ClassOut: {
@@ -4398,7 +4443,7 @@ export interface components {
             key: string;
             /**
              * Kind
-             * @description 'money', 'text' or 'fy'.
+             * @description 'money', 'text', 'fy' or 'date'.
              */
             kind: string;
             /**
@@ -5762,7 +5807,7 @@ export interface components {
             key: string;
             /**
              * Reason
-             * @description 'label_not_found', 'ambiguous', 'no_value', 'section_not_found', 'not_an_amount', 'not_a_year', 'negative' or 'too_long'.
+             * @description 'label_not_found', 'ambiguous', 'no_value', 'section_not_found', 'not_an_amount', 'not_a_year', 'not_a_date', 'negative' or 'too_long'.
              */
             reason: string;
             /** Required */
@@ -6193,6 +6238,26 @@ export interface components {
             also_claimed_by: string[];
             profile: components["schemas"]["ProfileDetailOut"];
         };
+        /** ProfileColumnOut */
+        ProfileColumnOut: {
+            /**
+             * Header
+             * @description The header wording that locates the column.
+             */
+            header: string[];
+            /** Key */
+            key: string;
+            /**
+             * Mapped
+             * @description How many printed wordings it maps onto a vocabulary.
+             */
+            mapped: number;
+            /**
+             * Type
+             * @description 'text', 'money', 'decimal' or 'percent'.
+             */
+            type: string;
+        };
         /** ProfileDetailOut */
         ProfileDetailOut: {
             /** Activated At */
@@ -6261,6 +6326,8 @@ export interface components {
              * @description Its checks: each total must equal its parts.
              */
             sums: components["schemas"]["ProfileSumOut"][];
+            /** Tables */
+            tables: components["schemas"]["ProfileTableOut"][];
             /** Target */
             target: string;
             /** Target Title */
@@ -6392,6 +6459,11 @@ export interface components {
         };
         /** ProfileSumOut */
         ProfileSumOut: {
+            /**
+             * Minus
+             * @description Parts subtracted: total = plus - minus.
+             */
+            minus: string[];
             /** Plus */
             plus: string[];
             /** Total */
@@ -6451,6 +6523,25 @@ export interface components {
             title: string;
             /** Version */
             version: number;
+        };
+        /** ProfileTableOut */
+        ProfileTableOut: {
+            /** Columns */
+            columns: components["schemas"]["ProfileColumnOut"][];
+            /**
+             * End
+             * @description The wording of the first Line after the table.
+             */
+            end: string[];
+            /**
+             * Key
+             * @description The target's row group the table fills.
+             */
+            key: string;
+            /** Required */
+            required: boolean;
+            /** Section */
+            section: string | null;
         };
         /** ProfileTestIn */
         ProfileTestIn: {
@@ -7017,6 +7108,8 @@ export interface components {
             profile_key: string | null;
             /** Profile Version */
             profile_version: number | null;
+            /** Tables */
+            tables: components["schemas"]["TableOut"][];
         };
         /** ReasonOut */
         ReasonOut: {
@@ -7216,6 +7309,23 @@ export interface components {
             not_analysed: components["schemas"]["NotAnalysedOut"][];
             /** @description The Position's net figure on the date. */
             position_net: components["schemas"]["MoneyOut"];
+        };
+        /** RowOut */
+        RowOut: {
+            /** Cells */
+            cells: components["schemas"]["CellOut"][];
+            /**
+             * Index
+             * @description 0-based, in reading order.
+             */
+            index: number;
+            /** Page */
+            page: number;
+            /**
+             * Partial
+             * @description At least one cell was not found.
+             */
+            partial: boolean;
         };
         /** RowsOut */
         RowsOut: {
@@ -8098,6 +8208,38 @@ export interface components {
             valuation_id: number;
             /** Withdrawals */
             withdrawals: string;
+        };
+        /** TableOut */
+        TableOut: {
+            /**
+             * Crosses Page
+             * @description The table continues past the header's page: later pages are not read.
+             */
+            crosses_page: boolean;
+            /**
+             * Key
+             * @description The target's row group the table fills.
+             */
+            key: string;
+            /**
+             * Reason
+             * @description Why a table was not found: 'section_not_found', 'header_not_found', 'ambiguous', 'no_positions', 'no_rows' or 'too_many_rows'.
+             */
+            reason: string | null;
+            /** Required */
+            required: boolean;
+            /** Rows */
+            rows: components["schemas"]["RowOut"][];
+            /**
+             * Skipped Lines
+             * @description Lines under the header that were not rows (a sub-heading, a footer).
+             */
+            skipped_lines: number;
+            /**
+             * Status
+             * @description 'read' or 'not_found'.
+             */
+            status: string;
         };
         /** TargetResultOut */
         TargetResultOut: {

@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
+import { residualText } from "@/lib/document-profiles";
 import { renderAppAt } from "@/test-utils";
 
 const json = (body: unknown, status = 200) =>
@@ -10,7 +11,7 @@ const facts = {
   target: "tax.income_statement",
   target_title: "Tax income statement",
   fills: ["gross_payments", "tax_withheld"],
-  sums: [{ total: "gross_payments", plus: ["gross_amount", "bonuses_commissions"] }],
+  sums: [{ total: "gross_payments", plus: ["gross_amount", "bonuses_commissions"], minus: [] as string[] }],
   overrides_shipped: false,
   overridden: false,
   failure: null as string | null,
@@ -52,6 +53,7 @@ const detailOf = (summary: typeof proposed | typeof shipped, extra: object = {})
   ...summary,
   claim: ["Tax withheld"],
   sections: [],
+  tables: [] as object[],
   fields: [
     { key: "gross_payments", type: "money", labels: ["Total gross amount"], pair: "same_row", section: null, required: true, absent_means_zero: false, negative_ok: false, repeats: false, zero_in_sums: false },
     { key: "tax_withheld", type: "money", labels: ["PAYGW amount"], pair: "same_row", section: null, required: false, absent_means_zero: false, negative_ok: false, repeats: false, zero_in_sums: false },
@@ -72,6 +74,7 @@ const reading = {
   found: [{ key: "gross_payments", value: "84500.00", kind: "money", page: 1, how: "read" }],
   not_found: [{ key: "tax_withheld", reason: "label_not_found", required: false }],
   checks: [{ kind: "sum", status: "agree", fields: ["gross_payments"], message: "The parts add up." }],
+  tables: [] as object[],
 };
 const review = (also: string[] = ["ato-income-statement"]) => ({
   profile: proposed,
@@ -247,4 +250,117 @@ test("editing the draft after a test clears the result, so an old test cannot be
   fireEvent.change(screen.getByLabelText("Profile JSON"), { target: { value: '{"key": "x"}' } });
   expect(screen.queryByRole("region", { name: "Test result" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Save as proposed profile" })).not.toBeInTheDocument();
+});
+
+// --- tables (ADR-0034, issue #106) ---------------------------------------------------------------
+
+const cell = (key: string, value: string | null, text: string, kind: string | null, reason: string | null = null) => ({
+  key,
+  found: value !== null,
+  kind,
+  text,
+  value,
+  reason,
+});
+const tableReading = {
+  ...reading,
+  outcome: "warnings",
+  checks: [
+    { kind: "rows", status: "disagree", fields: ["closing", "options.value"], message: "The value column does not add up to closing.", residual: 5, tolerance: 4, unit: "minor" },
+  ],
+  tables: [
+    {
+      key: "options",
+      status: "read",
+      reason: null,
+      required: true,
+      skipped_lines: 1,
+      crosses_page: false,
+      rows: [
+        { index: 0, page: 1, partial: false, cells: [cell("name", "Sample Growth Option", "Sample Growth Option", "text"), cell("units", "12500.250000", "12,500.250000", "decimal"), cell("value", "31000.62", "$31,000.62", "money")] },
+        { index: 1, page: 1, partial: true, cells: [cell("name", "Sample Balanced Option", "Sample Balanced Option", "text"), cell("units", null, "x", null, "not_a_number"), cell("value", "35000.00", "$35,000.00", "money")] },
+      ],
+    },
+  ],
+};
+
+test("a Reading with a table leads with a row count and keeps the rows one disclosure away", async () => {
+  backend({ review: { ...review(), reading: tableReading } });
+  await renderAppAt("/settings/document-profiles/7");
+  const table = await screen.findByTestId("table-options");
+  // The headline comes first: how many rows were read and what was left out.
+  expect(table).toHaveTextContent("Investment options: 2 rows read, 1 row with a cell not read, 1 other line skipped.");
+  expect(screen.queryByRole("table", { name: "Rows of Investment options" })).not.toBeInTheDocument();
+  fireEvent.click(within(table).getByRole("button", { name: /Show rows/ }));
+  const rows = within(table).getByRole("table", { name: "Rows of Investment options" });
+  expect(rows).toHaveTextContent("Sample Growth Option");
+  expect(rows).toHaveTextContent("12500.250000");
+  expect(rows).toHaveTextContent("31,000.62");
+  expect(rows).toHaveTextContent("x (not read: it is not a number)"); // never guessed, shown as printed
+  // The row check's difference sits on its own line, beside what was allowed.
+  const checks = screen.getByRole("list", { name: "Check results" });
+  expect(checks).toHaveTextContent("Disagrees");
+  expect(checks).toHaveTextContent("The value column does not add up to closing.");
+  expect(checks).toHaveTextContent("Difference 0.05, allowed 0.04.");
+});
+
+test("a table that was not found says why, and a page crossing is called out", async () => {
+  const missing = { ...tableReading.tables[0], status: "not_found", reason: "no_positions", rows: [], skipped_lines: 0 };
+  backend({ review: { ...review(), reading: { ...tableReading, tables: [missing], checks: [] } } });
+  await renderAppAt("/settings/document-profiles/7");
+  expect(await screen.findByTestId("table-options")).toHaveTextContent(
+    "Investment options (required) not found: pasted text has no page positions, which a table needs.",
+  );
+});
+
+test("a table crossing a page break is reported, not guessed", async () => {
+  const crossing = { ...tableReading.tables[0], crosses_page: true };
+  backend({ review: { ...review(), reading: { ...tableReading, tables: [crossing], checks: [] } } });
+  await renderAppAt("/settings/document-profiles/7");
+  expect(await screen.findByTestId("table-options")).toHaveTextContent("continues on the next page");
+});
+
+test("a profile with a table shows the table it reads and a subtracted part of a sum", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (request: Request) => {
+      const path = new URL(request.url).pathname;
+      if (path === "/api/household") return json({ name: "The Sample Household", time_zone: "Australia/Melbourne", members: [] });
+      if (path === "/health") return json({ status: "ok" });
+      if (path === "/api/document-profiles/shipped/ato-income-statement") {
+        return json(
+          detailOf(shipped, {
+            target: "position.super_statement",
+            sums: [{ total: "closing", plus: ["opening", "contributions_in"], minus: ["withdrawals"] }],
+            tables: [
+              {
+                key: "options",
+                required: true,
+                section: "options_section",
+                end: ["Total investment"],
+                columns: [
+                  { key: "name", type: "text", header: ["Investment option"], mapped: 0 },
+                  { key: "value", type: "money", header: ["Value", "Balance"], mapped: 0 },
+                ],
+              },
+            ],
+          }),
+        );
+      }
+      return json({ message: `unexpected ${path}` }, 404);
+    }),
+  );
+  await renderAppAt("/settings/document-profiles/shipped/ato-income-statement");
+  const list = await screen.findByRole("list", { name: "Tables it reads" });
+  expect(list).toHaveTextContent("Investment options (required): header with Name (Investment option), Value (Value / Balance); ends at \"Total investment\".");
+  expect(screen.getByRole("list", { name: "Checks" })).toHaveTextContent("Closing balance must equal Opening balance + Contributions in − Withdrawals");
+});
+
+test("a row check's integers show exactly, by integer arithmetic: cents and parts per million", () => {
+  expect(residualText(5, "minor")).toBe("0.05");
+  expect(residualText(-105, "minor")).toBe("-1.05");
+  expect(residualText(12345678, "minor")).toBe("123456.78");
+  expect(residualText(-5000, "ppm")).toBe("-0.5%");
+  expect(residualText(10000, "ppm")).toBe("1%");
+  expect(residualText(1, "ppm")).toBe("0.0001%");
 });

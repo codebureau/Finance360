@@ -121,6 +121,7 @@ def test_another_document_is_unrecognised_not_an_error(client: TestClient) -> No
         "found": [],
         "not_found": [],
         "checks": [],
+        "tables": [],
     }
 
 
