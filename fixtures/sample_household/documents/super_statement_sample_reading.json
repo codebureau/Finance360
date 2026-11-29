@@ -1,0 +1,327 @@
+{
+  "outcome": "ok",
+  "profile_key": "super-statement-sample-layout",
+  "profile_version": 1,
+  "found": [
+    {
+      "key": "period",
+      "value": "2026",
+      "kind": "fy",
+      "page": 1,
+      "how": "read",
+      "parts": []
+    },
+    {
+      "key": "opening",
+      "value": "100000.00",
+      "kind": "money",
+      "page": 1,
+      "how": "read",
+      "parts": []
+    },
+    {
+      "key": "contributions_in",
+      "value": "12000.00",
+      "kind": "money",
+      "page": 1,
+      "how": "read",
+      "parts": []
+    },
+    {
+      "key": "investment_returns",
+      "value": "6702.50",
+      "kind": "money",
+      "page": 1,
+      "how": "read",
+      "parts": []
+    },
+    {
+      "key": "withdrawals",
+      "value": "1402.50",
+      "kind": "money",
+      "page": 1,
+      "how": "read",
+      "parts": []
+    },
+    {
+      "key": "closing",
+      "value": "117300.00",
+      "kind": "money",
+      "page": 1,
+      "how": "read",
+      "parts": []
+    },
+    {
+      "key": "contributions_tax",
+      "value": "900.00",
+      "kind": "money",
+      "page": 1,
+      "how": "read",
+      "parts": []
+    },
+    {
+      "key": "fees_before_rebate",
+      "value": "450.00",
+      "kind": "money",
+      "page": 1,
+      "how": "read",
+      "parts": []
+    },
+    {
+      "key": "rebate",
+      "value": "67.50",
+      "kind": "money",
+      "page": 1,
+      "how": "read",
+      "parts": []
+    },
+    {
+      "key": "fees_inside_investment",
+      "value": "520.00",
+      "kind": "money",
+      "page": 1,
+      "how": "read",
+      "parts": []
+    },
+    {
+      "key": "insurance_premiums",
+      "value": "120.00",
+      "kind": "money",
+      "page": 1,
+      "how": "read",
+      "parts": []
+    },
+    {
+      "key": "concessional_received",
+      "value": "6000.00",
+      "kind": "money",
+      "page": 1,
+      "how": "read",
+      "parts": []
+    },
+    {
+      "key": "non_concessional_received",
+      "value": "6000.00",
+      "kind": "money",
+      "page": 1,
+      "how": "read",
+      "parts": []
+    }
+  ],
+  "not_found": [],
+  "checks": [
+    {
+      "kind": "sum",
+      "status": "agree",
+      "fields": [
+        "closing",
+        "opening",
+        "contributions_in",
+        "investment_returns",
+        "withdrawals"
+      ],
+      "message": "The parts add up to the total.",
+      "assumed_zero": [],
+      "residual": null,
+      "tolerance": null,
+      "unit": null
+    },
+    {
+      "kind": "sum",
+      "status": "agree",
+      "fields": [
+        "withdrawals",
+        "contributions_tax",
+        "fees_before_rebate",
+        "insurance_premiums",
+        "rebate"
+      ],
+      "message": "The parts add up to the total.",
+      "assumed_zero": [],
+      "residual": null,
+      "tolerance": null,
+      "unit": null
+    },
+    {
+      "kind": "rows",
+      "status": "agree",
+      "fields": [
+        "closing",
+        "options.value"
+      ],
+      "message": "The value column adds up to closing.",
+      "assumed_zero": [],
+      "residual": 0,
+      "tolerance": 4,
+      "unit": "minor"
+    }
+  ],
+  "tables": [
+    {
+      "key": "options",
+      "status": "read",
+      "reason": null,
+      "required": true,
+      "skipped_lines": 0,
+      "crosses_page": false,
+      "rows": [
+        {
+          "index": 0,
+          "page": 1,
+          "partial": false,
+          "cells": [
+            {
+              "key": "name",
+              "found": true,
+              "kind": "text",
+              "text": "Sample Growth Option",
+              "value": "Sample Growth Option",
+              "reason": null
+            },
+            {
+              "key": "units",
+              "found": true,
+              "kind": "decimal",
+              "text": "12,500.250000",
+              "value": "12500.250000",
+              "reason": null
+            },
+            {
+              "key": "unit_price",
+              "found": true,
+              "kind": "decimal",
+              "text": "$2.480000",
+              "value": "2.480000",
+              "reason": null
+            },
+            {
+              "key": "value",
+              "found": true,
+              "kind": "money",
+              "text": "$31,000.62",
+              "value": "31000.62",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "page": 1,
+          "partial": false,
+          "cells": [
+            {
+              "key": "name",
+              "found": true,
+              "kind": "text",
+              "text": "Sample Balanced Option",
+              "value": "Sample Balanced Option",
+              "reason": null
+            },
+            {
+              "key": "units",
+              "found": true,
+              "kind": "decimal",
+              "text": "20,000.000000",
+              "value": "20000.000000",
+              "reason": null
+            },
+            {
+              "key": "unit_price",
+              "found": true,
+              "kind": "decimal",
+              "text": "$1.750000",
+              "value": "1.750000",
+              "reason": null
+            },
+            {
+              "key": "value",
+              "found": true,
+              "kind": "money",
+              "text": "$35,000.00",
+              "value": "35000.00",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "index": 2,
+          "page": 1,
+          "partial": false,
+          "cells": [
+            {
+              "key": "name",
+              "found": true,
+              "kind": "text",
+              "text": "Sample High Growth Option",
+              "value": "Sample High Growth Option",
+              "reason": null
+            },
+            {
+              "key": "units",
+              "found": true,
+              "kind": "decimal",
+              "text": "8,000.500000",
+              "value": "8000.500000",
+              "reason": null
+            },
+            {
+              "key": "unit_price",
+              "found": true,
+              "kind": "decimal",
+              "text": "$3.200000",
+              "value": "3.200000",
+              "reason": null
+            },
+            {
+              "key": "value",
+              "found": true,
+              "kind": "money",
+              "text": "$25,601.60",
+              "value": "25601.60",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "index": 3,
+          "page": 1,
+          "partial": false,
+          "cells": [
+            {
+              "key": "name",
+              "found": true,
+              "kind": "text",
+              "text": "Sample Conservative Option",
+              "value": "Sample Conservative Option",
+              "reason": null
+            },
+            {
+              "key": "units",
+              "found": true,
+              "kind": "decimal",
+              "text": "10,000.000000",
+              "value": "10000.000000",
+              "reason": null
+            },
+            {
+              "key": "unit_price",
+              "found": true,
+              "kind": "decimal",
+              "text": "$2.569778",
+              "value": "2.569778",
+              "reason": null
+            },
+            {
+              "key": "value",
+              "found": true,
+              "kind": "money",
+              "text": "$25,697.78",
+              "value": "25697.78",
+              "reason": null
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

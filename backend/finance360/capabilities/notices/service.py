@@ -15,13 +15,14 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from finance360.capabilities.position import service as position
-from finance360.capabilities.position import valuations
+from finance360.capabilities.position import super_statements, valuations
 from finance360.capabilities.questions import service as questions
 from finance360.core import notices as core
 from finance360.core.audit import AuditContext
 from finance360.core.errors import NotFoundError
 from finance360.core.models.account import Account
 from finance360.core.models.notice import Notice
+from finance360.core.models.super_statement import SuperStatement
 from finance360.core.models.valuation import Valuation
 from finance360.core.money import Money
 from finance360.core.notices import Picture, QuestionState
@@ -123,6 +124,43 @@ def correct_valuation(
         return result, None
     session.flush()
     notice = _record(session, before, core.VALUATION_CORRECTED, result.account_id, _now())
+    return result, notice
+
+
+def create_super_statement(
+    session: Session,
+    context: AuditContext,
+    account_id: int,
+    data: super_statements.SuperStatementInput,
+    *,
+    today: date | None = None,
+) -> tuple[SuperStatement, Notice | None]:
+    """Save a Super statement (and its 30 June Valuation) with its Notice, in one transaction."""
+    before = _capture_safely(session)
+    statement = super_statements.create_super_statement(
+        session, context, account_id, data, today=today
+    )
+    session.flush()
+    return statement, _record(session, before, core.SUPER_STATEMENT_SAVED, account_id, _now())
+
+
+def correct_super_statement(
+    session: Session,
+    context: AuditContext,
+    statement_id: int,
+    data: super_statements.SuperStatementInput,
+    *,
+    today: date | None = None,
+) -> tuple[SuperStatement, Notice | None]:
+    """Correct a Super statement with its Notice. Nothing changed: the old row, no Notice."""
+    before = _capture_safely(session)
+    result = super_statements.correct_super_statement(
+        session, context, statement_id, data, today=today
+    )
+    if result.id == statement_id:
+        return result, None
+    session.flush()
+    notice = _record(session, before, core.SUPER_STATEMENT_SAVED, result.account_id, _now())
     return result, notice
 
 

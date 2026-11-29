@@ -37,7 +37,7 @@
       "key": "contributions_in",
       "type": "money",
       "labels": [
-        "Contributions received"
+        "Contributions in"
       ],
       "pair": "same_row",
       "required": true
@@ -69,6 +69,62 @@
       ],
       "pair": "same_row",
       "required": true
+    },
+    {
+      "key": "contributions_tax",
+      "type": "money",
+      "labels": [
+        "Contributions tax"
+      ],
+      "pair": "same_row"
+    },
+    {
+      "key": "fees_before_rebate",
+      "type": "money",
+      "labels": [
+        "Fees before tax rebate"
+      ],
+      "pair": "same_row"
+    },
+    {
+      "key": "rebate",
+      "type": "money",
+      "labels": [
+        "Tax rebate on fees"
+      ],
+      "pair": "same_row"
+    },
+    {
+      "key": "fees_inside_investment",
+      "type": "money",
+      "labels": [
+        "Investment fees taken from returns"
+      ],
+      "pair": "same_row"
+    },
+    {
+      "key": "insurance_premiums",
+      "type": "money",
+      "labels": [
+        "Insurance premiums"
+      ],
+      "pair": "same_row"
+    },
+    {
+      "key": "concessional_received",
+      "type": "money",
+      "labels": [
+        "Concessional contributions"
+      ],
+      "pair": "same_row"
+    },
+    {
+      "key": "non_concessional_received",
+      "type": "money",
+      "labels": [
+        "Non-concessional contributions"
+      ],
+      "pair": "same_row"
     }
   ],
   "sums": [
@@ -81,6 +137,17 @@
       ],
       "minus": [
         "withdrawals"
+      ]
+    },
+    {
+      "total": "withdrawals",
+      "plus": [
+        "contributions_tax",
+        "fees_before_rebate",
+        "insurance_premiums"
+      ],
+      "minus": [
+        "rebate"
       ]
     }
   ],

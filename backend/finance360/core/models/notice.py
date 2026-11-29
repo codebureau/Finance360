@@ -28,7 +28,8 @@ class Notice(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     #: UTC, stored naive like every timestamp here.
     created_at: Mapped[datetime] = mapped_column(DateTime)
-    #: What was written, a short code: ``valuation.added``, ``valuation.corrected``.
+    #: What was written, a short code: ``valuation.added``, ``valuation.corrected``,
+    #: ``super_statement.saved``.
     kind: Mapped[str] = mapped_column(String(50))
     headline: Mapped[str] = mapped_column(String(300))
     effect: Mapped[str | None] = mapped_column(String(1000))

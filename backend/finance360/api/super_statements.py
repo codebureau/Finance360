@@ -13,7 +13,10 @@ from fastapi import APIRouter, Response
 from pydantic import BaseModel, Field
 
 from finance360.api.household import ERRORS, ContextDep, MessageBody, SessionDep
+from finance360.api.notices import NoticeOut, notice_out
+from finance360.capabilities.notices import service as notices
 from finance360.capabilities.position import super_statements as service
+from finance360.core.models.notice import Notice
 from finance360.core.models.super_statement import AMOUNTS, UNITS_SCALE, SuperStatement
 from finance360.core.money import Money, format_amount
 from finance360.core.price import PRICE_SCALE
@@ -99,6 +102,10 @@ class SuperStatementOut(BaseModel):
         description="The checks as they stand on the saved figures."
     )
     recorded_at: datetime = Field(description="UTC.")
+    notice: NoticeOut | None = Field(
+        default=None,
+        description="Set on add and correct when the save moved the picture (ADR-0033).",
+    )
 
 
 def _input(body: SuperStatementIn) -> service.SuperStatementInput:
@@ -130,7 +137,7 @@ def _checks_out(results: list[service.CheckResult]) -> list[SuperCheckOut]:
     return [SuperCheckOut(name=r.name, status=r.status, message=r.message) for r in results]  # type: ignore[arg-type]
 
 
-def _out(statement: SuperStatement) -> SuperStatementOut:
+def _out(statement: SuperStatement, notice: Notice | None = None) -> SuperStatementOut:
     def text(name: str) -> str | None:
         value = statement.amount(name)
         return None if value is None else format_amount(value)
@@ -164,6 +171,7 @@ def _out(statement: SuperStatement) -> SuperStatementOut:
         ticked_checks=service.ticked_checks(statement),
         checks=_checks_out(results),
         recorded_at=statement.recorded_at,
+        notice=notice_out(notice) if notice else None,
     )
 
 
@@ -214,7 +222,7 @@ def add_super_statement(
     account_id: int, body: SuperStatementIn, session: SessionDep, ctx: ContextDep
 ) -> SuperStatementOut:
     """Record a Super statement and its 30 June Valuation. A failed check needs its tick."""
-    return _out(service.create_super_statement(session, ctx, account_id, _input(body)))
+    return _out(*notices.create_super_statement(session, ctx, account_id, _input(body)))
 
 
 @router.put(
@@ -227,7 +235,7 @@ def correct_super_statement(
     statement_id: int, body: SuperStatementIn, session: SessionDep, ctx: ContextDep
 ) -> SuperStatementOut:
     """Correct a current statement: returns the new one; the old one stays, superseded."""
-    return _out(service.correct_super_statement(session, ctx, statement_id, _input(body)))
+    return _out(*notices.correct_super_statement(session, ctx, statement_id, _input(body)))
 
 
 @router.delete(

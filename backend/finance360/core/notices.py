@@ -24,6 +24,7 @@ HOME_LIMIT = 10
 
 VALUATION_ADDED = "valuation.added"
 VALUATION_CORRECTED = "valuation.corrected"
+SUPER_STATEMENT_SAVED = "super_statement.saved"
 
 #: The fixed set of routes a Notice may link to (Question screens come from the registry).
 POSITION_PATH = "/position"
@@ -109,5 +110,7 @@ def diff(before: Picture, after: Picture) -> Effect | None:
 
 def headline(kind: str, account_name: str) -> str:
     """The sentence, from the kind and the Account's display name only."""
+    if kind == SUPER_STATEMENT_SAVED:
+        return f"You saved a Super statement for {account_name}."
     verbs = {VALUATION_ADDED: "added", VALUATION_CORRECTED: "corrected"}
     return f"You {verbs[kind]} a Valuation for {account_name}."

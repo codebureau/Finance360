@@ -7,6 +7,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from sqlalchemy import func, inspect, select
@@ -15,7 +16,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from finance360.capabilities.household import service as household
 from finance360.capabilities.imports import account_identifiers
 from finance360.capabilities.notices import service as notices
-from finance360.capabilities.position import accounts, valuations
+from finance360.capabilities.position import accounts, super_statements, valuations
 from finance360.config import Settings
 from finance360.core import due as core_due
 from finance360.core import questions as core_questions
@@ -23,6 +24,7 @@ from finance360.core.audit import AuditContext
 from finance360.core.catalogue import seed_catalogue
 from finance360.core.errors import NotFoundError, ValidationError
 from finance360.core.models.notice import Notice
+from finance360.core.models.super_statement import SuperStatement
 from finance360.core.models.valuation import Valuation
 from finance360.main import create_app, register_due_rules, register_questions
 from support import TestClient, owner_client
@@ -383,3 +385,122 @@ def test_a_rejected_valuation_makes_no_notice(client: TestClient) -> None:
     assert res.status_code == 422
     assert res.json()["errors"]
     assert client.get("/api/notices?include_dismissed=true").json()["items"] == []
+
+
+# --- the Super statement producer (ADR-0033 section 10, #131) ----------------------------------
+
+
+def _super_data(closing: str = "1220.00", **over: Any) -> super_statements.SuperStatementInput:
+    fields: dict[str, Any] = {
+        "period_start": date(2024, 7, 1),
+        "period_end": date(2025, 6, 30),
+        "opening": "1000.00",
+        "contributions_in": "200.00",
+        "investment_returns": "50.00",
+        "withdrawals": "30.00",
+        "closing": closing,
+    }
+    fields.update(over)
+    return super_statements.SuperStatementInput(**fields)
+
+
+def _super_account(db: Db, name: str = "Sample Super") -> int:
+    with db.factory.begin() as s:
+        data = accounts.AccountInput(
+            name=name,
+            category_key="superannuation",
+            account_type_key="super_fund_account",
+            owners=[accounts.OwnerInput(db.member)],
+        )
+        return accounts.create_account(s, CTX, data).id
+
+
+def test_saving_a_super_statement_makes_one_notice_with_the_exact_net_change(db: Db) -> None:
+    account_id = _super_account(db)
+    with db.factory.begin() as s:
+        statement, notice = notices.create_super_statement(s, CTX, account_id, _super_data())
+        assert notice is not None and statement.id
+    [stored] = db.notices()
+    assert stored.kind == "super_statement.saved"
+    assert stored.headline == "You saved a Super statement for Sample Super."
+    assert (stored.delta_minor, stored.delta_currency) == (122_000, "AUD")
+    assert stored.effect is not None and "Net position moved by $1,220.00 (up)." in stored.effect
+    assert stored.link_path == "/position"
+
+
+def test_a_super_statement_that_moves_nothing_makes_no_notice(db: Db) -> None:
+    """The closing balance equals the Valuation already on the Account: the picture is unchanged."""
+    account_id = _super_account(db)
+    with db.factory.begin() as s:
+        valuations.add_valuation(
+            s,
+            CTX,
+            account_id,
+            valuations.ValuationInput(date(2024, 12, 31), "1220.00", "manual", "Invented"),
+        )
+    before = len(db.notices())
+    with db.factory.begin() as s:
+        statement, notice = notices.create_super_statement(s, CTX, account_id, _super_data())
+        assert notice is None and statement.id
+    assert len(db.notices()) == before
+
+
+def test_a_super_statement_refused_for_an_unticked_check_leaves_no_notice_and_no_rows(
+    db: Db,
+) -> None:
+    account_id = _super_account(db)
+    with pytest.raises(ValidationError), db.factory.begin() as s:
+        notices.create_super_statement(s, CTX, account_id, _super_data(closing="9999.00"))
+    assert db.notices() == []
+    assert db.valuation_count() == 0
+    with db.factory() as s:
+        assert s.scalar(select(func.count()).select_from(SuperStatement)) == 0
+
+
+def test_the_super_statement_and_its_notice_are_one_transaction(db: Db) -> None:
+    account_id = _super_account(db)
+
+    class Boom(Exception):
+        pass
+
+    with pytest.raises(Boom), db.factory.begin() as s:
+        _, notice = notices.create_super_statement(s, CTX, account_id, _super_data())
+        assert notice is not None
+        raise Boom
+    assert db.notices() == []
+    with db.factory() as s:
+        assert s.scalar(select(func.count()).select_from(SuperStatement)) == 0
+
+
+def test_correcting_a_super_statement_records_the_difference_and_an_unchanged_one_none(
+    db: Db,
+) -> None:
+    account_id = _super_account(db)
+    with db.factory.begin() as s:
+        first, _ = notices.create_super_statement(s, CTX, account_id, _super_data())
+        first_id = first.id
+    with db.factory.begin() as s:
+        _, same = notices.correct_super_statement(s, CTX, first_id, _super_data())
+        assert same is None
+    with db.factory.begin() as s:
+        corrected, notice = notices.correct_super_statement(
+            s, CTX, first_id, _super_data("1120.00", investment_returns="-50.00")
+        )
+        assert notice is not None and corrected.id != first_id
+    stored = db.notices()[-1]
+    assert (stored.kind, stored.delta_minor) == ("super_statement.saved", -10_000)
+    assert stored.effect is not None and "(down)" in stored.effect
+
+
+def test_a_super_statement_notice_holds_no_identifier_or_document_content(db: Db) -> None:
+    account_id = _super_account(db)
+    number, provider = "00998877665544", "Invented Provider Pty Ltd"
+    ident = account_identifiers.IdentifierInput("member_number", number, provider)
+    with db.factory.begin() as s:
+        account_identifiers.add_identifier(s, CTX, account_id, ident)
+    with db.factory.begin() as s:
+        notices.create_super_statement(s, CTX, account_id, _super_data())
+    for notice in db.notices():
+        for text in (notice.kind, notice.headline, notice.effect, notice.link_path):
+            assert number not in (text or "") and provider not in (text or "")
+            assert number[-4:] not in (text or "")
