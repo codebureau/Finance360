@@ -99,7 +99,7 @@ jobs:
       - name: Types
         run: uv run pyright
       - name: Tests (tier 1)
-        run: uv run pytest -m "not slow and not platform"
+        run: uv run pytest -n auto -m "not slow and not platform"
       - name: Slow tests (tier 2; tier 3 is platform.yml)
         if: needs.changes.outputs.slow == 'true'
         run: uv run pytest -m slow
