@@ -10,6 +10,7 @@ dependencies = [
     "argon2-cffi>=25.1.0",
     "fastapi>=0.115",
     "jsonschema>=4.26.0",
+    "mcp==2.3.0",
     "pdfminer.six==20260107",
     "pyotp>=2.10.0",
     "sqlalchemy>=2.0",
@@ -678,7 +679,6 @@ source_modules = [
     "finance360.capabilities.ask",
     "finance360.capabilities.rulecapture",
     "finance360.jobs",
-    "finance360.mcp",
 ]
 forbidden_modules = ["finance360.capabilities.documents"]
 # The Library sits above Document intake and reads its loaders for text extraction (ADR-0026 section 3);
@@ -710,10 +710,10 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "The API reaches Document intake only through its service (ADR-0024 section 7)"
+name = "The API and MCP reach Document intake only through its service (ADR-0024 section 7, ADR-0027 section 2)"
 type = "forbidden"
 allow_indirect_imports = true
-source_modules = ["finance360.api"]
+source_modules = ["finance360.api", "finance360.mcp"]
 forbidden_modules = [
     "finance360.capabilities.documents.model",
     "finance360.capabilities.documents.text",

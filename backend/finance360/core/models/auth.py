@@ -27,6 +27,9 @@ EVENT_KINDS = (
     "totp_begin",
     "totp_confirmed",
     "totp_disabled",
+    "token_created",
+    "token_revoked",
+    "mcp_call",
 )
 
 

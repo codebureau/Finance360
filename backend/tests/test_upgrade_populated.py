@@ -702,6 +702,34 @@ def _seed_investment_option_links(session: Session, data_dir: Path) -> None:
     assert option_links.load_fixture_option_links(session, data_dir) == 3
 
 
+def _seed_access_token(session: Session, data_dir: Path) -> None:
+    """Revision 0040 created ``access_token``: one token for the owner Login (invented; only its
+    hash is stored). The row is written directly, not through ``tokens.create``, because that also
+    appends a ``token_created`` event, and this downgrade must leave every other table's rows as
+    they were (the event kinds have their own test)."""
+    from datetime import datetime
+
+    from sqlalchemy import select
+
+    from finance360.capabilities.auth import tokens
+    from finance360.core.models.access_token import SCOPE_PROFILES, AccessToken
+    from finance360.core.models.auth import Login
+
+    login_id = session.scalars(select(Login.id)).one()
+    token = "f360_synthetic-upgrade-token-not-a-secret"  # noqa: S105
+    session.add(
+        AccessToken(
+            label="Sample laptop",
+            token_hash=tokens.hash_token(token),
+            prefix=token[: tokens.DISPLAY_PREFIX],
+            scopes=[SCOPE_PROFILES],
+            login_id=login_id,
+            created_at=datetime(2026, 11, 30),
+            expires_at=datetime(2027, 2, 28),
+        )
+    )
+
+
 #: revision -> loads the data its migration created tables for. Extend with each schema slice.
 SEEDERS: dict[str, Callable[[Session, Path], None]] = {
     BASELINE: _seed_baseline,
@@ -733,6 +761,7 @@ SEEDERS: dict[str, Callable[[Session, Path], None]] = {
     "0035": _seed_display_preferences,
     "0036": _seed_exposure_references,
     "0037": _seed_investment_option_links,
+    "0040": _seed_access_token,
 }
 
 
@@ -1086,7 +1115,9 @@ def test_upgrading_a_populated_database_changes_no_existing_row(tmp_path: Path) 
         "tax_whatif",
         "tax_estimate",
         "tax_lodged_result",
+        "access_token",
     } <= final.tables.keys()
+    assert len(final.tables["access_token"].rows) == 1, "the access token step's seeder ran"
     assert len(final.tables["tax_lodged_result"].rows) == 2, "the Lodged result step's seeder ran"
     assert len(final.tables["tax_whatif"].rows) == 2, "the Tax estimate step's seeder ran"
     assert len(final.tables["tax_estimate"].rows) == 1
@@ -2084,3 +2115,70 @@ def test_the_upgraded_database_keeps_its_option_mappings_and_one_per_normalised_
             )
     finally:
         conn.close()
+
+
+def test_the_rebuilt_auth_event_table_keeps_its_rows_its_triggers_and_admits_the_new_kinds(
+    tmp_path: Path,
+) -> None:
+    """0040 rebuilds ``auth_event`` to widen a CHECK. Every earlier row is identical (the step's
+    ``assert_additive`` proved that), the append-only triggers are the same SQL, the new CHECK
+    admits the three token kinds and still refuses a kind nobody defined."""
+    upgrade_populated(tmp_path)
+    after = snapshot(tmp_path)
+    assert {"auth_event_no_update", "auth_event_no_delete"} <= after.triggers.keys()
+    assert after.tables["auth_event"].rows, "the populated database has auth events"
+    conn = sqlite3.connect(db_path(tmp_path))
+    try:
+        for kind in ("token_created", "token_revoked", "mcp_call"):
+            conn.execute(
+                "INSERT INTO auth_event (occurred_at, kind, login_id, detail) "
+                "VALUES ('2026-11-30 00:00:00', ?, NULL, '{}')",
+                (kind,),
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="kind_known"):
+            conn.execute(
+                "INSERT INTO auth_event (occurred_at, kind, login_id, detail) "
+                "VALUES ('2026-11-30 00:00:00', 'token_guessed', NULL, '{}')"
+            )
+        with pytest.raises(sqlite3.DatabaseError, match="append-only"):
+            conn.execute("UPDATE auth_event SET kind = 'login'")
+        with pytest.raises(sqlite3.DatabaseError, match="append-only"):
+            conn.execute("DELETE FROM auth_event")
+    finally:
+        conn.close()
+
+
+def test_downgrading_0040_drops_the_token_table_and_only_the_token_events(tmp_path: Path) -> None:
+    upgrade_populated(tmp_path)
+    conn = sqlite3.connect(db_path(tmp_path))
+    try:
+        conn.execute(
+            "INSERT INTO auth_event (occurred_at, kind, login_id, detail) "
+            "VALUES ('2026-11-30 00:00:00', 'mcp_call', NULL, '{}')"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    before = snapshot(tmp_path)
+    old_events = tuple(r for r in before.tables["auth_event"].rows if r[2] != "mcp_call")
+    config = alembic_config(tmp_path, MIGRATIONS_DIR)
+    command.downgrade(config, "0039")
+    after = snapshot(tmp_path)
+    assert "access_token" not in after.tables
+    assert after.tables["auth_event"].rows == old_events  # every other event, exactly
+    assert {"auth_event_no_update", "auth_event_no_delete"} <= after.triggers.keys()
+    assert after.triggers == before.triggers
+    for name, table in after.tables.items():
+        if name != "auth_event":
+            assert table.rows == before.tables[name].rows, name
+    conn = sqlite3.connect(db_path(tmp_path))
+    try:
+        with pytest.raises(sqlite3.IntegrityError, match="kind_known"):
+            conn.execute(
+                "INSERT INTO auth_event (occurred_at, kind, login_id, detail) "
+                "VALUES ('2026-11-30 00:00:00', 'mcp_call', NULL, '{}')"
+            )
+    finally:
+        conn.close()
+    command.upgrade(config, "head")
+    command.check(config)

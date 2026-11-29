@@ -12,8 +12,10 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
+from starlette.routing import Route
 
 from finance360.api import (
+    access_tokens,
     account_identifiers,
     accounts,
     ask,
@@ -110,6 +112,8 @@ from finance360.core.exposure_vocab import seed_exposure_vocab
 from finance360.core.migrate import migrate
 from finance360.core.rulepack import register as register_rule_pack
 from finance360.jobs.scheduler import backup_loop, fetch_datasets, fetch_loop
+from finance360.mcp.server import PATH as MCP_PATH
+from finance360.mcp.server import Mcp
 from finance360.plugins.ai_providers import FACTORIES as AI_PROVIDER_FACTORIES
 from finance360.plugins.auth import REGISTRY as AUTH_PROVIDERS
 from finance360.plugins.documents.ato_income_statement import PROFILE as ATO_INCOME_STATEMENT
@@ -224,6 +228,7 @@ def create_app(
     """``proxy_addresses`` answers "which peers are the proxy?"; tests inject it (ADR-0012)."""
     settings = settings or Settings.from_env()
     proxy_addresses = proxy_addresses or hosts.ProxyPeers()
+    mcp = Mcp(settings.allowed_hosts)  # /mcp (ADR-0027): behind its own bearer guard, never /api
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
@@ -298,7 +303,8 @@ def create_app(
                 else None
             )
             try:
-                yield
+                async with mcp.running(app.state.session_factory):  # one process (ADR-0027)
+                    yield
             finally:
                 for task in (scheduler, fetcher):
                     if task is not None:
@@ -313,6 +319,7 @@ def create_app(
         title="Finance360", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
     )
     app.state.settings = settings
+    app.state.mcp = mcp
     app.state.auth_providers = _auth_providers(settings)
     _redact_logs()
 
@@ -324,10 +331,14 @@ def create_app(
             host = hosts.effective_host(request.headers, peer, proxy_addresses)
             if not hosts.host_allowed(host, settings.allowed_hosts):
                 return JSONResponse({"message": "Host not allowed."}, status_code=421)
-            if not csrf.same_origin(request.method, request.headers, host):
+            # /mcp is authenticated by a bearer token, not a cookie, so there is no ambient
+            # credential for a cross-site page to ride: a client sends no Origin (ADR-0027).
+            if request.url.path != MCP_PATH and not csrf.same_origin(
+                request.method, request.headers, host
+            ):
                 return JSONResponse({"message": "Cross-site request refused."}, status_code=403)
         response = await call_next(request)
-        if request.url.path.startswith("/api/"):
+        if request.url.path.startswith("/api/") or request.url.path == MCP_PATH:
             # Data and auth responses are never cached: Back after sign-out must not show them.
             response.headers["Cache-Control"] = "no-store"
         return response
@@ -379,6 +390,7 @@ def create_app(
     _check_providers(settings)
     _register_ai(settings)
     app.include_router(health.router)
+    app.router.routes.append(Route(MCP_PATH, mcp))  # token-guarded: tests/test_route_guard
     app.include_router(auth_api.router)  # public: status, setup, login; the rest guard themselves
     # Default deny: every other API router requires a signed-in Principal (tests/test_route_guard).
     signed_in = [Depends(current_principal, scope="function")]
@@ -414,6 +426,7 @@ def create_app(
     app.include_router(ask.router, dependencies=signed_in)
     app.include_router(audit.router, dependencies=signed_in)
     app.include_router(backup.router, dependencies=signed_in)  # owner-only inside
+    app.include_router(access_tokens.router, dependencies=signed_in)  # owner-only inside
     household.register_error_handlers(app)
     accounts.register_error_handlers(app)
 

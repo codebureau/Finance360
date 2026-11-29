@@ -14,7 +14,7 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from finance360.capabilities.auth import passwords, sessions, totp
+from finance360.capabilities.auth import passwords, sessions, tokens, totp
 from finance360.capabilities.auth.events import record_event
 from finance360.capabilities.auth.policy import lock_seconds, password_problem
 from finance360.capabilities.auth.types import LockedOut, Role
@@ -179,8 +179,9 @@ def change_password(
 
 def reset_password(
     session: Session, login: Login, new_password: str, *, now: datetime, detail: dict[str, Any]
-) -> None:
-    """Host-side recovery: new password, TOTP cleared, lock cleared, every Session revoked."""
+) -> int:
+    """Host-side recovery: new password, TOTP cleared, lock cleared, every Session and every
+    Access token revoked (in this transaction). Returns how many Access tokens were revoked."""
     problem = password_problem(new_password)
     if problem:
         raise PasswordPolicyError(problem)
@@ -190,7 +191,9 @@ def reset_password(
     login.totp_last_step = None
     register_success(login)
     sessions.revoke_all(session, login.id)
+    revoked = tokens.revoke_all(session, login.id, now=now, via="password_reset")
     record_event(session, "password_reset", now=now, login_id=login.id, detail=detail)
+    return revoked
 
 
 # --- TOTP --------------------------------------------------------------------------------------

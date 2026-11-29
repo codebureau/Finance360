@@ -44,6 +44,7 @@ import { ReferenceDataPage } from "@/components/reference-data-page";
 import { RuleFiguresPage } from "@/components/rule-figures-page";
 import { ComparePage } from "@/components/compare-page";
 import { SavedRunPage, SavedRunsPage } from "@/components/saved-runs-page";
+import { AccessTokensPage } from "@/components/access-tokens-page";
 import { SettingsPage } from "@/components/settings-page";
 import { SidebarNav } from "@/components/sidebar-nav";
 import { IncomeReconciliationPage } from "@/components/income-reconciliation-page";
@@ -588,6 +589,7 @@ const routeTree = rootRoute.addChildren([
   auditRoute,
   route("/settings", SettingsPage),
   aiLogRoute,
+  route("/settings/access-tokens", AccessTokensPage),
   route("/settings/document-profiles", DocumentProfilesPage),
   route("/settings/document-profiles/new", PasteProfilePage),
   shippedProfileRoute,

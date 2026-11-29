@@ -60,4 +60,4 @@ These are the last group in the sidebar. You will rarely need to open them to ad
 - [FX rates](/fx-rates) and [Reference data](/reference-data): foreign currency rates, and a check on the daily fetch of Prices and FX rates.
 - [Categories](/categories): the list of Account types, read-only.
 - [Audit trail](/audit): every change and sign-in.
-- [Settings](/settings): density, your sign-in and security.
+- [Settings](/settings): density, your sign-in and security, [Document profiles](/settings/document-profiles) and [Access tokens](/settings/access-tokens) (optional: only if you use an MCP client such as Claude Code to write a Document profile; see [Library](/guide/library)).

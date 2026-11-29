@@ -37,6 +37,7 @@ SLOW_FILES = frozenset(
         "test_position_history_timing.py",
         "test_imports_real_server.py",
         "test_library_real_server.py",
+        "test_mcp_real_server.py",
         "test_reference_real_server.py",
         "test_rule_figures_real_server.py",
         "test_scenarios_real_server.py",
