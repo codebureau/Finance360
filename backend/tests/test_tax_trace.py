@@ -7,7 +7,6 @@ the diminishing value multiplier); everything else is invented, through the exis
 from __future__ import annotations
 
 import dataclasses
-import shutil
 from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
@@ -18,13 +17,11 @@ import pytest
 from finance360.capabilities.tax.record_types import depreciating_asset as asset_type
 from finance360.capabilities.tax.record_types import home_office_hours as hours_type
 from finance360.capabilities.tax.record_types.base import NO_RULES, Record, RecordRules
-from finance360.config import Settings
 from finance360.core import rulepack
 from finance360.core.money import parse_amount
-from finance360.main import create_app
 from finance360.rulepacks.au import PACK
 from finance360.rulepacks.au import tax_figures as figures
-from support import TestClient, owner_client
+from support import TestClient
 
 REPO = Path(__file__).resolve().parents[2]
 RATE_KEY = hours_type.RATE_KEY
@@ -32,13 +29,8 @@ DV_KEY = asset_type.DV_PERCENT_KEY
 
 
 @pytest.fixture
-def sample(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    settings = Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None)
-    with owner_client(create_app(settings)) as c:
-        yield c
+def sample(started_household: TestClient) -> Iterator[TestClient]:
+    yield started_household
     rulepack.unregister("au")
     rulepack.register(PACK)
 

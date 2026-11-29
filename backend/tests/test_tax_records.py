@@ -7,8 +7,6 @@ invented Tax records (FY 2025-26, ending 2026). Every figure is invented.
 
 from __future__ import annotations
 
-import shutil
-from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -21,11 +19,9 @@ from finance360.capabilities.tax import record_types
 from finance360.capabilities.tax.input import InputError, loads
 from finance360.capabilities.tax.record_types import fact, line
 from finance360.capabilities.tax.record_types.base import Record
-from finance360.config import Settings
 from finance360.core.money import Money, parse_amount
 from finance360.core.rate import PPM
-from finance360.main import create_app
-from support import TestClient, owner_client
+from support import TestClient
 
 REPO = Path(__file__).resolve().parents[2]
 ALEX, JORDAN = 1, 2
@@ -216,13 +212,8 @@ def test_a_label_total_is_the_exact_sum_of_its_contributions(
 
 
 @pytest.fixture
-def sample(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    settings = Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None)
-    with owner_client(create_app(settings)) as c:
-        yield c
+def sample(started_household: TestClient) -> TestClient:
+    return started_household
 
 
 def records(client: TestClient, **params: Any) -> list[dict[str, Any]]:

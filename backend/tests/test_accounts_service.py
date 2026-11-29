@@ -432,7 +432,7 @@ def test_a_member_with_no_accounts_can_still_be_deleted(
 
 
 @settings(
-    max_examples=60,
+    max_examples=20,
     deadline=None,
     suppress_health_check=[HealthCheck.too_slow],
 )

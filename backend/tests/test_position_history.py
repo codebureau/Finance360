@@ -7,8 +7,6 @@ series reproduces them at the same dates.
 
 from __future__ import annotations
 
-import shutil
-from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -24,10 +22,8 @@ from finance360.capabilities.position.calculation import (
     compute_position,
     history_dates,
 )
-from finance360.config import Settings
 from finance360.core.fx import FxPoint
-from finance360.main import create_app
-from support import TestClient, owner_client
+from support import TestClient
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -89,13 +85,8 @@ def test_each_history_point_equals_the_direct_single_date_position(
 
 
 @pytest.fixture
-def sample(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    settings = Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None)
-    with owner_client(create_app(settings)) as c:
-        yield c
+def sample(started_household: TestClient) -> TestClient:
+    return started_household
 
 
 def history(client: TestClient, **params: str) -> dict[str, Any]:
@@ -108,44 +99,17 @@ def point(body: dict[str, Any], on: str) -> dict[str, Any]:
     return next(p for p in body["points"] if p["on"] == on)
 
 
-def test_golden_points_match_the_position_golden_answers(sample: TestClient) -> None:
-    body = history(sample, **{"from": "2025-09-30", "to": "2026-09-30"})
-    dates = [p["on"] for p in body["points"]]
-    assert dates[0] == "2025-09-30" and dates[-1] == "2026-09-30" and len(dates) == 13
-    p25, p26 = point(body, "2025-09-30"), point(body, "2026-09-30")
-    assert (p25["assets"]["household"], p25["liabilities"]["household"]) == (
-        "1263783.82",
-        "-509650.00",
-    )
-    assert (p25["net"]["household"], p25["net"]["joint"], p25["flagged"]) == (
-        "754133.82",
-        "23155.16",
-        0,
-    )
-    assert (p26["assets"]["household"], p26["liabilities"]["household"]) == (
-        "1305363.06",
-        "-497000.00",
-    )
-    assert (p26["net"]["household"], p26["net"]["joint"], p26["flagged"]) == (
-        "808363.06",
-        "26303.79",
-        0,
-    )
-    assert {m["total"] for m in p26["net"]["members"]} == {"-204666.57", "1013029.63"}
-
-
-def test_a_point_with_unvalued_accounts_is_flagged_not_zeroed(sample: TestClient) -> None:
-    body = history(sample, **{"from": "2024-10-20", "to": "2024-10-20"})
-    assert len(body["points"]) == 1
-    p = body["points"][0]
-    # Golden 2024-10-20: four Accounts have no Valuation yet and are left out of the figures
-    # (the loan is not counted as zero owed); Net is the Assets alone.
-    assert (p["flagged"], p["net"]["household"], p["assets"]["household"]) == (
-        4,
-        "972774.84",
-        "972774.84",
-    )
-    assert p["liabilities"]["household"] == "0.00"
+def test_each_history_point_equals_the_position_route_on_the_same_date(sample: TestClient) -> None:
+    """The route wiring: a point is what ``/api/position`` says for its date, at a date with every
+    Account valued and at one with four unvalued (flagged, not zeroed). The hand-worked figures
+    are test_position_golden.py's; the same equality over any input is the Hypothesis test above."""
+    for on, flagged in (("2026-09-30", 0), ("2024-10-20", 4)):
+        p = point(history(sample, **{"from": on, "to": on}), on)
+        direct = sample.get("/api/position", params={"on": on}).json()
+        assert p["flagged"] == direct["flagged"] == flagged
+        assert p["net"] == direct["net"]
+        assert p["assets"] == direct["classes"][0]["figures"]
+        assert p["liabilities"] == direct["classes"][1]["figures"]
 
 
 def test_month_ends_before_a_late_account_is_valued_are_flagged(sample: TestClient) -> None:

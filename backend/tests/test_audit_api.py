@@ -3,8 +3,6 @@ real write endpoints (so the records are exactly what the services write)."""
 
 from __future__ import annotations
 
-import shutil
-from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -14,22 +12,15 @@ from sqlalchemy import text
 
 from finance360.capabilities.auth import logins
 from finance360.capabilities.auth.types import Principal, Role
-from finance360.config import Settings
-from finance360.main import create_app
-from support import TestClient, as_owner, owner_client
+from support import TestClient, as_owner
 
 REPO = Path(__file__).resolve().parents[2]
 NOW = datetime(2026, 10, 17, 1, 0, 0)
 
 
 @pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    settings = Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None)
-    with owner_client(create_app(settings)) as c:
-        yield c
+def client(started_household: TestClient) -> TestClient:
+    return started_household
 
 
 def _audit(client: TestClient, **params: Any) -> dict[str, Any]:

@@ -6,7 +6,6 @@ The pack used for the figures is the shipped AU pack with its tax figures swappe
 
 from __future__ import annotations
 
-import shutil
 from collections.abc import Iterator
 from decimal import Decimal
 from pathlib import Path
@@ -18,13 +17,11 @@ from sqlalchemy.orm import Session
 from tax_support import FY, aud, invented_pack, invented_rules
 
 from finance360.capabilities.tax import labels, pack_rules
-from finance360.config import Settings
 from finance360.core import rulepack
 from finance360.core.models.audit import AuditEvent
 from finance360.core.money import Money
-from finance360.main import create_app
 from finance360.rulepacks.au import PACK
-from support import TestClient, owner_client, without_depreciating_assets
+from support import TestClient, without_depreciating_assets
 
 REPO = Path(__file__).resolve().parents[2]
 DIV293_KEYS = ("tax.div293.threshold", "tax.div293.rate", "tax.super.concessional_cap")
@@ -37,13 +34,8 @@ def swap_pack(pack: rulepack.RulePack) -> None:
 
 
 @pytest.fixture
-def sample(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    settings = Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None)
-    with owner_client(create_app(settings)) as c:
-        yield without_depreciating_assets(c)
+def sample(started_household: TestClient) -> TestClient:
+    return without_depreciating_assets(started_household)
 
 
 @pytest.fixture

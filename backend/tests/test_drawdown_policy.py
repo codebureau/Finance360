@@ -4,9 +4,6 @@ defaults and its custom Scenario, which states a non-default order."""
 
 from __future__ import annotations
 
-import itertools
-import shutil
-from collections.abc import Iterator
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -14,9 +11,7 @@ from typing import Any
 import pytest
 
 from finance360.capabilities.projection import service
-from finance360.config import Settings
-from finance360.main import create_app
-from support import TestClient, owner_client, without_income_streams
+from support import TestClient
 
 REPO = Path(__file__).resolve().parents[2]
 AS_AT = "2026-10-25"
@@ -26,13 +21,8 @@ CUSTOM = "Retire early, spend more"
 
 
 @pytest.fixture
-def sample(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    settings = Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None)
-    with owner_client(create_app(settings)) as c:
-        yield without_income_streams(c)
+def sample(started_household_without_income_streams: TestClient) -> TestClient:
+    return started_household_without_income_streams
 
 
 def by_name(client: TestClient) -> dict[str, dict[str, Any]]:
@@ -103,8 +93,10 @@ def test_the_order_decides_which_category_funds_spending_first(sample: TestClien
     assert opening["investments"] > Decimal("70000.00")
 
 
-@pytest.mark.parametrize("order", list(itertools.permutations(DEFAULT)))
-def test_every_order_is_applied_as_given(sample: TestClient, order: tuple[str, ...]) -> None:
+# Two orders prove the order reaches the engine; the rule itself (every order) is the Hypothesis
+# property test_projection_engine.py::test_withdrawals_respect_access_and_the_drawdown_order.
+@pytest.mark.parametrize("order", [tuple(reversed(DEFAULT)), tuple(DEFAULT[1:] + DEFAULT[:1])])
+def test_the_order_reaches_the_engine_as_given(sample: TestClient, order: tuple[str, ...]) -> None:
     """For any order, a Category is drawn on only once every Category ahead of it is empty."""
     copy = sample.post("/api/scenarios", json={"name": "Permuted"}).json()
     assert keys(set_order(sample, copy["id"], list(order)).json()["drawdown_order"]) == list(order)

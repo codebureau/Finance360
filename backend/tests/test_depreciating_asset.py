@@ -9,7 +9,6 @@ production code, and the shipped Rule pack leaves it uncaptured. Every amount is
 from __future__ import annotations
 
 import dataclasses
-import shutil
 from collections.abc import Iterator
 from datetime import date, timedelta
 from fractions import Fraction
@@ -25,14 +24,12 @@ from finance360.capabilities.tax import pack_rules, record_types
 from finance360.capabilities.tax.input import InputError
 from finance360.capabilities.tax.record_types import depreciating_asset as asset
 from finance360.capabilities.tax.record_types.base import NO_RULES, Record, RecordRules
-from finance360.config import Settings
 from finance360.core import rulepack
 from finance360.core.money import Money, parse_amount, scale
 from finance360.core.rate import PPM, Rate
-from finance360.main import create_app
 from finance360.rulepacks.au import PACK
 from finance360.rulepacks.au.tax_specs import SPECS
-from support import TestClient, owner_client, without_home_office_hours
+from support import TestClient, without_home_office_hours
 
 REPO = Path(__file__).resolve().parents[2]
 ALEX, JORDAN = 1, 2
@@ -324,13 +321,8 @@ def pack_with_multiplier(*years: int, percent: int = 200) -> rulepack.RulePack:
 
 
 @pytest.fixture
-def sample(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    settings = Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None)
-    with owner_client(create_app(settings)) as c:
-        yield c
+def sample(started_household: TestClient) -> Iterator[TestClient]:
+    yield started_household
     rulepack.unregister("au")
     rulepack.register(PACK)
 

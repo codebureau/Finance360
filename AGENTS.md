@@ -103,7 +103,7 @@ Commands marked *planned* don't exist yet; the issue that makes each real update
 | Single image (direct publish, no HTTPS proxy) | `docker compose -f docker-compose.yml -f docker-compose.direct.yml up --build`; a second instance: `FINANCE360_PORT=8123 docker compose -p finance360-b -f docker-compose.yml -f docker-compose.direct.yml up --build`. Plain `docker compose up` is the deploy-host shape: HTTPS proxy on `FINANCE360_HTTPS_PORT` (ADR-0012) |
 | Lint / format | `uv run ruff check .` · `uv run ruff format --check .` · `npm run lint` (in `frontend/`) |
 | Types | `uv run pyright` · `npm run typecheck` (in `frontend/`) |
-| Tests | `uv run pytest` · `npm test` (in `frontend/`) |
+| Tests | `uv run pytest -n auto` (tier 1, in parallel; a bare `uv run pytest` is the same set, serial) · `npm test` (in `frontend/`) |
 | Boundaries | `uv run lint-imports` (contract in `pyproject.toml`) |
 | Backup now (host) | `docker compose exec finance360 python -m finance360.backup run --reason manual` (setup: `docs/backup-setup.md`). The backup integration tests are tier 3 (`pytest -m platform`): they need `restic` and `rclone` on PATH, and Linux |
 | Restore (host) | `docker compose stop`, then `docker compose run --rm finance360 python -m finance360.backup restore [--from local\|remote\|<repo>] [--backup latest\|<id>]`, then `docker compose up -d` (`docs/restore-runbook.md`). Refuses (exit 3) while the app serves the data dir |
@@ -184,7 +184,7 @@ behind `main`. Keep this list and the workflows in sync when any of them changes
 
 | Tier | What | Where it runs |
 |---|---|---|
-| 1. Fast | lint, format, types, boundaries, unit and integration tests (`uv run pytest`: its default excludes tiers 2 and 3), frontend typecheck, lint and tests | every Developer and Tester pass, every CI run |
+| 1. Fast | lint, format, types, boundaries, unit and integration tests (`uv run pytest -n auto`: the default markers exclude tiers 2 and 3), frontend typecheck, lint and tests | every Developer and Tester pass, every CI run |
 | 2. Slow (`@pytest.mark.slow`) | real-server (uvicorn) tests, concurrency tests, the populated-database upgrade test | CI on a PR that touches its paths (see "What runs when"), and weekly. Locally when the change touches that area, including any fixture change: `uv run pytest -m slow -k <area>` |
 | 3. Platform (`@pytest.mark.platform`) | backup and restore with real restic and rclone, Linux only | `platform.yml`: when backup, restore, migration or model code changes, on release tags, on demand. Never in a feature pass |
 | 4. Human | screenshot sweeps at every width and theme, full browser walk-through | per milestone. Per PR: only the changed screens, at 390px and desktop, plus the maintainer's review slot |
@@ -202,6 +202,23 @@ concurrency test file goes on that list, and in `ci.yml`'s slow pattern. Platfor
 - **Size cap.** A Developer pass covers at most one or two sub-issues. If it outgrows that, stop at
   a coherent point and report.
 
+- **Test layers.** Each test goes in the lowest layer that can assert it.
+  - **Unit:** parsing, checks, sums, projection and money maths, on in-memory inputs, no database.
+  - **Integration:** queries, constraints, supersession and transactions, against real SQLite.
+  - **API:** one or two tests per route, for shape, errors and auth. Not the logic behind it.
+- **The pyramid rule (maintainer).** Integration tests against representative sources (a real
+  database, the synthetic household) are fine, but they must not outweigh unit tests.
+  **Unit tests outnumber integration tests, and integration's share of summed tier 1 time must fall
+  over time and never grow; a PR that raises it says why.** The run prints it (below). **No database
+  mocks:** pull the logic out into a pure function and unit test that. Fakes only at the outside
+  edges: network providers, the clock, the AI gateway, slow hashing. `conftest.py` classifies each
+  test by its fixtures and prints, on every run (locally and in CI), the per-layer count and summed
+  time and integration's percentage share of the summed time; record that share in a PR that
+  touches many tests. A Developer brief names the layer for each new test. A test that starts the
+  app plainly on the synthetic household uses the opt-in `started_household` fixture (a copy of one
+  real start-up), or `started_household_without_income_streams` for the household before income
+  streams; one that patches anything starts its own app. A Hypothesis test that does file or
+  database I/O sets `deadline=None`.
 - **Automated pyramid first.**
   - Unit tests for pure logic.
   - Integration tests against a real temporary SQLite database. Don't mock the database to fake

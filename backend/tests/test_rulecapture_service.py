@@ -335,14 +335,13 @@ def test_more_than_twelve_figures_are_asked_in_several_calls(
         assert s.scalar(select(func.count()).select_from(AiLog)) == 2
 
 
-def test_the_page_is_limited_to_forty_thousand_characters(
+def test_an_over_long_page_is_refused_before_the_provider_is_touched(
     session_factory: sessionmaker[Session], model: FakeProvider
 ) -> None:
-    filler = "x" * (service.MAX_PAGE_CHARS - len(PAGE) - 1)
-    assert propose(session_factory, [RATE], PAGE + "\n" + filler)  # exactly the limit is read
-    model.requests.clear()
+    """The limit itself is a unit test (test_rulecapture_page.py); this is that the service applies
+    it before any call out."""
     with pytest.raises(ValidationError) as caught:
-        propose(session_factory, [RATE], PAGE + "\n" + filler + "yy")
+        propose(session_factory, [RATE], "x" * (service.MAX_PAGE_CHARS + 1))
     (error,) = caught.value.errors
     assert error.field == "page_text" and "40,000" in error.message
     assert model.requests == []  # refused before the provider was touched

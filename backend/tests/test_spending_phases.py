@@ -4,7 +4,6 @@ SQLite database, then the HTTP routes and the projection that uses them, on the 
 
 from __future__ import annotations
 
-import shutil
 from collections.abc import Iterator
 from datetime import date
 from decimal import Decimal
@@ -17,14 +16,12 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from finance360.capabilities.household import service as household
 from finance360.capabilities.projection import scenarios, seed, spending
-from finance360.config import Settings
 from finance360.core.audit import AuditContext
 from finance360.core.errors import NotFoundError, ValidationError
 from finance360.core.models.audit import AuditEvent
 from finance360.core.models.scenario import Scenario, SpendingPhase
 from finance360.core.money import Money
-from finance360.main import create_app
-from support import TestClient, owner_client
+from support import TestClient
 
 CTX = AuditContext("owner", "login:1", "api")
 TODAY = date(2026, 10, 25)
@@ -220,13 +217,8 @@ def test_an_unset_list_is_an_error_naming_it_and_a_set_one_resolves(s: Session) 
 
 
 @pytest.fixture
-def sample(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    settings = Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None)
-    with owner_client(create_app(settings)) as c:
-        yield c
+def sample(started_household: TestClient) -> TestClient:
+    return started_household
 
 
 def phase_json(anchor: str, offset: Any, amount: str) -> dict[str, Any]:

@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from finance360.capabilities.library import files
@@ -117,6 +117,9 @@ def test_a_file_must_be_what_it_says_it_is(media_type: str, content: bytes, fine
     assert (files.content_problem(media_type, content) is None) is fine
 
 
+# deadline=None: this writes and reads real files, so one slow disk or a loaded machine must not
+# fail the property with DeadlineExceeded.
+@settings(deadline=None)
 @given(st.binary(min_size=1, max_size=2048))
 def test_any_bytes_land_at_their_own_hash_and_come_back_exactly(content: bytes) -> None:
     with tempfile.TemporaryDirectory() as folder:
@@ -249,6 +252,9 @@ def test_a_damaged_file_at_the_new_address_is_never_overwritten(tmp_path: Path) 
     assert new.read_bytes() == b"something else" and old.read_bytes() == PDF
 
 
+# deadline=None: this writes and reads real files, so one slow disk or a loaded machine must not
+# fail the property with DeadlineExceeded.
+@settings(deadline=None)
 @given(st.lists(st.binary(min_size=1, max_size=64), min_size=1, max_size=5, unique=True))
 def test_adoption_keeps_every_byte_of_every_file(blobs: list[bytes]) -> None:
     with tempfile.TemporaryDirectory() as folder:

@@ -7,8 +7,7 @@ synthetic household's invented income statements (FY 2025-26). Every figure is i
 
 from __future__ import annotations
 
-import shutil
-from collections.abc import Iterator, Mapping
+from collections.abc import Mapping
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -21,11 +20,9 @@ from finance360.capabilities.tax import labels, reconcile, record_types
 from finance360.capabilities.tax.input import InputError
 from finance360.capabilities.tax.record_types import income_statement
 from finance360.capabilities.tax.record_types.base import Record
-from finance360.config import Settings
 from finance360.core.money import Money, parse_amount
 from finance360.core.rate import PPM
-from finance360.main import create_app
-from support import TestClient, owner_client
+from support import TestClient
 
 REPO = Path(__file__).resolve().parents[2]
 ALEX, JORDAN = 1, 2
@@ -304,13 +301,8 @@ def test_unreconciled_is_the_package_minus_the_slices(totals: Mapping[str, Money
 
 
 @pytest.fixture
-def sample(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    app_settings = Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None)
-    with owner_client(create_app(app_settings)) as c:
-        yield c
+def sample(started_household: TestClient) -> TestClient:
+    return started_household
 
 
 def reconciliation(client: TestClient, year: int = FY) -> dict[str, Any]:

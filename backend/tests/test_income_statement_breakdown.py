@@ -8,8 +8,6 @@ employer; Jordan's FY 2025-26 statement has no previous year). Every figure is i
 
 from __future__ import annotations
 
-import shutil
-from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -23,10 +21,8 @@ from finance360.capabilities.tax import engine, labels, record_types
 from finance360.capabilities.tax.input import InputError, MemberInput
 from finance360.capabilities.tax.record_types import income_statement
 from finance360.capabilities.tax.record_types.base import Record
-from finance360.config import Settings
 from finance360.core.money import Money
-from finance360.main import create_app
-from support import TestClient, owner_client
+from support import TestClient
 
 REPO = Path(__file__).resolve().parents[2]
 ALEX, JORDAN = 1, 2
@@ -341,13 +337,8 @@ def test_a_statement_belongs_to_the_year_its_last_day_falls_in() -> None:
 
 
 @pytest.fixture
-def sample(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    settings = Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None)
-    with owner_client(create_app(settings)) as c:
-        yield c
+def sample(started_household: TestClient) -> TestClient:
+    return started_household
 
 
 def statements(client: TestClient, member: int) -> dict[int, dict[str, Any]]:

@@ -187,20 +187,12 @@ def test_paste_and_test_stores_nothing_and_returns_the_reading(
         assert session.scalar(select(func.count()).select_from(AuditEvent)) == audits
 
 
+# Two cases prove the shape over both routes: text that is not JSON (the parse step) and a claim
+# phrase holding an identifier-like number (the refusal must not echo it). The rules behind the
+# other refusals (schema, unknown target, undeclared field, wrong type) are pure: see
+# test_documents_matcher.py (load_profile) and test_documents_targets.py (registry.validate).
 @pytest.mark.parametrize(
-    "text",
-    [
-        "not json at all",
-        '{"key": "x"}',
-        profile_text(target="no.such_form"),
-        profile_text(claim=["Account 1234567 statement"]),
-        profile_text(
-            fields=[{"key": "invented_field", "type": "money", "labels": ["A"], "pair": "same_row"}]
-        ),
-        profile_text(
-            fields=[{"key": "gross_payments", "type": "text", "labels": ["A"], "pair": "same_row"}]
-        ),
-    ],
+    "text", ["not json at all", profile_text(claim=["Account 1234567 statement"])]
 )
 def test_an_invalid_draft_is_refused_in_the_shared_422_shape(
     client: TestClient, sessions: Any, text: str

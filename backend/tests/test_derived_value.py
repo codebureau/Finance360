@@ -7,8 +7,6 @@ test with the exact derived total worked out by hand. No new write route, so no 
 
 from __future__ import annotations
 
-import shutil
-from collections.abc import Iterator
 from datetime import date, timedelta
 from decimal import ROUND_HALF_EVEN, Context, Decimal
 from pathlib import Path
@@ -22,7 +20,6 @@ from sqlalchemy import select
 from finance360.behaviours.holdings_based import derive_value
 from finance360.capabilities.imports import commit, service
 from finance360.capabilities.reference import instruments as reference
-from finance360.config import Settings
 from finance360.core.audit import AuditContext
 from finance360.core.derived import (
     DerivedValue,
@@ -37,8 +34,7 @@ from finance360.core.models.audit import AuditEvent
 from finance360.core.money import Money
 from finance360.core.price import PricePoint
 from finance360.core.transaction import Change
-from finance360.main import create_app
-from support import TestClient, owner_client
+from support import TestClient
 
 D = date
 AUD, GBP = "AUD", "GBP"
@@ -278,13 +274,8 @@ def test_lines_sum_exactly_to_the_total_and_each_line_rounds_half_even_once(
 
 
 @pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    app_settings = Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None)
-    with owner_client(create_app(app_settings)) as c:
-        yield c
+def client(started_household: TestClient) -> TestClient:
+    return started_household
 
 
 def _pi(c: TestClient) -> int:

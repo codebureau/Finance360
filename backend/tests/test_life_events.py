@@ -8,8 +8,6 @@ preservation age 60, at ``AS_AT``. Alex is 42 and Jordan 40 on that date.
 from __future__ import annotations
 
 import json
-import shutil
-from collections.abc import Iterator
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -22,12 +20,10 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from finance360.capabilities.projection import life_events, rules
 from finance360.capabilities.projection.input import age_on, anniversary
-from finance360.config import Settings
 from finance360.core.models.projection_run import ProjectionRun
 from finance360.core.rulepack import Age
-from finance360.main import create_app
 from finance360.rulepacks.au import PACK
-from support import TestClient, owner_client, without_income_streams
+from support import TestClient
 
 REPO = Path(__file__).resolve().parents[2]
 AS_AT = "2026-10-25"
@@ -152,13 +148,8 @@ def test_resolve_lists_each_members_events_in_date_order_with_their_source() -> 
 
 
 @pytest.fixture
-def sample(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    settings = Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None)
-    with owner_client(create_app(settings)) as c:
-        yield without_income_streams(c)
+def sample(started_household_without_income_streams: TestClient) -> TestClient:
+    return started_household_without_income_streams
 
 
 def factory_of(client: TestClient) -> sessionmaker[Session]:

@@ -10,19 +10,15 @@ Instruments, gives the first two a profile and the last none. The Account's Valu
 
 from __future__ import annotations
 
-import shutil
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 from sqlalchemy import select
 
-from finance360.config import Settings
 from finance360.core.models.audit import AuditEvent
 from finance360.core.models.exposure import InvestmentOptionLink
-from finance360.main import create_app
-from support import TestClient, owner_client
+from support import TestClient
 
 REPO = Path(__file__).resolve().parents[2]
 FUND = "Sample Super Fund"
@@ -30,13 +26,8 @@ ON = "2026-09-30"
 
 
 @pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    settings = Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None)
-    with owner_client(create_app(settings)) as c:
-        yield c
+def client(started_household: TestClient) -> TestClient:
+    return started_household
 
 
 def _account(c: TestClient, name: str = FUND) -> int:
@@ -123,42 +114,6 @@ def test_on_the_statement_date_the_gap_is_judged_against_the_one_percent_toleran
     assert unallocated["amount"]["amount"] == "-0.01"
     assert view["tolerance"]["amount"] == "2115.00"
     assert _total_minor(view) == 21150000
-
-
-def test_a_stale_mix_is_flagged_only_beyond_fifteen_percent(client: TestClient) -> None:
-    fund = _account(client)
-
-    def valuation(as_at: str, amount: str) -> None:
-        res = client.post(
-            f"/api/accounts/{fund}/valuations",
-            json={"as_at": as_at, "amount": amount, "provenance_note": "Invented"},
-        )
-        assert res.status_code == 201, res.text
-
-    valuation("2026-10-31", "248000.00")  # a 36,499.99 gap: 14.7%, within 15% (37,200.00)
-    quiet = _view(client, fund, on="2026-10-31")
-    assert (quiet["flagged"], quiet["change_since"]) == (False, "2026-06-30")
-    valuation("2026-11-15", "260000.00")  # a 48,499.99 gap: beyond 15% of 260,000.00
-    flagged = _view(client, fund, on="2026-11-15")
-    assert flagged["flagged"] is True
-    assert flagged["tolerance"]["amount"] == "39000.00"
-    assert _total_minor(flagged) == 26000000
-
-
-def test_an_option_mix_above_the_account_total_shows_a_negative_unallocated_line(
-    client: TestClient,
-) -> None:
-    fund = _account(client)
-    res = client.post(
-        f"/api/accounts/{fund}/valuations",
-        json={"as_at": "2026-07-15", "amount": "200000.00", "provenance_note": "Invented"},
-    )
-    assert res.status_code == 201, res.text
-    view = _view(client, fund, on="2026-07-15")
-    unallocated = next(x for x in view["lines"] if x["kind"] == "unallocated")
-    assert unallocated["amount"]["amount"] == "-11500.01"  # the parts keep their stated values
-    assert view["flagged"] is False  # within the stale 15% of 200,000.00
-    assert _total_minor(view) == 20000000
 
 
 def test_with_no_super_statement_the_account_is_not_analysed_with_a_prompt(

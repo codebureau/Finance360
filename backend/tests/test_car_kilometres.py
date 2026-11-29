@@ -10,7 +10,6 @@ both uncaptured until the owner captures them. Every amount and kilometre here i
 from __future__ import annotations
 
 import dataclasses
-import shutil
 from collections.abc import Iterator
 from datetime import date
 from fractions import Fraction
@@ -25,13 +24,11 @@ from finance360.capabilities.tax import pack_rules, record_types
 from finance360.capabilities.tax.input import InputError
 from finance360.capabilities.tax.record_types import car_kilometres as car
 from finance360.capabilities.tax.record_types.base import NO_RULES, Record, RecordRules
-from finance360.config import Settings
 from finance360.core import rulepack
 from finance360.core.money import Money, parse_amount
-from finance360.main import create_app
 from finance360.rulepacks.au import PACK
 from finance360.rulepacks.au.tax_specs import SPECS
-from support import TestClient, owner_client
+from support import TestClient
 
 REPO = Path(__file__).resolve().parents[2]
 ALEX, JORDAN = 1, 2
@@ -358,13 +355,8 @@ def use_pack(pack: rulepack.RulePack) -> None:
 
 
 @pytest.fixture
-def sample(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    settings = Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None)
-    with owner_client(create_app(settings)) as c:
-        yield c
+def sample(started_household: TestClient) -> Iterator[TestClient]:
+    yield started_household
     rulepack.unregister("au")
     rulepack.register(PACK)
 
