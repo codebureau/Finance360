@@ -8,8 +8,7 @@ real temporary SQLite database, through the real API. Every figure is invented.
 
 from __future__ import annotations
 
-import shutil
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -24,12 +23,10 @@ from tax_support import aud, member, tax_input
 from finance360.capabilities.tax import breakeven
 from finance360.capabilities.tax.engine import estimate as run_engine
 from finance360.capabilities.tax.input import TaxInput
-from finance360.config import Settings
 from finance360.core.models.audit import AuditEvent
 from finance360.core.models.tax_estimate import TaxEstimate, TaxWhatIf
 from finance360.core.money import Money
-from finance360.main import create_app
-from support import TestClient, owner_client
+from support import TestClient
 
 REPO = Path(__file__).resolve().parents[2]
 SAMPLE = REPO / "fixtures" / "sample_household"
@@ -166,13 +163,8 @@ def test_without_a_cliff_the_same_search_is_not_flagged() -> None:
 
 
 @pytest.fixture
-def sample(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(SAMPLE / "household.json", data / "household.json")
-    app = create_app(Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None))
-    with owner_client(app) as c:
-        yield c
+def sample(started_household: TestClient) -> TestClient:
+    return started_household
 
 
 def _factory(client: TestClient) -> sessionmaker[Session]:

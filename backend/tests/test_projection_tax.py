@@ -21,8 +21,6 @@ concessional cap 30,000.00; SG 12%):
 from __future__ import annotations
 
 import json
-import shutil
-from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -32,15 +30,13 @@ from sqlalchemy import select
 
 from finance360.capabilities.projection import assumptions, income, tax_income
 from finance360.capabilities.projection.input import LineDebit, Outflow
-from finance360.config import Settings
 from finance360.core import rulepack
 from finance360.core.models.projection_run import ProjectionRun
 from finance360.core.money import Money
 from finance360.core.rate import Rate
 from finance360.core.rulepack import Param
-from finance360.main import create_app
 from finance360.rulepacks.au import PACK
-from support import TestClient, owner_client
+from support import TestClient
 
 REPO = Path(__file__).resolve().parents[2]
 AS_AT = "2026-10-25"
@@ -227,13 +223,8 @@ def test_the_choice_keys_parse_only_their_words() -> None:
 
 
 @pytest.fixture
-def sample(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    settings = Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None)
-    with owner_client(create_app(settings)) as c:
-        yield c
+def sample(started_household: TestClient) -> TestClient:
+    return started_household
 
 
 def scenario_id(client: TestClient, name: str) -> int:

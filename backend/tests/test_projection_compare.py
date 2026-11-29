@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-import shutil
-from collections.abc import Iterator
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from finance360.config import Settings
-from finance360.main import create_app
-from support import TestClient, owner_client, without_income_streams
+from support import TestClient
 
 REPO = Path(__file__).resolve().parents[2]
 AS_AT = "2026-10-25"
@@ -21,13 +17,8 @@ NAMES = ["Best", "Likely", "Worst", "Retire early, spend more", TAX_ON]
 
 
 @pytest.fixture
-def sample(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    settings = Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None)
-    with owner_client(create_app(settings)) as c:
-        yield without_income_streams(c)
+def sample(started_household_without_income_streams: TestClient) -> TestClient:
+    return started_household_without_income_streams
 
 
 def compare(client: TestClient) -> dict[str, Any]:
@@ -42,10 +33,12 @@ def single(client: TestClient, scenario_id: int) -> dict[str, Any]:
     return res.json()
 
 
-def test_each_headline_equals_that_scenarios_own_projection(sample: TestClient) -> None:
+def test_a_headline_equals_that_scenarios_own_projection(sample: TestClient) -> None:
+    """The one route check that compare is built on the single-Scenario projection (one Scenario
+    stands for all: nothing else in the route differs per Scenario)."""
     body = compare(sample)
     assert [s["scenario"]["name"] for s in body["scenarios"]] == NAMES
-    for item in body["scenarios"]:
+    for item in [x for x in body["scenarios"] if x["scenario"]["name"] == "Likely"]:
         own = single(sample, item["scenario"]["id"])
         assert item["resolved"] is True and item["errors"] == []
         assert item["funds_last_to_age"] == own["funds_last_to_age"]

@@ -10,28 +10,19 @@ even once.
 
 from __future__ import annotations
 
-import shutil
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from finance360.config import Settings
-from finance360.main import create_app
-from support import TestClient, owner_client
+from support import TestClient
 
 REPO = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture
-def sample(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    settings = Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None)
-    with owner_client(create_app(settings)) as c:
-        yield c
+def sample(started_household: TestClient) -> TestClient:
+    return started_household
 
 
 def get(client: TestClient, on: str, tag: str | None = None) -> dict[str, Any]:
@@ -40,20 +31,24 @@ def get(client: TestClient, on: str, tag: str | None = None) -> dict[str, Any]:
     return res.json()
 
 
-def summary(p: dict[str, Any]) -> dict[str, Any]:
-    """Class totals, Net, and per-Member / Joint figures, keyed by Member name."""
+def summary(p: dict[str, Any], splits: bool = True) -> dict[str, Any]:
+    """Class totals, Net, and (with ``splits``) per-Member / Joint figures, keyed by Member name.
+    The split arithmetic is test_position_calculation.py's (odd minor unit, sole plus joint share,
+    the sums as Hypothesis properties), so only the 2026 golden and the tag filter check it."""
     names = {m["id"]: m["name"].split()[0] for m in p["members"]}
     asset, liability = p["classes"]
     assert (asset["class"], liability["class"]) == ("asset", "liability")
-    return {
+    figures: dict[str, Any] = {
         "assets": asset["figures"]["household"],
         "liabilities": liability["figures"]["household"],
         "net": p["net"]["household"],
-        "joint": p["net"]["joint"],
-        "sole": {names[m["member_id"]]: m["sole"] for m in p["net"]["members"]},
-        "member": {names[m["member_id"]]: m["total"] for m in p["net"]["members"]},
         "flagged": p["flagged"],
     }
+    if splits:
+        figures["joint"] = p["net"]["joint"]
+        figures["sole"] = {names[m["member_id"]]: m["sole"] for m in p["net"]["members"]}
+        figures["member"] = {names[m["member_id"]]: m["total"] for m in p["net"]["members"]}
+    return figures
 
 
 def accounts(p: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -137,13 +132,10 @@ def test_golden_2025_09_30(sample: TestClient) -> None:
     #                Jordan 994977.13 + 11577.58 = 1006554.71
     #   check: -252420.89 + 1006554.71 = 754133.82
     p = get(sample, "2025-09-30")
-    assert summary(p) == {
+    assert summary(p, splits=False) == {
         "assets": "1263783.82",
         "liabilities": "-509650.00",
         "net": "754133.82",
-        "joint": "23155.16",
-        "sole": {"Alex": "-263998.47", "Jordan": "994977.13"},
-        "member": {"Alex": "-252420.89", "Jordan": "1006554.71"},
         "flagged": 0,
     }
     assert accounts(p)["Family Home"]["source"] == "manual"
@@ -165,13 +157,10 @@ def test_golden_2024_10_20_flags_accounts_with_no_valuation_yet(sample: TestClie
     # Alex sole = 39659.02;  Jordan sole = 121814.92 + 779136.76 + 32164.14 = 933115.82
     # Joint = 0.00 (the joint account is flagged);  check: 39659.02 + 933115.82 = 972774.84
     p = get(sample, "2024-10-20")
-    assert summary(p) == {
+    assert summary(p, splits=False) == {
         "assets": "972774.84",
         "liabilities": "0.00",
         "net": "972774.84",
-        "joint": "0.00",
-        "sole": {"Alex": "39659.02", "Jordan": "933115.82"},
-        "member": {"Alex": "39659.02", "Jordan": "933115.82"},
         "flagged": 4,
     }
     by = accounts(p)

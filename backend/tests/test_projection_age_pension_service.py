@@ -10,8 +10,6 @@ people, accounts and figures). The household has two Members born in the 1980s, 
 from __future__ import annotations
 
 import json
-import shutil
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -22,11 +20,9 @@ from sqlalchemy.orm import Session, sessionmaker
 from finance360.capabilities.projection import assumptions, engine, result_json, runs
 from finance360.capabilities.projection import input as pinput
 from finance360.capabilities.projection.sustainable import sustainable_spending
-from finance360.config import Settings
 from finance360.core import rulepack
 from finance360.core.models.projection_run import ProjectionRun
-from finance360.main import create_app
-from support import TestClient, owner_client
+from support import TestClient
 
 REPO = Path(__file__).resolve().parents[2]
 AS_AT = "2026-10-25"
@@ -34,13 +30,8 @@ FACTS = "/api/household/facts"
 
 
 @pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    settings = Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None)
-    with owner_client(create_app(settings)) as c:
-        yield c
+def client(started_household: TestClient) -> TestClient:
+    return started_household
 
 
 def factory_of(client: TestClient) -> sessionmaker[Session]:

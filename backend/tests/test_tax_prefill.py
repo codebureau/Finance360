@@ -8,8 +8,6 @@ estimate. Every figure is invented.
 
 from __future__ import annotations
 
-import shutil
-from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -24,12 +22,10 @@ from tax_support import aud
 from finance360.capabilities.tax import input as tinput
 from finance360.capabilities.tax import prefill
 from finance360.capabilities.tax.prefill import StreamFacts
-from finance360.config import Settings
 from finance360.core.models.tax_estimate import TaxEstimate
 from finance360.core.models.tax_record import TaxRecord
 from finance360.core.money import Money
-from finance360.main import create_app
-from support import TestClient, owner_client
+from support import TestClient
 
 REPO = Path(__file__).resolve().parents[2]
 SAMPLE = REPO / "fixtures" / "sample_household"
@@ -146,13 +142,8 @@ def test_a_split_stream_never_gains_or_loses_a_minor_unit(
 
 
 @pytest.fixture
-def sample(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(SAMPLE / "household.json", data / "household.json")
-    app = create_app(Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None))
-    with owner_client(app) as c:
-        yield c
+def sample(started_household: TestClient) -> TestClient:
+    return started_household
 
 
 def factory_of(client: TestClient) -> sessionmaker[Session]:

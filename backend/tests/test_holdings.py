@@ -8,8 +8,6 @@ Opening-position endpoint's validation over HTTP. The real-server test is in
 
 from __future__ import annotations
 
-import shutil
-from collections.abc import Iterator
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -22,7 +20,6 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from finance360.capabilities.imports import commit, opening, service, transactions
 from finance360.capabilities.reference import instruments as reference
-from finance360.config import Settings
 from finance360.core import transaction as core
 from finance360.core.audit import AuditContext
 from finance360.core.errors import ValidationError
@@ -32,8 +29,7 @@ from finance360.core.models.imports import Import
 from finance360.core.models.instrument import Instrument
 from finance360.core.models.transaction import Transaction
 from finance360.core.money import Money
-from finance360.main import create_app
-from support import TestClient, owner_client
+from support import TestClient
 
 CTX = AuditContext("owner", "owner", "api")
 REPO = Path(__file__).resolve().parents[2]
@@ -406,13 +402,8 @@ def test_a_bad_opening_position_is_refused_naming_the_field(
 
 
 @pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    settings = Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None)
-    with owner_client(create_app(settings)) as c:
-        yield c
+def client(started_household: TestClient) -> TestClient:
+    return started_household
 
 
 def _pi(c: TestClient) -> int:

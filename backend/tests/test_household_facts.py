@@ -4,7 +4,6 @@ API with audit (integration, real migrated SQLite, synthetic data only)."""
 from __future__ import annotations
 
 import shutil
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -119,13 +118,8 @@ def test_resolution_invariants(
 
 
 @pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    settings = Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None)
-    with owner_client(create_app(settings)) as c:
-        yield c
+def client(started_household: TestClient) -> TestClient:
+    return started_household
 
 
 def _put(client: TestClient, **body: Any) -> Any:

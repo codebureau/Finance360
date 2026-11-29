@@ -8,8 +8,6 @@ the stored input; B6 turns them into super access years (tests/test_life_events.
 from __future__ import annotations
 
 import json
-import shutil
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -17,11 +15,9 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from finance360.config import Settings
 from finance360.core.models.audit import AuditEvent
 from finance360.core.models.projection_run import ProjectionRun
-from finance360.main import create_app
-from support import TestClient, owner_client, without_income_streams
+from support import TestClient
 
 REPO = Path(__file__).resolve().parents[2]
 AS_AT = "2026-10-25"
@@ -31,13 +27,8 @@ LABEL = "au/2026-27/r9+1:5be77e"
 
 
 @pytest.fixture
-def sample(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    settings_ = Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None)
-    with owner_client(create_app(settings_)) as c:
-        yield without_income_streams(c)
+def sample(started_household_without_income_streams: TestClient) -> TestClient:
+    return started_household_without_income_streams
 
 
 def factory_of(client: TestClient) -> sessionmaker[Session]:

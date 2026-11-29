@@ -275,6 +275,11 @@ def _specs(
                 "keys", f"{key!r} can't be captured: no figure by that name is declared."
             )
         specs.append(spec)
+    return specs, trimmed_page(page_text)
+
+
+def trimmed_page(page_text: str) -> str:
+    """The pasted page, trimmed; refused when it is empty or longer than ``MAX_PAGE_CHARS``."""
     text = page_text.strip()
     if not text:
         raise _invalid("page_text", "Paste the text of the official page.")
@@ -284,7 +289,7 @@ def _specs(
             f"The pasted text is {len(text):,} characters; the most that can be read at once is "
             f"{MAX_PAGE_CHARS:,}. Paste only the part of the page that has the figures.",
         )
-    return specs, text
+    return text
 
 
 def _by_model(

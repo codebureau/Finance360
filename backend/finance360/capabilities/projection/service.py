@@ -794,7 +794,16 @@ def compare_scenarios(session: Session, as_at: date | None = None) -> Comparison
             )
         except ValidationError as error:
             outcomes.append(ScenarioOutcome(scenario, None, tuple(error.errors)))
-    resolved = [o.run.provenance for o in outcomes if o.run is not None]
+    differing = differing_assumptions([o.run.provenance for o in outcomes if o.run is not None])
+    plans = [o.run.run.prepared.spending or () for o in outcomes if o.run]
+    return Comparison(tuple(outcomes), differing, spending_plans_differ(plans))
+
+
+def differing_assumptions(
+    resolved: Sequence[Sequence[assumptions.Source]],
+) -> tuple[tuple[str, str], ...]:
+    """The (key, scope_ref) of every Assumption whose value is not the same in every resolved
+    Scenario's provenance, in the order the first one lists them. Fewer than two: none."""
     differing: list[tuple[str, str]] = []
     if len(resolved) > 1:
         values = [{(p.key, p.scope_ref): p.value for p in prov} for prov in resolved]
@@ -802,5 +811,9 @@ def compare_scenarios(session: Session, as_at: date | None = None) -> Comparison
             slot = (p.key, p.scope_ref)
             if any(v.get(slot) != values[0].get(slot) for v in values[1:]):
                 differing.append(slot)
-    plans = {spending.ordered(o.run.run.prepared.spending or ()) for o in outcomes if o.run}
-    return Comparison(tuple(outcomes), tuple(differing), len(plans) > 1)
+    return tuple(differing)
+
+
+def spending_plans_differ(plans: Sequence[Sequence[spending.Phase]]) -> bool:
+    """True when the Scenarios' spending phase lists are not all the same (order ignored)."""
+    return len({spending.ordered(p) for p in plans}) > 1

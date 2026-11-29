@@ -11,9 +11,11 @@ from typing import Any
 import pytest
 from alembic import command
 from sqlalchemy.orm import Session, sessionmaker
+from start_up_template import app_on_copy, build_template, build_template_without_income_streams
 
 from finance360.core.db import db_path, make_engine, make_session_factory
 from finance360.core.migrate import MIGRATIONS_DIR, alembic_config, migrate
+from support import TestClient, owner_client
 
 #: Tier 2 (AGENTS.md "Test tiers"): real servers, concurrency, threads and subprocesses, the
 #: populated-database upgrade. CI runs them on every PR; a bare `pytest` skips them. The measured
@@ -57,7 +59,17 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 #: when it migrated a database at run time (catches a per-file fixture or an inline create_app).
 #: Anything else is unit. The split is printed at the end of every run, summed across xdist workers.
 INTEGRATION_FIXTURES = frozenset(
-    {"session_factory", "sample_factory", "client", "app", "api", "db", "signed_in"}
+    {
+        "session_factory",
+        "sample_factory",
+        "started_household",
+        "started_household_without_income_streams",
+        "client",
+        "app",
+        "api",
+        "db",
+        "signed_in",
+    }
 )
 _LAYER_KEY = pytest.StashKey[bool]()  # set when the test migrated a database
 _layers: dict[str, str] = {}  # nodeid -> "integration" | "unit" (controller process)
@@ -98,6 +110,11 @@ def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
     terminalreporter.section("test pyramid")
     for layer, (count, seconds) in totals.items():
         terminalreporter.write_line(f"{layer:<12}{count:>6} tests  {seconds:>8.1f}s (summed)")
+    summed = totals["unit"][1] + totals["integration"][1]
+    share = 100 * totals["integration"][1] / summed if summed else 0.0
+    terminalreporter.write_line(
+        f"integration share of summed time: {share:.1f}% (must fall, never grow)"
+    )
 
 
 class NetworkInTests(BaseException):  # noqa: N818 - not an Exception on purpose: nothing may swallow it
@@ -161,6 +178,47 @@ def template_migrations(request: pytest.FixtureRequest, monkeypatch: pytest.Monk
         _real_upgrade(config, revision, *args, **kwargs)
 
     monkeypatch.setattr(command, "upgrade", upgrade)
+
+
+@pytest.fixture(scope="session")
+def started_household_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The data directory of one real start-up on the synthetic household, built once per session
+    (per xdist worker). Use ``started_household``, not this."""
+    return build_template(tmp_path_factory.mktemp("started-household") / "data")
+
+
+@pytest.fixture
+def started_household(tmp_path: Path, started_household_template: Path) -> Iterator[TestClient]:
+    """Opt-in: the app, started and signed in as the owner, on its own copy of the synthetic
+    household's data directory. For a test that starts the app plainly on the household; a test
+    that patches anything (a constant, an environment variable, a loader, a Rule pack) or needs a
+    different Settings starts its own app instead. See ``start_up_template.py``."""
+    with owner_client(app_on_copy(started_household_template, tmp_path / "data")) as client:
+        yield client
+
+
+@pytest.fixture(scope="session")
+def started_household_without_income_streams_template(
+    tmp_path_factory: pytest.TempPathFactory, started_household_template: Path
+) -> Path:
+    """The second named template: the household before income streams, built once per session
+    from the first. Use ``started_household_without_income_streams``, not this."""
+    return build_template_without_income_streams(
+        tmp_path_factory.mktemp("started-household-without-streams") / "data",
+        started_household_template,
+    )
+
+
+@pytest.fixture
+def started_household_without_income_streams(
+    tmp_path: Path, started_household_without_income_streams_template: Path
+) -> Iterator[TestClient]:
+    """Opt-in, like ``started_household``, for a test that wants the household as it was before
+    income streams (no salaries; spending only from the last retirement; see
+    ``support.without_income_streams``) instead of deleting them in every test."""
+    template = started_household_without_income_streams_template
+    with owner_client(app_on_copy(template, tmp_path / "data")) as client:
+        yield client
 
 
 @pytest.fixture(autouse=True, scope="session")

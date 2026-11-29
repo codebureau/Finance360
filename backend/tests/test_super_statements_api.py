@@ -3,7 +3,6 @@ shape, warn-and-tick, the Valuation kept in step, and the shipped sample househo
 
 from __future__ import annotations
 
-import shutil
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -228,12 +227,8 @@ def test_a_non_super_account_and_a_missing_one(client: TestClient) -> None:
 
 
 @pytest.fixture
-def sample(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    with owner_client(create_app(_settings(data))) as c:
-        yield c
+def sample(started_household: TestClient) -> TestClient:
+    return started_household
 
 
 def test_the_sample_household_has_a_rich_and_a_roll_only_statement_that_agree(

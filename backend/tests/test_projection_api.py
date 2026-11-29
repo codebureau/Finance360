@@ -7,8 +7,6 @@ Property, the car and the home loan are not projected.
 
 from __future__ import annotations
 
-import shutil
-from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -25,7 +23,7 @@ from finance360.core.models.audit import AuditEvent
 from finance360.core.money import Money
 from finance360.core.rate import Rate
 from finance360.main import create_app
-from support import TestClient, owner_client, without_income_streams
+from support import TestClient, owner_client
 
 REPO = Path(__file__).resolve().parents[2]
 AS_AT = "2026-10-25"
@@ -34,13 +32,8 @@ CATEGORIES = ("cash", "investments", "superannuation", "overseas_pensions")
 
 
 @pytest.fixture
-def sample(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    settings = Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None)
-    with owner_client(create_app(settings)) as c:
-        yield without_income_streams(c)
+def sample(started_household_without_income_streams: TestClient) -> TestClient:
+    return started_household_without_income_streams
 
 
 def phase(amount: Any, anchor: str = "last_retirement", offset: Any = 0) -> dict[str, Any]:

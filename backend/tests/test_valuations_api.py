@@ -3,7 +3,6 @@ SQLite, including audit, the close confirmation and the shipped sample household
 
 from __future__ import annotations
 
-import shutil
 from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
@@ -222,12 +221,8 @@ def test_migration_0005_keeps_an_existing_household_and_defaults_its_time_zone(
 
 
 @pytest.fixture
-def sample(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    with owner_client(create_app(_settings(data))) as c:
-        yield c
+def sample(started_household: TestClient) -> TestClient:
+    return started_household
 
 
 def test_the_sample_household_has_about_two_years_of_valuations_with_gaps_per_account(

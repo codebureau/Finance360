@@ -7,8 +7,6 @@ cash. The figures are worked by hand in ``test_lookthrough_pure`` and checked he
 
 from __future__ import annotations
 
-import shutil
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -17,11 +15,9 @@ from sqlalchemy import select
 
 from finance360.capabilities.imports import commit, service
 from finance360.capabilities.reference import instruments as reference
-from finance360.config import Settings
 from finance360.core.audit import AuditContext
 from finance360.core.models.account import Account
-from finance360.main import create_app
-from support import TestClient, owner_client
+from support import TestClient
 
 CTX = AuditContext("owner", "owner", "api")
 REPO = Path(__file__).resolve().parents[2]
@@ -31,13 +27,8 @@ ON = "2026-09-30"
 
 
 @pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
-    data = tmp_path / "data"
-    data.mkdir()
-    shutil.copy(REPO / "fixtures" / "sample_household" / "household.json", data / "household.json")
-    settings = Settings(data_dir=data, port=8000, git_sha="dev", static_dir=None)
-    with owner_client(create_app(settings)) as c:
-        yield c
+def client(started_household: TestClient) -> TestClient:
+    return started_household
 
 
 def _account(c: TestClient, name: str = PI) -> int:
@@ -140,16 +131,17 @@ def test_golden_the_investment_account_shows_its_asset_class_split_including_no_
     )
 
 
-def test_golden_region_sector_and_exposure_currency_each_sum_to_the_account_value(
+def test_golden_the_same_account_by_region_sector_and_exposure_currency(
     held: tuple[TestClient, int, int],
 ) -> None:
-    """The same Account by every Dimension, worked by hand. The ETF (480,538 minor) and the share
+    """The same Account by every Dimension, worked by hand (that each sums to the value is
+    test_lookthrough_pure.py::test_property_every_dimension_sums_exactly_to_the_position_value).
+    The ETF (480,538 minor) and the share
     (37,982) have all four Dimensions; the new ETF has no profile (62,500); cash is 83,493."""
     client, pi, _ = held
     for dimension in ("asset_class", "region", "sector", "exposure_currency"):
         view = _view(client, pi, on=ON, dimension=dimension)
         assert view["dimension_key"] == dimension
-        assert sum(x["amount"]["amount_minor"] for x in view["lines"]) == 664_513, dimension
         no_profile = [x for x in view["lines"] if x["kind"] == "no_profile"]
         assert [x["amount"]["amount"] for x in no_profile] == ["625.00"], dimension
     rows = {r[1]: r[2] for r in _rows(_view(client, pi, on=ON, dimension="region"))}
@@ -195,7 +187,6 @@ def test_a_global_etf_has_aud_holding_currency_but_mostly_non_aud_exposure_curre
     assert opened.status_code == 201, opened.text
     view = _view(client, pi, on=ON, dimension="exposure_currency")
     assert view["total"]["amount"] == "9168.13"  # 6645.13 + 100 units at 25.23
-    assert sum(x["amount"]["amount_minor"] for x in view["lines"]) == 916_813
     rows = {r[1]: r[2] for r in _rows(view)}
     assert rows["JPY"] == "151.38"  # 6% of 2,523.00; no other holding has yen
     assert rows["GBP"] == "100.92"  # 4%
@@ -219,7 +210,6 @@ def test_an_instrument_whose_profile_omits_the_dimension_is_all_not_classified(
     sector = _view(client, pi, on=ON, dimension="sector")  # the fund publishes no sectors
     [part] = [p for p in sector["parts"] if p["instrument_id"] == fund["id"]]
     assert part["omitted"] is True and part["amount"]["amount"] == "1934.00"
-    assert sum(x["amount"]["amount_minor"] for x in sector["lines"]) == 664_513 + 193_400
     not_classified = next(x for x in sector["lines"] if x["kind"] == "not_classified")
     assert not_classified["amount"]["amount"] == "2768.93"  # cash 834.93 + the fund 1,934.00
     region = _view(client, pi, on=ON, dimension="region")  # but it does publish regions
@@ -279,7 +269,6 @@ def test_entering_a_profile_for_the_missing_instrument_removes_the_no_profile_li
         "unallocated",
     ]
     assert view["lines"][1]["amount"]["amount"] == "2523.12"  # 1898.12 + 625.00
-    assert sum(x["amount"]["amount_minor"] for x in view["lines"]) == 664513
 
 
 def test_a_profile_dated_after_the_date_is_used_and_marked(
@@ -324,7 +313,6 @@ def test_a_newer_recorded_valuation_leaves_a_flagged_unallocated_gap_never_scale
     assert (unallocated["kind"], unallocated["amount"]["amount"]) == ("unallocated", "354.87")
     assert view["flagged"] is True and view["tolerance"]["amount"] == "70.00"
     assert view["lines"][0]["amount"]["amount"] == "3263.05"  # the parts keep their values
-    assert sum(x["amount"]["amount_minor"] for x in view["lines"]) == 700000
 
 
 def test_an_account_without_a_derived_value_says_why(client: TestClient) -> None:
@@ -483,7 +471,6 @@ def test_golden_the_fixture_fund_of_funds_resolves_through_its_underlying_funds(
         "Not classified": "28.21",  # 24.03 + the Broad Market ETF's 0.5% of 836.00 (4.18)
         "Unallocated": "0.00",
     }
-    assert sum(x["amount"]["amount_minor"] for x in view["lines"]) == 816_513
     shares = next(x for x in view["lines"] if x["name"] == "Australian shares")
     assert shares["through_fund"] is True
     assert [(c["path"], c["amount"]["amount"]) for c in shares["contributions"]] == [
@@ -491,7 +478,6 @@ def test_golden_the_fixture_fund_of_funds_resolves_through_its_underlying_funds(
         (["Sample Mining Ltd"], "379.82"),
         (["Sample Diversified Fund", "Sample Broad Market ETF"], "501.60"),
     ]
-    assert sum(c["amount"]["amount_minor"] for c in shares["contributions"]) == 376_465
     plain = next(x for x in view["lines"] if x["kind"] == "no_profile")
     assert plain["through_fund"] is False and plain["contributions"] == []
     [part] = [p for p in view["parts"] if p["instrument_id"] == fund]
@@ -499,12 +485,9 @@ def test_golden_the_fixture_fund_of_funds_resolves_through_its_underlying_funds(
         (["Sample Diversified Fund", "Sample Broad Market ETF"], "836.00"),
         (["Sample Diversified Fund", "Sample Global Equity ETF"], "532.00"),
     ]
-    for dimension in ("region", "sector", "exposure_currency"):
-        other = _view(client, pi, on=ON, dimension=dimension)
-        assert sum(x["amount"]["amount_minor"] for x in other["lines"]) == 816_513, dimension
 
 
-def test_an_underlying_fund_without_a_profile_shows_as_no_profile_and_the_total_holds(
+def test_an_underlying_fund_without_a_profile_shows_as_no_profile(
     held: tuple[TestClient, int, int],
 ) -> None:
     client, pi, _ = held
@@ -529,7 +512,6 @@ def test_an_underlying_fund_without_a_profile_shows_as_no_profile_and_the_total_
     gap = next(x for x in view["lines"] if x["name"] == "No profile: Sample Unprofiled Fund")
     assert (gap["amount"]["amount"], gap["instrument_id"]) == ("912.00", snhx_like)  # 60% of 1,520
     assert gap["reason"] is None and gap["through_fund"] is True
-    assert sum(x["amount"]["amount_minor"] for x in view["lines"]) == 816_513
 
 
 def test_a_loop_of_funds_is_rejected_over_the_api_naming_it_and_nothing_is_written(

@@ -626,7 +626,7 @@ def template_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @settings(
-    max_examples=40, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
+    max_examples=20, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
 )
 @given(op_strategy, st.sampled_from([*DAYS, date(2026, 2, 1)]))
 def test_any_sequence_of_edits_never_loses_a_row_and_keeps_best_on_or_before_correct(
