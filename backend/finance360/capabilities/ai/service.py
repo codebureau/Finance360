@@ -11,8 +11,10 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
-from finance360.capabilities.ai import caps, providers
+from finance360.capabilities.ai import caps, providers, vocabulary
 from finance360.capabilities.ai import log as ai_log
+from finance360.capabilities.ai.redact import NUMBER as NUMBER
+from finance360.capabilities.ai.redact import Vocabulary as Vocabulary
 from finance360.core.ai_settings import AiSettings
 from finance360.core.models.ai_log import AiLog
 
@@ -20,6 +22,14 @@ from finance360.core.models.ai_log import AiLog
 OFF = "off"
 
 DEFAULT_LOG_LIMIT = 50
+
+
+def load_vocabulary(session: Session) -> Vocabulary:
+    """The names and identifiers the household holds, which anything leaving the host hides
+    (ADR-0021 section 3). Read-only."""
+    return vocabulary.load(session)
+
+
 MAX_LOG_LIMIT = 200
 
 

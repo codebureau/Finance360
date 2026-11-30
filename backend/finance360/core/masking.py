@@ -7,15 +7,18 @@ length, so word positions on the page still line up and a reader can see that so
   longest first) and an Account identifier (whitespace and ``-`` ignored)      -> ``*`` for each
   character, spaces kept
 * an ABN, a TFN or any run of six or more digits that is not money, in one run or split by single
-  spaces or dashes (an account, member or reference number, a BSB and account number)
-                                                                                -> ``#`` for each
+  spaces, dashes or slashes (an account, member or reference number, a BSB and account number,
+  ``123/456/789``)                                                              -> ``#`` for each
   digit, the separators kept
 * **kept:** money (a ``$`` amount, a number with ``,`` thousands or a ``.`` decimal), a date
-  (``2026-11-06``) and a financial year (``2026-27``).
+  (``2026-11-06``; ``31/12/2025``, ``31/12/25`` and ``1/2/2026``, which are digits split by
+  slashes as well, so they are protected by shape: a day and a month of one or two digits, then a
+  two or four digit year) and a financial year (``2026-27``). ``.`` and ``,`` never join digits
+  into a run: they make money.
 
 Money is kept because a draft profile needs the figures to be right; masking is irreversible and not
 tokenised. A name that is not in the vocabulary cannot be caught: that is said where this is used.
-The digit-run and name patterns are the AI redaction's (``core.figures``, shared with
+The digit-run, date and name patterns are the AI redaction's (``core.figures``, shared with
 ``capabilities.ai.redact``), so the two never disagree on what a name or a long number is.
 """
 
@@ -24,7 +27,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable, Sequence
 
-from finance360.core.figures import DATE_LIKE, DIGITS
+from finance360.core.figures import DIGITS, ISO_DATE, SLASH_DATE
 
 DIGIT_MASK = "#"
 TEXT_MASK = "*"
@@ -36,8 +39,9 @@ EMAIL = r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
 #: An amount that is money by its shape: ``$1234``, ``1,234`` or ``12.50``. A bare run of digits
 #: is not money, however it is labelled.
 _MONEY = re.compile(r"\$\s?\d[\d,]*(?:\.\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+")
-#: A date (2026-11-06) or a financial year (2026-27), as ``core.figures`` has it, standing alone.
-_DATE = re.compile(rf"(?<![\d-]){DATE_LIKE.pattern}(?!\d)")
+#: A date (2026-11-06), a financial year (2026-27) or a slash date (31/12/2025, 1/2/2026),
+#: as ``core.figures`` has them, standing alone: no digit, and no dash or slash, beside it.
+_DATE = re.compile(rf"(?<![\d-]){ISO_DATE}(?!\d)|(?<![\d/]){SLASH_DATE}(?![\d/])")
 #: An ABN (11 digits) and a TFN (8 or 9), with the spacing a printed one may have. Any single-spaced
 #: one is also a digit run; these catch looser spacing.
 _ABN = r"\d{2}[ \t-]{0,3}\d{3}[ \t-]{0,3}\d{3}[ \t-]{0,3}\d{3}"

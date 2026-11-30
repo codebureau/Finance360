@@ -2,8 +2,10 @@
 
 An **Access token** lets an MCP client on your own machine, such as Claude Code, read how documents
 are read (the forms a Document profile can fill, the profile format and the profiles you have), list
-your Library documents, **read one document's words, masked**, and try a draft profile on a document
-(ADR-0027). It cannot change anything, and it works only on `/mcp`, never on the rest of the app.
+your Library documents, **read one document's words, masked**, try a draft profile on a document and
+**propose** a profile (ADR-0027). The only thing it can write is a Proposed profile that is switched
+off: nothing is activated without you, signed in. It works only on `/mcp`, never on the rest of the
+app.
 Reading a document sends its words to your MCP client's AI provider: see "Your documents' words"
 below.
 This page sets one up on a Windows machine. Nothing here is committed: no `.mcp.json`, no host name,
@@ -100,8 +102,16 @@ Claude Code does not substitute it, step 4 still tells you the token works; do n
 into a file that is under version control, and revoke it if you did.
 
 The tools are `list_fill_targets`, `get_profile_schema`, `list_profiles`, `list_library_documents`,
-`read_document_words` and `test_profile`. They only read: nothing a tool does changes a record, a
-figure or a profile (each call writes one Audit trail entry, nothing more).
+`read_document_words`, `test_profile` and `propose_profile`. The first six only read. `propose_profile`
+is the one write, and it adds a single inactive Proposed profile (see "Proposing a profile" below).
+Nothing a tool does changes a record or a figure, or activates, edits or retires a profile. Each call
+writes one Audit trail entry.
+
+In Claude Code the repository's `author-document-profile` skill
+(`.claude/skills/author-document-profile/SKILL.md`) drives the tools in order. Any other client, or
+you by hand, can follow [the Guide's "Writing a Document profile"](../frontend/src/guide/18-writing-a-profile.md),
+which is also in the app at `/guide/writing-a-profile`. Writing a profile with an AI client uses that
+client's own plan allowance; Finance360 makes no AI call.
 
 **Do not add a `.mcp.json` to the Finance360 repository.** It would carry the host and make every
 agent in the repository try to connect.
@@ -117,7 +127,7 @@ id and page numbers, how many words or results, and whether it worked), never an
 
 ## Your documents' words
 
-Three tools work on a Library document:
+Four tools work on a Library document:
 
 - `list_library_documents` lists documents (id, file name, type, size, date added, whether its text
   could be read, and the key of the profile that recognises it). It returns no text and no record
@@ -131,6 +141,7 @@ Three tools work on a Library document:
   cell's wording), and any other profile that also claims the document. It reads the real document
   on the server, so masking never changes the result, and it stores nothing. A profile that is not
   valid is refused with what is wrong.
+- `propose_profile`: see below.
 
 **Reading a document through your MCP client sends its words to that client's AI provider
 (Anthropic, for Claude Code), under your own account.** Finance360 cannot see what the client does
@@ -138,11 +149,39 @@ with them next. It masks the words first, and the Audit trail records which docu
 read:
 
 - a run of six or more digits that is not money becomes `#`s of the same length (account, member and
-  reference numbers, an ABN, a TFN, a BSB with its account number);
+  reference numbers, an ABN, a TFN, a BSB with its account number). Digits split by single spaces,
+  dashes or slashes are one run (`123/456/789` becomes `###/###/###`); `.` and `,` are money and do
+  not join digits into a run;
 - names Finance360 holds (the Household, Members, Accounts, institutions and the identifiers on
   them) and e-mail addresses become `*`s of the same length;
-- money (`$1,234.56`, `1,234`, `12.50`), dates and financial years are kept, because the profile
-  needs them.
+- money (`$1,234.56`, `1,234`, `12.50`), dates (`2026-11-06`, and `31/12/2025`, `31/12/25` and
+  `1/2/2026`, which are kept by their shape: a one or two digit day and month, then a two or four
+  digit year) and financial years (`2026-27`) are kept, because the profile needs them.
 
 Masking cannot catch a name Finance360 does not hold, such as an employer or an address. Read only
 the pages the profile needs, and do not read a document you would not send to that provider.
+
+## Proposing a profile
+
+`propose_profile` takes the draft profile (the JSON object) and a Library document id. Finance360:
+
+1. checks the draft against its form (every field and table key, the types, the row groups and any
+   `map`);
+2. **tests it again on the real document itself**, as `test_profile` does. What the client's own
+   test said does not count;
+3. saves it only if that read is `ok`, or `warnings` with every required field and row group found.
+   Anything else is refused with the reason (the outcome and the keys, never wording from the
+   document), and nothing is stored;
+4. stores a **Proposed profile**: switched off, `source` MCP, with which Access token proposed it
+   and a test snapshot (each field's state and each check's result, **never a value or any text from
+   the document**).
+
+A key and version that are already saved are refused (raise `version`); a new version of a key that
+is active or shipped is saved beside it as a Proposed profile and replaces nothing. The Audit trail
+shows one `propose_profile` call, and the Audit trail shows the new profile as made by the agent, as
+that token.
+
+**Nothing is activated.** Open **Settings > Document profiles**, review the profile beside its
+document (it is read again live) and **Activate profile**. Only your signed-in session can: a token
+gets a 401 on the activate route, and no tool activates, edits or retires a profile. The per-token
+rate limit applies to `propose_profile` as to every call.

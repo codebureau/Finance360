@@ -1,6 +1,8 @@
 """The profile-authoring tools (ADR-0027 section 2): ``list_fill_targets``, ``get_profile_schema``,
-``list_profiles``, ``list_library_documents``, ``read_document_words`` and ``test_profile``.
-Read-only: nothing here writes a record, a figure or a profile.
+``list_profiles``, ``list_library_documents``, ``read_document_words``, ``test_profile`` and
+``propose_profile``. The first six are read-only. ``propose_profile`` is the one write: it stores a
+**Proposed profile**, inactive, and nothing else. No tool activates, edits or retires a profile, and
+none writes a record or a figure.
 
 Each tool reads through a Capability's service, shapes the answer as plain JSON (``*_out``, pure,
 so they are tested on in-memory inputs) and is audited: one ``mcp_call`` auth event with the token
@@ -12,6 +14,17 @@ refused tool is still recorded.
 and so its AI provider, ADR-0027 section 4): masked first (``core.masking``), one named document,
 at most five pages a call. ``test_profile`` runs on the unmasked document here and returns none of
 its wording: figures as text amounts, no text content (ADR-0027 section 2, ADR-0034 section 8).
+
+**``propose_profile`` re-tests the draft here, on the unmasked document**, through the same path as
+``test_profile`` and the owner's paste-and-test; what the client's own ``test_profile`` said does
+not count. It saves only a draft that read the document (``ok``, or ``warnings`` with every required
+field and row group found), as ``source=mcp`` with the token that proposed it, and a test snapshot
+that holds no value. Activation needs the owner's Session (the activate route under
+``/api/document-profiles``).
+
+This module reaches Capabilities only through their service modules (the import-linter contract
+"MCP reaches Capabilities only through service modules"), plus ``library.profiles``, the Library's
+module for the steps that need Document intake (see its docstring), which the API calls too.
 """
 
 from __future__ import annotations
@@ -30,12 +43,10 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from sqlalchemy.orm import Session, sessionmaker
 
-from finance360.capabilities.ai import vocabulary as ai_vocabulary
-from finance360.capabilities.ai.redact import NUMBER, Vocabulary
-from finance360.capabilities.auth import tokens
-from finance360.capabilities.auth.policy import utcnow
+from finance360.capabilities.ai import service as ai
+from finance360.capabilities.ai.service import NUMBER, Vocabulary
+from finance360.capabilities.auth import service as auth
 from finance360.capabilities.documents import service as documents
-from finance360.capabilities.documents import store
 from finance360.capabilities.documents.service import (
     Cell,
     FillTarget,
@@ -50,12 +61,13 @@ from finance360.capabilities.documents.service import (
 )
 from finance360.capabilities.library import profiles as library_profiles
 from finance360.capabilities.library import service as library
+from finance360.core.audit import AuditContext
 from finance360.core.errors import NotFoundError, ValidationError
 from finance360.core.exposure import percent_string
 from finance360.core.masking import Masker
 from finance360.core.models.library import LibraryDocument
 from finance360.core.money import Money, format_amount
-from finance360.mcp.guard import CALLER
+from finance360.mcp.guard import CALLER, Caller
 
 log = logging.getLogger(__name__)
 
@@ -384,10 +396,10 @@ def profile_entries(session: Session) -> list[ProfileEntry]:
     """Every profile: the shipped ones (with their JSON), then the saved ones, newest first."""
     entries = [shipped_entry(p) for p in documents.shipped_profiles()]
     failed = documents.failed_profiles()
-    for row in store.list_rows(session):
-        status = store.status_of(row)
+    for row in documents.list_saved_rows(session):
+        status = documents.saved_row_status(row)
         try:
-            claim = tuple(store.profile_of(row).claim)
+            claim = tuple(documents.saved_row_profile(row).claim)
         except Exception:  # noqa: BLE001 - a stored row may be anything; list it, never raise
             claim = ()
             status = FAILED_TO_LOAD if status == "active" else status
@@ -404,6 +416,11 @@ def profile_entries(session: Session) -> list[ProfileEntry]:
 READ_ONLY = ToolAnnotations(
     read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False
 )
+#: ``propose_profile``: it adds an inactive row, never changes or removes one, and a repeat is
+#: refused (the key and version are already saved).
+ADDS_A_PROPOSAL = ToolAnnotations(
+    read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
+)
 
 #: How many requested page numbers an audit row keeps (the request may name any number).
 _AUDIT_PAGES = 20
@@ -416,14 +433,20 @@ def _audit(factory: sessionmaker[Session], tool: str, outcome: str, detail: dict
         log.error("MCP tool %s ran with no authenticated caller", tool)
         return
     with factory.begin() as session:
-        tokens.record_call(
-            session,
-            caller.token_id,
-            caller.login_id,
-            tool,
-            now=utcnow(),
-            detail={"outcome": outcome, **detail},
-        )
+        _record(session, caller, tool, outcome, detail)
+
+
+def _record(
+    session: Session, caller: Caller, tool: str, outcome: str, detail: dict[str, Any]
+) -> None:
+    auth.record_token_call(
+        session,
+        caller.token_id,
+        caller.login_id,
+        tool,
+        now=auth.utcnow(),
+        detail={"outcome": outcome, **detail},
+    )
 
 
 def _reason(problem: ValidationError | NotFoundError) -> str:
@@ -438,8 +461,13 @@ def _run(
     tool: str,
     work: Callable[[Session], tuple[dict[str, Any], dict[str, Any]]],
     request: dict[str, Any] | None = None,
+    *,
+    write: bool = False,
 ) -> dict[str, Any]:
-    """Run a read-only ``work`` in a session that is never committed, then audit the call.
+    """Run ``work`` and audit the call. A read-only ``work`` runs in a session that is never
+    committed, and the call is audited after it. With ``write=True`` (``propose_profile`` only) the
+    session commits when ``work`` returns, together with the call's own audit row, so a saved
+    proposal is never unaudited; a refusal rolls it all back and is audited on its own.
 
     ``work`` returns the answer and the counts to audit; ``request`` is what the call asked for
     (ids and page numbers), audited whatever the outcome. A refusal (the service said no, in words
@@ -447,6 +475,11 @@ def _run(
     ``refused`` with a reason code; anything else is ``error`` and the client sees only that."""
     asked = request or {}
     try:
+        if write:
+            with factory.begin() as session:
+                result, counts = work(session)
+                _record(session, _caller(), tool, "ok", {**asked, **counts})
+            return result
         with factory() as session:
             result, counts = work(session)
     except (ValidationError, NotFoundError) as problem:
@@ -457,6 +490,42 @@ def _run(
         raise
     _audit(factory, tool, "ok", {**asked, **counts})
     return result
+
+
+def _caller() -> Caller:
+    caller = CALLER.get()
+    if caller is None:  # not reached through the guard: refuse to write as nobody
+        raise ToolError("A valid Access token is needed.")
+    return caller
+
+
+def agent_context(caller: Caller) -> AuditContext:
+    """Who a write over ``/mcp`` is made by: the agent, as the Access token it came in through."""
+    return AuditContext("agent", f"token:{caller.token_id}", "mcp")
+
+
+def proposal_out(
+    profile_id: int, key: str, version: int, target: str, tested_out: dict[str, Any]
+) -> dict[str, Any]:
+    """What ``propose_profile`` answers: the saved Proposed profile and that it is not active.
+    Ids, keys and counts only; no value and no wording from the document."""
+    return {
+        "proposed": True,
+        "status": "proposed",
+        "active": False,
+        "profile_id": profile_id,
+        "key": key,
+        "version": version,
+        "target": target,
+        "outcome": tested_out["outcome"],
+        "counts": tested_out["counts"],
+        "also_claimed_by": tested_out["also_claimed_by"],
+        "next": (
+            "Saved as a Proposed profile and not active. The owner reviews it in Settings, "
+            "Document profiles, beside the document, and activates it there. Nothing reads with "
+            "it until then."
+        ),
+    }
 
 
 def _count(n: int | None) -> dict[str, Any]:
@@ -532,7 +601,7 @@ def register_tools(server: MCPServer, factory: sessionmaker[Session], data_dir: 
         def work(session: Session) -> tuple[dict[str, Any], dict[str, Any]]:
             # The refusals come first: no file is opened and no word read until they pass.
             document, window = library_profiles.document_to_read(session, document_id, asked_pages)
-            masker = masker_from(ai_vocabulary.load(session))
+            masker = masker_from(ai.load_vocabulary(session))
             read = library_profiles.read_words(session, data_dir, document, window, masker)
             return words_out(document_id, read), {"words": read.word_count}
 
@@ -558,3 +627,33 @@ def register_tools(server: MCPServer, factory: sessionmaker[Session], data_dir: 
             return out, {"reading": out["outcome"], **out["counts"]}
 
         return _run(factory, "test_profile", work, request)
+
+    @server.tool(annotations=ADDS_A_PROPOSAL)
+    def propose_profile(profile: dict[str, Any], document_id: int) -> dict[str, Any]:
+        """Propose a draft Document profile (the JSON object) for the owner to review. It is
+        validated against its Fill target, then **tested again on the real document** (what
+        `test_profile` said does not count) and saved only if that read is `ok`, or `warnings` with
+        every required field and row group found. It is saved as a Proposed profile: **not active**,
+        with a record of which Access token proposed it. It reads nothing until the owner reviews it
+        in Settings, Document profiles, and activates it; no tool can. A key and version already
+        saved is refused (raise `version`). A refused draft says which key failed."""
+        request = {"document_id": document_id}
+
+        def work(session: Session) -> tuple[dict[str, Any], dict[str, Any]]:
+            caller = _caller()
+            row, tested = library_profiles.propose_profile(
+                session,
+                agent_context(caller),
+                data_dir,
+                json.dumps(profile),
+                document_id,
+                source="mcp",
+                token_id=caller.token_id,
+            )
+            read = test_out(
+                tested.reading, tested.profile, tested.also_claimed_by, tested.acceptable
+            )
+            out = proposal_out(row.id, row.key, row.version, row.target, read)
+            return out, {"profile_id": row.id, "reading": read["outcome"], **read["counts"]}
+
+        return _run(factory, "propose_profile", work, request, write=True)

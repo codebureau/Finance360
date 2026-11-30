@@ -85,7 +85,7 @@ const review = (also: string[] = ["ato-income-statement"]) => ({
 
 type Call = { method: string; path: string; body?: unknown };
 
-function backend(opts: { review?: object; activateError?: object } = {}) {
+function backend(opts: { review?: object; activateError?: object; source?: string } = {}) {
   const calls: Call[] = [];
   let state = proposed.status;
   vi.stubGlobal(
@@ -99,7 +99,7 @@ function backend(opts: { review?: object; activateError?: object } = {}) {
       if (path === "/health") return json({ status: "ok" });
       if (path === "/api/document-profiles") {
         if (request.method === "POST") return json(detailOf(proposed), 201);
-        return json([shipped, { ...proposed, status: state }, broken]);
+        return json([shipped, { ...proposed, source: opts.source ?? proposed.source, status: state }, broken]);
       }
       if (path === "/api/document-profiles/test") return json({ ...review(), profile: { ...proposed, status: "draft", id: null } });
       if (path === "/api/document-profiles/shipped/ato-income-statement") return json(detailOf(shipped));
@@ -155,6 +155,16 @@ test("Settings links to Document profiles, which lists shipped and saved profile
   expect(within(rows[2]).getByText("Failed to load")).toBeInTheDocument();
   expect(within(rows[2]).getByRole("alert")).toHaveTextContent("unknown target 'gone.form'");
   expect(screen.getByRole("link", { name: "Paste a profile" })).toHaveAttribute("href", "/settings/document-profiles/new");
+});
+
+test("a profile proposed over MCP says so in the list, and the page links to how to write one", async () => {
+  backend({ source: "mcp" });
+  await renderAppAt("/settings/document-profiles");
+  const table = await screen.findByRole("table", { name: "Document profiles" });
+  const rows = within(table).getAllByRole("row").slice(1);
+  expect(within(rows[1]).getByText("Proposed")).toBeInTheDocument();
+  expect(within(rows[1]).getByText("Proposed over MCP")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Writing a profile" })).toHaveAttribute("href", "/guide/writing-a-profile");
 });
 
 test("a shipped profile is read-only: its fields, checks and JSON, and no Activate or Retire", async () => {

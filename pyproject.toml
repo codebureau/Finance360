@@ -93,6 +93,21 @@ source_modules = ["finance360.api", "finance360.mcp", "finance360.jobs"]
 forbidden_modules = ["finance360.plugins", "finance360.behaviours", "finance360.rulepacks"]
 
 [[tool.importlinter.contracts]]
+# ADR-0027 section 3. Indirect imports are allowed: a service uses its own Capability's modules.
+# The one named exception, ``library.profiles``, is the Library's service module for the steps that
+# need Document intake (its docstring says why it is not part of ``library.service``); the API calls
+# it too.
+name = "MCP reaches Capabilities only through service modules, plus core"
+type = "forbidden"
+source_modules = ["finance360.mcp"]
+forbidden_modules = ["finance360.capabilities"]
+allow_indirect_imports = true
+ignore_imports = [
+    "finance360.mcp.** -> finance360.capabilities.*.service",
+    "finance360.mcp.** -> finance360.capabilities.library.profiles",
+]
+
+[[tool.importlinter.contracts]]
 name = "Entry points do not depend on each other"
 type = "independence"
 modules = ["finance360.api", "finance360.mcp", "finance360.jobs"]

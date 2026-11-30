@@ -48,6 +48,28 @@ async def use_document_tools(url: str, token: str, document_id: int) -> dict[str
         }
 
 
+async def read_test_and_propose(url: str, token: str, document_id: int) -> dict[str, Any]:
+    """The whole round trip an MCP client makes: read the masked words, test the draft, propose it.
+    A second proposal of the same key and version is refused."""
+    draft = {**SUPER_PROFILE, "key": "mcp-round-trip-layout"}
+    http = httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"})
+    async with http, Client(streamable_http_client(url, http_client=http)) as client:
+        words = await client.call_tool("read_document_words", {"document_id": document_id})
+        tested = await client.call_tool(
+            "test_profile", {"profile": draft, "document_id": document_id}
+        )
+        args = {"profile": draft, "document_id": document_id}
+        proposed = await client.call_tool("propose_profile", args)
+        again = await client.call_tool("propose_profile", args)
+        assert not (words.is_error or tested.is_error or proposed.is_error)
+        assert again.is_error
+        return {
+            "tested": tested.structured_content,
+            "proposed": proposed.structured_content,
+            "again": again.content[0].text,  # type: ignore[union-attr]
+        }
+
+
 async def list_targets(url: str, token: str) -> list[dict[str, Any]]:
     http = httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"})
     async with http, Client(streamable_http_client(url, http_client=http)) as client:
@@ -57,6 +79,7 @@ async def list_targets(url: str, token: str) -> list[dict[str, Any]]:
             "list_fill_targets",
             "list_library_documents",
             "list_profiles",
+            "propose_profile",
             "read_document_words",
             "test_profile",
         ]
@@ -133,3 +156,53 @@ def test_an_sdk_client_reads_a_documents_masked_words_and_tests_a_profile_on_it(
         "test_profile",
     ]
     assert "Opening balance" not in json.dumps(trail)  # ids and counts, never content
+
+
+def test_an_sdk_client_proposes_a_profile_and_only_the_owners_session_activates_it(
+    signed_in: httpx.Client,  # noqa: F811
+) -> None:
+    http = signed_in
+    base = str(http.base_url).rstrip("/")
+    added = http.post(
+        "/api/library/documents",
+        params={"file_name": "super_statement_sample.pdf"},
+        content=SUPER_PDF,
+        headers={"Content-Type": "application/pdf"},
+    )
+    assert added.status_code == 201, added.text
+    document_id = added.json()["document"]["id"]
+    token = http.post("/api/access-tokens", json={"label": "Sample laptop"}).json()["token"]
+
+    out = asyncio.run(read_test_and_propose(f"{base}/mcp", token, document_id))
+
+    assert out["tested"]["acceptable"] is True
+    proposed = out["proposed"]
+    assert (proposed["proposed"], proposed["active"], proposed["outcome"]) == (True, False, "ok")
+    assert "already saved" in out["again"]
+
+    # Settings shows it as a Proposed profile from MCP, with a snapshot that holds no value
+    [listed] = [p for p in http.get("/api/document-profiles").json() if p["id"] is not None]
+    assert (listed["id"], listed["status"], listed["source"]) == (
+        proposed["profile_id"],
+        "proposed",
+        "mcp",
+    )
+    detail = http.get(f"/api/document-profiles/{listed['id']}").json()
+    assert (detail["proposed_by"], detail["test_snapshot"]["outcome"]) == ("token:1", "ok")
+    snapshot = json.dumps(detail["test_snapshot"])
+    for value in ("100,000", "100000", "31,000.62", "Growth Option"):
+        assert value not in snapshot  # no figure and no wording from the statement
+    assert detail["test_document"]["id"] == document_id
+
+    # the token cannot activate it; the signed-in owner can
+    with httpx.Client(base_url=base) as bare:
+        bearer = {"Authorization": f"Bearer {token}", "Origin": base}
+        refused = bare.post(f"/api/document-profiles/{listed['id']}/activate", headers=bearer)
+        assert refused.status_code == 401
+    assert http.get(f"/api/document-profiles/{listed['id']}").json()["status"] == "proposed"
+    activated = http.post(f"/api/document-profiles/{listed['id']}/activate")
+    assert activated.status_code == 200, activated.text
+    assert activated.json()["profile"]["status"] == "active"
+
+    trail = http.get("/api/audit/auth-events", params={"kind": "mcp_call"}).json()["items"]
+    assert sorted(e["detail"]["tool"] for e in trail).count("propose_profile") == 2

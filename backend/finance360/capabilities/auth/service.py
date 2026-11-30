@@ -13,9 +13,15 @@ from typing import Any, Literal
 
 from sqlalchemy.orm import Session
 
-from finance360.capabilities.auth import sessions
+from finance360.capabilities.auth import sessions, tokens
 from finance360.capabilities.auth.events import record_event
+from finance360.capabilities.auth.policy import utcnow as utcnow
+from finance360.capabilities.auth.ratelimit import RateLimiter as RateLimiter
 from finance360.capabilities.auth.types import AuthAttempt, AuthProvider, LockedOut, Principal
+
+#: Access tokens (ADR-0027 section 3), for ``/mcp``: authenticate a bearer, audit a tool call.
+authenticate_token = tokens.authenticate
+record_token_call = tokens.record_call
 
 
 @dataclass(frozen=True)
