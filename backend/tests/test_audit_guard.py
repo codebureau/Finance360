@@ -1315,6 +1315,10 @@ NOT_AUDITED: dict[str, str] = {
     ),
     "library.profiles.document_by_sha256": "read",
     "library.profiles.review_profile": "read (re-runs a profile over its document; stores nothing)",
+    "library.profiles.document_to_read": "read (the refusals before a document's words are read)",
+    "library.profiles.read_words": (
+        "read (a document's masked words; the MCP tool audits the call as an mcp_call event)"
+    ),
     "library.profiles.test_profile_on_document": "read (a test run; stores nothing)",
     "documents.store.get": "read",
     "documents.store.list_rows": "read",

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -23,7 +24,7 @@ from sqlalchemy.orm import Session
 from finance360.capabilities.documents import loader, matcher, store
 from finance360.capabilities.documents import registry as document_registry
 from finance360.capabilities.documents import service as documents_service
-from finance360.capabilities.documents.model import Document
+from finance360.capabilities.documents.model import Document, lines_of
 from finance360.capabilities.documents.profile import Profile, ProfileError
 from finance360.capabilities.documents.reading import Reading
 from finance360.capabilities.library.service import (
@@ -36,6 +37,7 @@ from finance360.capabilities.library.service import (
 )
 from finance360.core.audit import AuditContext
 from finance360.core.errors import FieldError, ValidationError
+from finance360.core.masking import Masker
 from finance360.core.models.document_profile import DocumentProfile
 from finance360.core.models.library import LibraryDocument
 
@@ -54,6 +56,122 @@ class ProfileTest:
     document: LibraryDocument
     acceptable: bool
     also_claimed_by: tuple[str, ...]
+
+
+#: The most pages one ``read_words`` call may return (ADR-0027 section 4).
+MAX_PAGES_PER_CALL = 5
+#: The ``text_status`` of a document whose words can be read.
+_HAS_TEXT = "extracted"
+
+
+@dataclass(frozen=True)
+class WordRead:
+    text: str  # masked
+    x0: float
+    x1: float
+
+
+@dataclass(frozen=True)
+class LineRead:
+    top: float
+    bottom: float
+    words: tuple[WordRead, ...]
+
+
+@dataclass(frozen=True)
+class PageRead:
+    number: int  # 1-based
+    width: float
+    height: float
+    lines: tuple[LineRead, ...]
+
+
+@dataclass(frozen=True)
+class WordsRead:
+    """The words of the pages asked for, masked, in reading order."""
+
+    pages: tuple[PageRead, ...]
+    page_count: int  # of the whole document
+    word_count: int
+
+
+def page_window(pages: Sequence[int]) -> tuple[int, ...]:
+    """The pages asked for, once each, in order. Raises ``ValidationError`` on field ``pages`` for
+    none, more than ``MAX_PAGES_PER_CALL`` or one below 1. Pure: it looks at no document."""
+    if not pages:
+        raise ValidationError([FieldError("pages", "Name at least one page to read.")])
+    if len(pages) > MAX_PAGES_PER_CALL:
+        raise ValidationError(
+            [FieldError("pages", f"Read at most {MAX_PAGES_PER_CALL} pages in one call.")]
+        )
+    if min(pages) < 1:
+        raise ValidationError([FieldError("pages", "Pages are numbered from 1.")])
+    return tuple(sorted(set(pages)))
+
+
+def document_to_read(
+    session: Session, document_id: int, pages: Sequence[int]
+) -> tuple[LibraryDocument, tuple[int, ...]]:
+    """The refusals before any text is read: too many pages, an unknown document (raises
+    ``NotFoundError``) and a document with no text. Touches no file."""
+    window = page_window(pages)
+    document = get_document(session, document_id)
+    if document.text_status != _HAS_TEXT:
+        raise ValidationError([FieldError("document", "This document has no text to read.")])
+    return document, window
+
+
+def read_words(
+    session: Session,
+    data_dir: Path,
+    document: LibraryDocument,
+    pages: tuple[int, ...],
+    masker: Masker,
+) -> WordsRead:
+    """The words of ``pages`` of ``document``, each line masked as one (so a number or a name
+    split over words is still caught), with positions. Reads the file; stores nothing."""
+    loaded = _load_for_reading(session, data_dir, document)
+    count = len(loaded.pages)
+    if pages[-1] > count:
+        raise ValidationError(
+            [FieldError("pages", f"The document has {count} page{'' if count == 1 else 's'}.")]
+        )
+    out: list[PageRead] = []
+    words = 0
+    for page in loaded.pages:
+        if page.number not in pages:
+            continue
+        lines: list[LineRead] = []
+        for line in lines_of(page):
+            masked = masker.mask_words([w.text for w in line.words])
+            words += len(masked)
+            lines.append(
+                LineRead(
+                    round(min(w.top for w in line.words), 1),
+                    round(max(w.bottom for w in line.words), 1),
+                    tuple(
+                        WordRead(m, round(w.x0, 1), round(w.x1, 1))
+                        for m, w in zip(masked, line.words, strict=True)
+                    ),
+                )
+            )
+        out.append(PageRead(page.number, round(page.width, 1), round(page.height, 1), tuple(lines)))
+    return WordsRead(tuple(out), count, words)
+
+
+def recognised_profile_key(document: LibraryDocument) -> str | None:
+    """The key of the first registered profile that claims the document, from its stored text, or
+    ``None``. Cheap: no file is read."""
+    if document.text_status != _HAS_TEXT or not document.text:
+        return None
+    try:
+        loaded = loader.load_text(document.text)
+    except loader.LoadError:
+        return None
+    for profile in document_registry.all_profiles():
+        if matcher.claims(loaded, profile):
+            return profile.key
+    return None
 
 
 def document_by_sha256(session: Session, sha256: str) -> LibraryDocument | None:

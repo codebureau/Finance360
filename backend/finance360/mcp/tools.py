@@ -1,34 +1,60 @@
-"""The profile-authoring tools (ADR-0027 section 2): ``list_fill_targets``, ``get_profile_schema``
-and ``list_profiles``. Read-only: nothing here writes a record, a figure or a profile.
+"""The profile-authoring tools (ADR-0027 section 2): ``list_fill_targets``, ``get_profile_schema``,
+``list_profiles``, ``list_library_documents``, ``read_document_words`` and ``test_profile``.
+Read-only: nothing here writes a record, a figure or a profile.
 
 Each tool reads through a Capability's service, shapes the answer as plain JSON (``*_out``, pure,
 so they are tested on in-memory inputs) and is audited: one ``mcp_call`` auth event with the token
-id, the tool, the outcome and a count, never content. The audit is its own transaction, so a
-failing tool is still recorded.
+id, the tool, the outcome, ids, page numbers and counts, never content (a document's words, a
+profile's text, a file name or a search). The audit is its own transaction, so a failing or
+refused tool is still recorded.
+
+**``read_document_words`` is where a document's words leave the host** (for the owner's MCP client
+and so its AI provider, ADR-0027 section 4): masked first (``core.masking``), one named document,
+at most five pages a call. ``test_profile`` runs on the unmasked document here and returns none of
+its wording: figures as text amounts, no text content (ADR-0027 section 2, ADR-0034 section 8).
 """
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from sqlalchemy.orm import Session, sessionmaker
 
+from finance360.capabilities.ai import vocabulary as ai_vocabulary
+from finance360.capabilities.ai.redact import NUMBER, Vocabulary
 from finance360.capabilities.auth import tokens
 from finance360.capabilities.auth.policy import utcnow
 from finance360.capabilities.documents import service as documents
 from finance360.capabilities.documents import store
 from finance360.capabilities.documents.service import (
+    Cell,
     FillTarget,
+    Found,
+    Part,
     Profile,
+    Reading,
     RowCheck,
     RowGroup,
+    TableRead,
     TargetColumn,
 )
+from finance360.capabilities.library import profiles as library_profiles
+from finance360.capabilities.library import service as library
+from finance360.core.errors import NotFoundError, ValidationError
+from finance360.core.exposure import percent_string
+from finance360.core.masking import Masker
+from finance360.core.models.library import LibraryDocument
+from finance360.core.money import Money, format_amount
 from finance360.mcp.guard import CALLER
 
 log = logging.getLogger(__name__)
@@ -134,6 +160,223 @@ def shipped_entry(profile: Profile) -> ProfileEntry:
     )
 
 
+# --- documents: listing, words, testing a profile (pure shaping) -----------------------------
+
+#: How many documents ``list_library_documents`` returns by default, and the most it may.
+LIST_DEFAULT = 50
+LIST_MAX = 200
+#: The pages ``read_document_words`` returns when none are named.
+DEFAULT_PAGES = [1]
+
+MASKING_NOTE = (
+    "Masked before leaving Finance360: a run of 6 or more digits that is not money becomes # of "
+    "the same length (account, member, reference, ABN and TFN numbers); names and e-mail addresses "
+    "the household holds become * of the same length. Money, dates and financial years are kept. "
+    "A name Finance360 does not hold, such as an employer, is not masked."
+)
+
+
+@dataclass(frozen=True)
+class DocumentEntry:
+    """One Library document as ``list_library_documents`` shows it: no link labels, no text."""
+
+    id: int
+    file_name: str
+    media_type: str
+    size_bytes: int
+    added_on: str
+    text_status: str
+    profile_key: str | None
+
+
+def document_entry(document: LibraryDocument, profile_key: str | None) -> DocumentEntry:
+    return DocumentEntry(
+        document.id,
+        document.file_name,
+        document.media_type,
+        document.size_bytes,
+        document.added_at.date().isoformat(),
+        document.text_status,
+        profile_key,
+    )
+
+
+def documents_out(entries: Sequence[DocumentEntry], total: int) -> dict[str, Any]:
+    return {
+        "total": total,
+        "documents": [
+            {
+                "id": e.id,
+                "file_name": e.file_name,
+                "media_type": e.media_type,
+                "size_bytes": e.size_bytes,
+                "added_on": e.added_on,
+                "text_status": e.text_status,
+                "profile_key": e.profile_key,
+            }
+            for e in entries
+        ],
+    }
+
+
+def masker_from(vocabulary: Vocabulary) -> Masker:
+    """The names the household holds (identifiers apart, which match with looser spacing)."""
+    return Masker(
+        (text for kind, text in vocabulary.entries if kind != NUMBER),
+        (text for kind, text in vocabulary.entries if kind == NUMBER),
+    )
+
+
+def words_out(document_id: int, read: library_profiles.WordsRead) -> dict[str, Any]:
+    """The masked words, a page at a time. A word is ``[text, x0, x1]``; a line carries its
+    ``top`` and ``bottom`` (page points, the origin top left)."""
+    return {
+        "document_id": document_id,
+        "page_count": read.page_count,
+        "word_format": ["text", "x0", "x1"],
+        "masking": MASKING_NOTE,
+        "pages": [
+            {
+                "page": page.number,
+                "width": page.width,
+                "height": page.height,
+                "lines": [
+                    {
+                        "top": line.top,
+                        "bottom": line.bottom,
+                        "words": [[w.text, w.x0, w.x1] for w in line.words],
+                    }
+                    for line in page.lines
+                ],
+            }
+            for page in read.pages
+        ],
+    }
+
+
+def _value_out(value: Money | str | int | date) -> tuple[str, str | None]:
+    """``(kind, text)`` of a found figure: money as a text amount, a date as ISO, the year a period
+    ends in. A text field reports that it was found and nothing of its wording (the client has the
+    masked words from ``read_document_words``)."""
+    if isinstance(value, Money):
+        return "money", format_amount(value)
+    if isinstance(value, date):
+        return "date", value.isoformat()
+    if isinstance(value, int):
+        return "fy", str(value)
+    return "text", None
+
+
+def _part_out(part: Part) -> dict[str, Any]:
+    return {"page": part.page, "value": _value_out(part.value)[1]}
+
+
+def found_out(item: Found) -> dict[str, Any]:
+    kind, value = _value_out(item.value)
+    return {
+        "key": item.key,
+        "state": "found" if item.how == "read" else "absent",
+        "kind": kind,
+        "value": value,
+        "page": item.page,
+        "label": item.label,
+        "parts": [_part_out(p) for p in item.parts],
+    }
+
+
+def cell_out(cell: Cell, mapped: bool) -> dict[str, Any]:
+    """A table cell without its text (ADR-0034 section 8): a value only for ``money``,
+    ``decimal`` and ``percent`` and, for a mapped column, the vocabulary key it chose. Never the
+    document's wording."""
+    value = cell.value
+    kind: str | None = None
+    shown: str | None = None
+    if isinstance(value, Money):
+        kind, shown = "money", format_amount(value)
+    elif isinstance(value, Decimal):
+        kind, shown = "decimal", format(value, "f")
+    elif isinstance(value, int):
+        kind, shown = "percent", percent_string(value)
+    elif isinstance(value, str) and mapped:
+        kind, shown = "label", value
+    elif isinstance(value, str):
+        kind = "text"  # found; its content is not reported
+    return {
+        "key": cell.key,
+        "found": cell.found,
+        "kind": kind,
+        "value": shown,
+        "reason": cell.reason,
+    }
+
+
+def table_out(table: TableRead, profile: Profile) -> dict[str, Any]:
+    spec = next((t for t in profile.tables if t.key == table.key), None)
+    mapped: set[str] = {c.key for c in spec.columns if c.map} if spec is not None else set()
+    return {
+        "key": table.key,
+        "status": table.status,
+        "reason": table.reason,
+        "required": table.required,
+        "skipped_lines": table.skipped_lines,
+        "crosses_page": table.crosses_page,
+        "row_count": len(table.rows),
+        "partial_rows": sum(1 for r in table.rows if r.partial),
+        "rows": [
+            {
+                "index": r.index,
+                "page": r.page,
+                "cells": [cell_out(c, c.key in mapped) for c in r.cells],
+            }
+            for r in table.rows
+        ],
+    }
+
+
+def test_out(
+    reading: Reading,
+    profile: Profile,
+    also_claimed_by: Sequence[str],
+    acceptable: bool,
+) -> dict[str, Any]:
+    """A Reading as ``test_profile`` returns it: the outcome, each field's state with its page and
+    matched label, each check, each table's rows (no text cells), counts, and the other profiles
+    that also claim the document. Figures are text amounts; a text field's wording is not
+    returned."""
+    return {
+        "outcome": reading.outcome,
+        "acceptable": acceptable,
+        "profile_key": reading.profile_key,
+        "profile_version": reading.profile_version,
+        "also_claimed_by": list(also_claimed_by),
+        "counts": {
+            "found": len(reading.found),
+            "not_found": len(reading.not_found),
+            "checks": len(reading.checks),
+            "tables": len(reading.tables),
+            "rows": sum(len(t.rows) for t in reading.tables),
+        },
+        "found": [found_out(f) for f in reading.found],
+        "not_found": [
+            {"key": n.key, "reason": n.reason, "required": n.required} for n in reading.not_found
+        ],
+        "checks": [
+            {
+                "kind": c.kind,
+                "status": c.status,
+                "fields": list(c.fields),
+                "message": c.message,
+                "assumed_zero": list(c.assumed_zero),
+                "residual": c.residual,
+                "tolerance": c.tolerance,
+                "unit": c.unit,
+            }
+            for c in reading.checks
+        ],
+        "tables": [table_out(t, profile) for t in reading.tables],
+    }
+
+
 # --- reading (service calls) -----------------------------------------------------------------
 
 
@@ -162,50 +405,74 @@ READ_ONLY = ToolAnnotations(
     read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False
 )
 
+#: How many requested page numbers an audit row keeps (the request may name any number).
+_AUDIT_PAGES = 20
 
-def _audit(
-    factory: sessionmaker[Session], tool: str, outcome: str, count: int | None = None
-) -> None:
-    """One ``mcp_call`` auth event, in its own transaction. Ids and counts only."""
+
+def _audit(factory: sessionmaker[Session], tool: str, outcome: str, detail: dict[str, Any]) -> None:
+    """One ``mcp_call`` auth event, in its own transaction. Ids, page numbers and counts only."""
     caller = CALLER.get()
     if caller is None:  # not reached through the guard (a programming error): record nothing
         log.error("MCP tool %s ran with no authenticated caller", tool)
         return
-    detail: dict[str, Any] = {"outcome": outcome}
-    if count is not None:
-        detail["count"] = count
     with factory.begin() as session:
         tokens.record_call(
-            session, caller.token_id, caller.login_id, tool, now=utcnow(), detail=detail
+            session,
+            caller.token_id,
+            caller.login_id,
+            tool,
+            now=utcnow(),
+            detail={"outcome": outcome, **detail},
         )
+
+
+def _reason(problem: ValidationError | NotFoundError) -> str:
+    """A fixed code for why a call was refused: the field the service named, or ``not_found``."""
+    if isinstance(problem, ValidationError) and problem.errors:
+        return problem.errors[0].field
+    return "not_found"
 
 
 def _run(
     factory: sessionmaker[Session],
     tool: str,
-    work: Callable[[Session], tuple[dict[str, Any], int | None]],
+    work: Callable[[Session], tuple[dict[str, Any], dict[str, Any]]],
+    request: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Run a read-only ``work`` in a session that is never committed, then audit the call."""
+    """Run a read-only ``work`` in a session that is never committed, then audit the call.
+
+    ``work`` returns the answer and the counts to audit; ``request`` is what the call asked for
+    (ids and page numbers), audited whatever the outcome. A refusal (the service said no, in words
+    that hold nothing from a document) reaches the client as its message and is audited as
+    ``refused`` with a reason code; anything else is ``error`` and the client sees only that."""
+    asked = request or {}
     try:
         with factory() as session:
-            result, count = work(session)
+            result, counts = work(session)
+    except (ValidationError, NotFoundError) as problem:
+        _audit(factory, tool, "refused", {**asked, "reason": _reason(problem)})
+        raise ToolError(str(problem)) from None
     except Exception:
-        _audit(factory, tool, "error")
+        _audit(factory, tool, "error", asked)
         raise
-    _audit(factory, tool, "ok", count)
+    _audit(factory, tool, "ok", {**asked, **counts})
     return result
 
 
-def register_tools(server: MCPServer, factory: sessionmaker[Session]) -> None:
+def _count(n: int | None) -> dict[str, Any]:
+    return {} if n is None else {"count": n}
+
+
+def register_tools(server: MCPServer, factory: sessionmaker[Session], data_dir: Path) -> None:
     @server.tool(annotations=READ_ONLY)
     def list_fill_targets() -> dict[str, Any]:
         """The forms a Document profile can fill: each Fill target with its fields (key, type),
         and its row groups with their columns (key, type, required, scale, vocabulary) and the row
         checks the target owns. A profile's `target`, field keys and table keys come from here."""
 
-        def work(_: Session) -> tuple[dict[str, Any], int | None]:
+        def work(_: Session) -> tuple[dict[str, Any], dict[str, Any]]:
             targets = documents.all_targets()
-            return fill_targets_out(targets), len(targets)
+            return fill_targets_out(targets), _count(len(targets))
 
         return _run(factory, "list_fill_targets", work)
 
@@ -214,8 +481,8 @@ def register_tools(server: MCPServer, factory: sessionmaker[Session]) -> None:
         """The JSON Schema every Document profile is validated against, and the closed vocabulary
         it draws on: field and column types, the pairing rules and the limits."""
 
-        def work(_: Session) -> tuple[dict[str, Any], int | None]:
-            return documents.profile_schema(), None
+        def work(_: Session) -> tuple[dict[str, Any], dict[str, Any]]:
+            return documents.profile_schema(), _count(None)
 
         return _run(factory, "get_profile_schema", work)
 
@@ -224,8 +491,70 @@ def register_tools(server: MCPServer, factory: sessionmaker[Session]) -> None:
         """Every Document profile: key, version, target, source, status and the claim phrases that
         recognise its document. A shipped profile also carries its JSON as a worked example."""
 
-        def work(session: Session) -> tuple[dict[str, Any], int | None]:
+        def work(session: Session) -> tuple[dict[str, Any], dict[str, Any]]:
             entries = profile_entries(session)
-            return profiles_out(entries), len(entries)
+            return profiles_out(entries), _count(len(entries))
 
         return _run(factory, "list_profiles", work)
+
+    @server.tool(annotations=READ_ONLY)
+    def list_library_documents(name: str = "", limit: int = LIST_DEFAULT) -> dict[str, Any]:
+        """The documents in the Library, latest first: id, file name, media type, size, the date
+        added, whether its text could be read (`text_status`: `extracted` means it can) and the
+        key of the Document profile that recognises it, if any. `name` keeps only documents whose
+        file name contains it. No text and no record links are returned."""
+        shown = max(1, min(limit, LIST_MAX))
+
+        def work(session: Session) -> tuple[dict[str, Any], dict[str, Any]]:
+            found = library.list_documents(session, name=name, limit=shown)
+            entries = [
+                document_entry(d, library_profiles.recognised_profile_key(d)) for d in found.items
+            ]
+            return documents_out(entries, found.total), {
+                "count": len(entries),
+                "filtered": bool(name.strip()),
+            }
+
+        return _run(factory, "list_library_documents", work)
+
+    @server.tool(annotations=READ_ONLY)
+    def read_document_words(document_id: int, pages: list[int] | None = None) -> dict[str, Any]:
+        """The words of one Library document, with their positions, **masked**: a run of 6 or more
+        digits that is not money becomes `#`, and names and e-mail addresses Finance360 holds
+        become `*`; money, dates and financial years are kept. Name the `pages` (at most 5 a call,
+        numbered from 1; page 1 if none). Only for a document whose `text_status` is `extracted`.
+        The words go to your AI provider: read only what the profile needs."""
+        asked_pages = list(DEFAULT_PAGES if pages is None else pages)
+        request = {"document_id": document_id, "pages": asked_pages[:_AUDIT_PAGES]}
+        if len(asked_pages) > _AUDIT_PAGES:
+            request["pages_asked"] = len(asked_pages)
+
+        def work(session: Session) -> tuple[dict[str, Any], dict[str, Any]]:
+            # The refusals come first: no file is opened and no word read until they pass.
+            document, window = library_profiles.document_to_read(session, document_id, asked_pages)
+            masker = masker_from(ai_vocabulary.load(session))
+            read = library_profiles.read_words(session, data_dir, document, window, masker)
+            return words_out(document_id, read), {"words": read.word_count}
+
+        return _run(factory, "read_document_words", work, request)
+
+    @server.tool(annotations=READ_ONLY)
+    def test_profile(profile: dict[str, Any], document_id: int) -> dict[str, Any]:
+        """Try a draft Document profile (the JSON object) on one Library document. It is read the
+        way the app reads it, on the real document, and nothing is stored. Returns the outcome,
+        each field found or not (with its page, the label that matched and its value as a text
+        amount), each check, each table's rows (counts, page and numeric cells only; never a text
+        cell's wording), and the other profiles that also claim the document. An invalid profile
+        is refused with what is wrong."""
+        request = {"document_id": document_id}
+
+        def work(session: Session) -> tuple[dict[str, Any], dict[str, Any]]:
+            tested = library_profiles.test_profile_on_document(
+                session, data_dir, json.dumps(profile), document_id
+            )
+            out = test_out(
+                tested.reading, tested.profile, tested.also_claimed_by, tested.acceptable
+            )
+            return out, {"reading": out["outcome"], **out["counts"]}
+
+        return _run(factory, "test_profile", work, request)

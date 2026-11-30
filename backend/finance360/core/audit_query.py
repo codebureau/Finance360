@@ -38,6 +38,20 @@ AUTH_DETAIL_KEYS = (
     "outcome",
     "count",
     "days",
+    # What a document tool was asked for and gave (ADR-0027 section 4): ids, page numbers, counts
+    # and a fixed reason code, never a word of a document, a file name or a profile.
+    "document_id",
+    "pages",
+    "pages_asked",
+    "words",
+    "reason",
+    "filtered",
+    "reading",
+    "found",
+    "not_found",
+    "checks",
+    "tables",
+    "rows",
 )
 
 AUTH_KIND_LABELS = {

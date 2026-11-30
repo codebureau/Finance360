@@ -303,7 +303,9 @@ def create_app(
                 else None
             )
             try:
-                async with mcp.running(app.state.session_factory):  # one process (ADR-0027)
+                async with mcp.running(
+                    app.state.session_factory, settings.data_dir
+                ):  # one process (ADR-0027)
                     yield
             finally:
                 for task in (scheduler, fetcher):
