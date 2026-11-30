@@ -31,8 +31,12 @@ _AMOUNT = re.compile(AMOUNT, re.IGNORECASE)
 _DIGITS = re.compile(DIGITS)
 
 
+def has_digit_run(text: str) -> bool:
+    """Whether ``text`` holds a run of six or more digits (one run, or split by single spaces,
+    dashes or slashes: ``123/456/789``), leaving out a date or financial year (``31/12/2025``)."""
+    return any(not DATE_LIKE.fullmatch(m.group(0)) for m in _DIGITS.finditer(text))
+
+
 def has_figure(text: str) -> bool:
     """Whether ``text`` carries a currency amount or a run of six or more digits."""
-    if _AMOUNT.search(text):
-        return True
-    return any(not DATE_LIKE.fullmatch(m.group(0)) for m in _DIGITS.finditer(text))
+    return bool(_AMOUNT.search(text)) or has_digit_run(text)

@@ -51,12 +51,13 @@ from finance360.capabilities.auth import service as auth_service
 from finance360.capabilities.auth.types import AuthAttempt, Principal, Role
 from finance360.capabilities.documents import registry as document_registry
 from finance360.capabilities.documents import store as document_store
-from finance360.capabilities.documents.reading import OK, Reading
+from finance360.capabilities.documents.reading import OK, Found, Reading
 from finance360.capabilities.due import service as due
 from finance360.capabilities.household import service as household
 from finance360.capabilities.imports import account_identifiers, commit, opening
 from finance360.capabilities.imports import registry as importers
 from finance360.capabilities.imports import service as import_service
+from finance360.capabilities.library import profile_lifecycle as library_lifecycle
 from finance360.capabilities.library import profiles as library_profiles
 from finance360.capabilities.library import registry as link_kinds
 from finance360.capabilities.library import service as library
@@ -696,9 +697,9 @@ MUTATORS: dict[str, tuple[dict[str, bool | str], Exerciser]] = {
     "library.service.unlink": ({}, lambda s, e, i: _unlink_document(s, e, i)),
     "library.service.delete_document": ({}, lambda s, e, i: _delete_document(s, e)),
     "library.profiles.propose_profile": ({}, lambda s, e, i: _propose_profile(s, e)),
-    "library.profiles.activate_profile": (
+    "library.profile_lifecycle.activate_profile": (
         {},
-        lambda s, e, i: library_profiles.activate_profile(
+        lambda s, e, i: library_lifecycle.activate_profile(
             s, CTX, e.data_dir, _propose_profile(s, e)
         ),
     ),
@@ -756,7 +757,7 @@ LOADERS: dict[str, Exerciser] = {
     "tax.saved.load_fixture_tax_whatifs": lambda s, e, i: _load_tax_whatifs(s, e),
     "tax.lodged.load_fixture_lodged_results": lambda s, e, i: _load_lodged_results(s, e),
     "library.service.load_fixture_documents": lambda s, e, i: _load_library_documents(s, e),
-    "library.profiles.load_fixture_document_profiles": (
+    "library.profile_lifecycle.load_fixture_document_profiles": (
         lambda s, e, i: _load_document_profiles(s, e)
     ),
     "tax.service.load_fixture_tax_evidence": lambda s, e, i: _load_tax_evidence(s, e),
@@ -864,11 +865,11 @@ EXPECTED: dict[str, tuple[str, str]] = {
     "library.service.unlink": ("document_link", "delete"),
     "library.service.delete_document": ("library_document", "delete"),
     "library.profiles.propose_profile": ("document_profile", "create"),
-    "library.profiles.activate_profile": ("document_profile", "update"),
+    "library.profile_lifecycle.activate_profile": ("document_profile", "update"),
     "documents.store.propose": ("document_profile", "create"),
     "documents.store.activate": ("document_profile", "update"),
     "documents.store.retire": ("document_profile", "close"),
-    "library.profiles.load_fixture_document_profiles": ("document_profile", "create"),
+    "library.profile_lifecycle.load_fixture_document_profiles": ("document_profile", "create"),
     "tax.service.load_fixture_tax_records": ("tax_record", "create"),
     "library.service.load_fixture_documents": ("library_document", "create"),
     "tax.service.load_fixture_tax_evidence": ("document_link", "create"),
@@ -1086,7 +1087,7 @@ def _store_propose(s: Session) -> Any:
         source="pasted",
         document_id=1,
         document_sha256="0" * 64,
-        reading=Reading(OK, profile.key, 1, (), (), ()),
+        reading=Reading(OK, profile.key, 1, (Found("gross", "x", 1, "Gross"),), (), ()),
     )
 
 
@@ -1111,7 +1112,7 @@ def _propose_profile(s: Session, env: Env) -> int:
 def _load_document_profiles(s: Session, env: Env) -> None:
     register_income_statement_target()
     shutil.copytree(FIXTURE.parent / "documents", env.data_dir / "documents")
-    library_profiles.load_fixture_document_profiles(s, env.data_dir)
+    library_lifecycle.load_fixture_document_profiles(s, env.data_dir)
 
 
 def _load_tax_evidence(s: Session, env: Env) -> None:
@@ -1181,6 +1182,7 @@ NOT_AUDITED: dict[str, str] = {
     "reference.exposure_profiles.label_order": "read",
     "reference.exposure_profiles.profile_facts_closure": "read",
     "reference.exposure_profiles.instrument_names": "read",
+    "reference.exposure_profiles.provider_may_supersede": "read (a guard a Provider consults)",
     "reference.exposure_profiles.get_profile": "read",
     "reference.exposure_profiles.list_profiles": "read",
     "reference.exposure_profiles.current_profile_facts": "read",
@@ -1314,12 +1316,15 @@ NOT_AUDITED: dict[str, str] = {
         "idempotent); no household data changes"
     ),
     "library.profiles.document_by_sha256": "read",
-    "library.profiles.review_profile": "read (re-runs a profile over its document; stores nothing)",
+    "library.profile_lifecycle.review_profile": (
+        "read (re-runs a profile over its document; stores nothing)"
+    ),
     "library.profiles.document_to_read": "read (the refusals before a document's words are read)",
     "library.profiles.read_words": (
         "read (a document's masked words; the MCP tool audits the call as an mcp_call event)"
     ),
     "library.profiles.test_profile_on_document": "read (a test run; stores nothing)",
+    "library.profiles.read_for_test": "read (a test run on a loaded document; stores nothing)",
     "documents.store.get": "read",
     "documents.store.list_rows": "read",
     "documents.store.active_row": "read",

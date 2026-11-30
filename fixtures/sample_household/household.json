@@ -805,7 +805,8 @@
   ],
   "document_profiles": [
     { "file": "documents/ato_income_statement_variant_profile.json", "test_document": "documents/ato_income_statement_sample.pdf", "media_type": "application/pdf" },
-    { "file": "documents/super_statement_sample_profile.json", "test_document": "documents/super_statement_sample.pdf", "media_type": "application/pdf" }
+    { "file": "documents/super_statement_sample_profile.json", "test_document": "documents/super_statement_sample.pdf", "media_type": "application/pdf" },
+    { "file": "documents/factsheet_sample_profile.json", "test_document": "documents/factsheet_sample_high_growth.pdf", "media_type": "application/pdf" }
   ],
   "tax_evidence": [
     { "member": "Alex Sample", "record": "Donation to Sample Charity", "file": "evidence/sample_donation_receipt.txt", "media_type": "text/plain" }

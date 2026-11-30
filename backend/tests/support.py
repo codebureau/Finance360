@@ -177,11 +177,10 @@ def register_income_statement_target() -> None:
     )
 
 
-def register_super_statement_target() -> None:
-    """The ``position.super_statement`` Fill target (with its ``options`` row group), as
-    ``create_app`` registers it, for a test that builds no app."""
+def register_declared_target(fill: Any) -> None:
+    """A Capability's declared Fill target (plain data, a module), as ``create_app`` registers it,
+    for a test that builds no app."""
     from finance360.capabilities.documents import registry as document_registry
-    from finance360.capabilities.position import super_statement_fill_target as fill
 
     document_registry.register_target(
         document_registry.FillTarget(
@@ -201,3 +200,17 @@ def register_super_statement_target() -> None:
             ),
         )
     )
+
+
+def register_super_statement_target() -> None:
+    """The ``position.super_statement`` Fill target (with its ``options`` row group)."""
+    from finance360.capabilities.position import super_statement_fill_target as fill
+
+    register_declared_target(fill)
+
+
+def register_exposure_target() -> None:
+    """The ``reference.exposure_profile`` Fill target (a row group per Dimension)."""
+    from finance360.capabilities.reference import exposure_fill_target as fill
+
+    register_declared_target(fill)

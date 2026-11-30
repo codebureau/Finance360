@@ -1,9 +1,12 @@
-"""Testing, saving and activating Document profiles over Library documents (ADR-0027 sections 2
-and 5).
+"""Reading, testing and proposing Document profiles over Library documents (ADR-0027 sections 2
+and 5): what the API and the MCP server both call.
 
 The Library sits above Document intake, so the steps that need both live here, in their own module
 so that nothing else in the Library (and so nothing in tax or position, which reach the Library) can
-reach Document intake through it. The API calls this module as it calls ``library.service``.
+reach Document intake through it. The API calls this module as it calls ``library.service``, and
+``/mcp`` may too (the import-linter contract names exactly this module). Everything that only the
+owner's Session may do (review, activation, the start-up load) is in ``profile_lifecycle``, which
+``mcp/`` may not import.
 
 A Reading is returned to the caller and forgotten; only ``documents.store.snapshot_of`` (no values)
 is ever saved.
@@ -11,27 +14,23 @@ is ever saved.
 
 from __future__ import annotations
 
-import json
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from finance360.capabilities.documents import loader, matcher, store
 from finance360.capabilities.documents import registry as document_registry
 from finance360.capabilities.documents import service as documents_service
 from finance360.capabilities.documents.model import Document, lines_of
-from finance360.capabilities.documents.profile import Profile, ProfileError
+from finance360.capabilities.documents.profile import Profile
 from finance360.capabilities.documents.reading import Reading
 from finance360.capabilities.library.service import (
-    FIXTURE_CONTEXT,
-    FIXTURE_FILENAME,
     DocumentFileError,
-    add_document,
     document_file,
     get_document,
 )
@@ -197,7 +196,7 @@ def _load_for_reading(session: Session, data_dir: Path, document: LibraryDocumen
     raise ValidationError([FieldError("document", "This document has no text to read.")])
 
 
-def _test(
+def read_for_test(
     session: Session,
     data_dir: Path,
     profile: Profile,
@@ -219,7 +218,7 @@ def test_profile_on_document(
 ) -> ProfileTest:
     """Validate the draft JSON and read the document with it. Stores nothing."""
     profile, raw = store.parse_profile(profile_text)
-    return _test(session, data_dir, profile, raw, get_document(session, document_id))
+    return read_for_test(session, data_dir, profile, raw, get_document(session, document_id))
 
 
 def propose_profile(
@@ -248,81 +247,3 @@ def propose_profile(
         token_id=token_id,
     )
     return row, tested
-
-
-def review_profile(session: Session, data_dir: Path, row: DocumentProfile) -> ProfileTest:
-    """Re-run a saved profile over its test document, live. Raises ``ValidationError`` when the
-    row no longer validates or its test document is no longer in the Library."""
-    try:
-        profile = store.profile_of(row)
-    except ProfileError as problem:
-        raise ValidationError([FieldError("profile", str(problem))]) from None
-    document = document_by_sha256(session, row.test_document_sha256)
-    if document is None:
-        raise ValidationError(
-            [FieldError("document", "The document it was tested on is not in the Library.")]
-        )
-    return _test(session, data_dir, profile, row.profile_json, document)
-
-
-def activate_profile(
-    session: Session, context: AuditContext, data_dir: Path, profile_id: int
-) -> ProfileTest:
-    """Activate a Proposed profile, only if it still reads its test document (``ok``, or
-    ``warnings`` with every required figure found). Another profile claiming the document is
-    returned as a warning, not a refusal (the first claiming key reads)."""
-    row = store.get(session, profile_id)
-    if store.status_of(row) != "proposed":
-        raise ValidationError([FieldError("status", "Only a proposed profile can be activated.")])
-    tested = review_profile(session, data_dir, row)
-    if not tested.acceptable:
-        raise ValidationError(
-            [
-                FieldError(
-                    "profile",
-                    "This profile no longer reads its test document, so it was not activated.",
-                )
-            ]
-        )
-    store.activate(session, context, row)
-    return tested
-
-
-def load_fixture_document_profiles(session: Session, data_dir: Path) -> int:
-    """Save the synthetic household's Proposed profiles, once, while none is saved.
-
-    Each entry gives a profile file and the Library document to test it on (added to the Library
-    if it is not there, like an upload). It goes through ``propose_profile``, so it is validated and
-    tested exactly as a pasted one is; an entry that does not pass is logged and skipped."""
-    path = data_dir / FIXTURE_FILENAME
-    if not path.is_file():
-        return 0
-    entries = json.loads(path.read_text(encoding="utf-8")).get("document_profiles", [])
-    if not entries or session.scalar(select(func.count()).select_from(DocumentProfile)):
-        return 0
-    done = 0
-    for e in entries:
-        profile_file, test_file = data_dir / e["file"], data_dir / e["test_document"]
-        if not (profile_file.is_file() and test_file.is_file()):
-            continue
-        added = add_document(
-            session,
-            FIXTURE_CONTEXT,
-            data_dir,
-            file_name=test_file.name,
-            media_type=e["media_type"],
-            content=test_file.read_bytes(),
-        )
-        try:
-            propose_profile(
-                session,
-                FIXTURE_CONTEXT,
-                data_dir,
-                profile_file.read_text(encoding="utf-8"),
-                added.document.id,
-            )
-        except ValidationError as problem:
-            log.warning("Fixture Document profile %r was not saved: %s", e["file"], problem)
-            continue
-        done += 1
-    return done

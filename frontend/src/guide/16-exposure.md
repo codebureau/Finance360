@@ -24,6 +24,9 @@ Leave it as it is, and the screen uses today, or the latest date the holdings Ac
 ## Where each figure comes from
 Open an Account from the figures or the Not analysed list. Its page shows its look-through, with each Holding, the profile used and its date, and the underlying funds of a fund of funds. The Exposure screen adds Accounts together, and never changes them.
 
+## Where a profile comes from
+Each fund's exposure profile is entered on its Instrument's page: typed from the fund's factsheet, or filled from the factsheet PDF (choose it on the form and check what was read; see [Accounts and imports](/guide/accounts-and-imports)). The profile says where it came from: **manual** for what you typed, **document** for weights read from a factsheet and confirmed by you. The PDF is kept in the [Library](/guide/library), linked to that profile. This screen only adds profiles up and never changes them.
+
 ## Ignore at first
 The Category and Account levels and the Dimensions other than asset class. The Household card and the Member level are enough to start.
 

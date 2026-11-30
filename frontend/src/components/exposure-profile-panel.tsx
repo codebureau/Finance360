@@ -1,24 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus, X } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 
+import { useExposureReader } from "@/components/exposure-reader";
 import { FieldMessage, GeneralError, inputClass } from "@/components/form-fields";
 import { FiguresDisclosure } from "@/components/figures-disclosure";
+import { LinkedDocuments } from "@/components/linked-documents";
+import { PrefillLayout } from "@/components/prefill-layout";
 import { FORM_OPTIONS, ShareBody } from "@/components/share-chart";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SHARE_FORMS, shareChartLabel, type ShareForm } from "@/lib/charts/share";
 import { useDisplayPreference } from "@/lib/display-preferences";
@@ -37,8 +32,11 @@ import {
 import { profileHeadline, profileRows, referenceRows, totalBarGeometry } from "@/lib/exposure-chart";
 import { ApiError, fetchHousehold, todayIn } from "@/lib/household";
 import { fetchInstruments, type Instrument } from "@/lib/instruments";
+import { addAndLink } from "@/lib/library";
 
 const DEFAULT_TIME_ZONE = "Australia/Melbourne";
+/** The Library Link kind a factsheet is filed under: the saved profile it supports (ADR-0034). */
+const EXPOSURE_PROFILE_KIND = "exposure_profile";
 /** Earlier versions shown before "Show all". */
 const SHOWN = 5;
 
@@ -79,7 +77,7 @@ function totalMessage(state: ReturnType<typeof judgeTotal>, referencesPpm: numbe
 
 /** The running total filling towards 100%, with the accepted band (within one point) marked. The
  * message beside it says the same in words; the bar is only a visual cue. */
-function TotalBar({ state }: { state: ReturnType<typeof judgeTotal> }) {
+function TotalBar({ state, testId = "total-bar" }: { state: ReturnType<typeof judgeTotal>; testId?: string }) {
   const g = totalBarGeometry(state.totalPpm);
   const tone =
     state.state === "exact"
@@ -90,7 +88,7 @@ function TotalBar({ state }: { state: ReturnType<typeof judgeTotal> }) {
   return (
     <div
       aria-hidden="true"
-      data-testid="total-bar"
+      data-testid={testId}
       data-state={state.state}
       className="relative h-2 w-full overflow-hidden rounded-full bg-muted"
     >
@@ -114,6 +112,8 @@ function DimensionFields({
   error,
   initiallyOpen,
   referencesPpm,
+  opened,
+  note,
   onChange,
 }: {
   dimension: ExposureDimension;
@@ -122,9 +122,16 @@ function DimensionFields({
   initiallyOpen: boolean;
   /** What the underlying funds already cover: it counts towards this Dimension's total. */
   referencesPpm: number;
-  onChange: (key: string, value: string) => void;
+  /** A factsheet gave this Dimension's weights: it is opened so they can be checked. */
+  opened: boolean;
+  /** The note under a weight filled from a factsheet (`null` for any other). */
+  note: (label: string) => ReactNode;
+  onChange: (label: string, value: string) => void;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
+  useEffect(() => {
+    if (opened) setOpen(true);
+  }, [opened]);
   // a rejected weight is never hidden in a closed Dimension
   const failed =
     error instanceof ApiError && Object.keys(error.fields).some((f) => f.startsWith(`weights.${dimension.key}.`));
@@ -157,8 +164,9 @@ function DimensionFields({
                   inputMode="decimal"
                   placeholder="0"
                   value={entered[key] ?? ""}
-                  onChange={(e) => onChange(key, e.target.value)}
+                  onChange={(e) => onChange(label.key, e.target.value)}
                 />
+                {note(label.key)}
                 <FieldMessage error={error} field={`weights.${key}`} />
               </label>
             );
@@ -180,6 +188,57 @@ function DimensionFields({
         </p>
       </fieldset>
     </details>
+  );
+}
+
+/**
+ * Each Dimension's total against 100%, at the top of a form a factsheet filled: the same judgement as
+ * the bars under each Dimension, in one place, so a shortfall (which resolves to Not classified) or a
+ * total too far from 100% (which cannot be saved) is seen before the weights are read one by one.
+ */
+function TotalsOverview({
+  vocab,
+  entered,
+  referencesPpm,
+}: {
+  vocab: ExposureDimension[];
+  entered: Record<string, string>;
+  referencesPpm: number;
+}) {
+  const rows = vocab
+    .map((d) => ({
+      d,
+      state: judgeTotal(
+        d.labels.map((l) => entered[`${d.key}.${l.key}`] ?? ""),
+        referencesPpm,
+      ),
+    }))
+    .filter((r) => r.state.state !== "empty");
+  if (rows.length === 0) return null;
+  const words = (s: ReturnType<typeof judgeTotal>) => {
+    const gap = ppmToPercent(Math.abs(s.differencePpm));
+    if (s.state === "exact") return "adds to 100%";
+    if (s.state === "short") return `${gap} short: Not classified`;
+    if (s.state === "over") return `${gap} over: trimmed`;
+    return `${gap} ${s.differencePpm < 0 ? "short" : "over"}: cannot be saved`;
+  };
+  return (
+    <section aria-label="Totals by Dimension" className="flex flex-col gap-2 rounded-md border p-3">
+      <h3 className="text-sm font-medium">Totals against 100%</h3>
+      {rows.map(({ d, state }) => (
+        <div key={d.key} className="flex flex-col gap-1">
+          <p className="flex flex-wrap justify-between gap-x-2 text-sm">
+            <span>
+              {d.name} {ppmToPercent(state.totalPpm)}%
+            </span>
+            <span className={state.state === "rejected" ? "text-destructive" : "text-muted-foreground"}>
+              {words(state)}
+            </span>
+          </p>
+          <TotalBar state={state} testId="total-bar-overview" />
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -290,11 +349,39 @@ function ProfileForm({
     (initial?.references ?? []).map((r) => ({ instrumentId: String(r.instrument_id), percent: r.percent })),
   );
   const referencesPpm = sumPpm(references.map((r) => r.percent));
+  // Choosing a factsheet fills the date, the note and the weights it read (ADR-0034 section 7): a
+  // pre-fill. A weight that an earlier reading filled and this one did not is cleared; a Dimension
+  // the factsheet leaves out stays as it was.
+  const reader = useExposureReader({
+    vocab,
+    apply: (fill, previous, generated) => {
+      setAsAt(fill.asAt ?? "");
+      setNote(generated);
+      setEntered((was) => {
+        const next = { ...was };
+        for (const k of previous) next[k] = "";
+        for (const w of fill.weights) next[`${w.dimension}.${w.label}`] = w.percent;
+        return next;
+      });
+    },
+  });
+  const queryClient = useQueryClient();
+  // The profile saved, when its PDF is still to be filed in the Library and linked (or that failed).
+  const attach = useMutation({
+    mutationFn: (id: number) => addAndLink(reader.file as File, EXPOSURE_PROFILE_KIND, id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["library-links"] });
+      void queryClient.invalidateQueries({ queryKey: ["library-documents"] });
+      onDone();
+    },
+  });
   const save = useMutation({
     mutationFn: () =>
       recordExposureProfile(instrument.id, {
         as_at: asAt,
         provenance_note: note,
+        // `document` only when a Reading filled the form and its PDF is attached (ADR-0034 section 7).
+        source: reader.file ? "document" : "manual",
         references: references
           .filter((r) => r.instrumentId !== "" && r.percent.trim() !== "")
           .map((r) => ({ instrument_id: Number(r.instrumentId), percent: r.percent.trim() })),
@@ -308,10 +395,13 @@ function ProfileForm({
             })),
         ),
       }),
-    onSuccess: onDone,
+    onSuccess: (saved) => {
+      if (reader.file) attach.mutate(saved.id);
+      else onDone();
+    },
   });
 
-  return (
+  const form = (
     <form
       aria-label={initial ? `Correct exposure profile of ${instrument.name}` : `Enter exposure profile of ${instrument.name}`}
       className="flex flex-col gap-4"
@@ -320,6 +410,8 @@ function ProfileForm({
         save.mutate();
       }}
     >
+      {reader.panel}
+      {reader.file && <TotalsOverview vocab={vocab} entered={entered} referencesPpm={referencesPpm} />}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="flex flex-col gap-1 text-sm">
           As at
@@ -346,21 +438,29 @@ function ProfileForm({
           error={save.error}
           referencesPpm={referencesPpm}
           initiallyOpen={index === 0 || dimension.labels.some((l) => (entered[`${dimension.key}.${l.key}`] ?? "") !== "")}
-          onChange={(key, value) => setEntered((prev) => ({ ...prev, [key]: value }))}
+          opened={reader.readDimensions.includes(dimension.key)}
+          note={(label) => reader.mark(dimension.key, label)}
+          onChange={(label, value) => {
+            setEntered((prev) => ({ ...prev, [`${dimension.key}.${label}`]: value }));
+            reader.edited(dimension.key, label);
+          }}
         />
       ))}
       <FieldMessage error={save.error} field="weights" />
       <GeneralError error={save.error} />
-      <DialogFooter>
+      <GeneralError error={attach.error} />
+      <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" disabled={save.isPending}>
+        <Button type="submit" disabled={save.isPending || attach.isPending}>
           {initial ? "Save correction" : "Save profile"}
         </Button>
-      </DialogFooter>
+      </div>
     </form>
   );
+  // With a PDF chosen it sits beside the form (tabs on a phone): ADR-0026 section 5.
+  return <PrefillLayout form={form} document={reader.documentPane} jump={reader.jump} />;
 }
 
 /** What the stored total means: a shortfall goes to Not classified, an excess is trimmed. */
@@ -424,17 +524,17 @@ function CurrentProfile({
               Use as my default
             </Button>
           )}
-          <Dialog open={correcting} onOpenChange={setCorrecting}>
-            <DialogTrigger asChild>
+          <Sheet open={correcting} onOpenChange={setCorrecting}>
+            <SheetTrigger asChild>
               <Button variant="outline" aria-label={`Correct the profile as at ${profile.as_at}`}>
                 Correct
               </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Correct the profile as at {profile.as_at}</DialogTitle>
-                <DialogDescription>The original stays in the history as superseded.</DialogDescription>
-              </DialogHeader>
+            </SheetTrigger>
+            <SheetContent expandable className="sm:max-w-md">
+              <SheetTitle className="text-lg font-semibold">Correct the profile as at {profile.as_at}</SheetTitle>
+              <SheetDescription className="text-sm text-muted-foreground">
+                The original stays in the history as superseded.
+              </SheetDescription>
               <ProfileForm
                 instrument={instrument}
                 vocab={vocab}
@@ -446,8 +546,8 @@ function CurrentProfile({
                   onChange();
                 }}
               />
-            </DialogContent>
-          </Dialog>
+            </SheetContent>
+          </Sheet>
         </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
@@ -646,7 +746,7 @@ export function ExposureProfilePanel({ instrument }: { instrument: Instrument })
 
   return (
     <section aria-label={`Exposure profile of ${instrument.name}`} className="flex flex-col gap-3">
-      <Dialog open={adding} onOpenChange={setAdding}>
+      <Sheet open={adding} onOpenChange={setAdding}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">Exposure profile</h2>
           <div className="flex flex-wrap gap-2">
@@ -658,12 +758,12 @@ export function ExposureProfilePanel({ instrument }: { instrument: Instrument })
             >
               Audit trail
             </Link>
-            <DialogTrigger asChild>
+            <SheetTrigger asChild>
               <Button variant="outline" disabled={!vocab.data}>
                 <Plus size={16} />
                 Enter exposure profile
               </Button>
-            </DialogTrigger>
+            </SheetTrigger>
           </div>
         </div>
         <p className="text-sm text-muted-foreground">
@@ -683,14 +783,17 @@ export function ExposureProfilePanel({ instrument }: { instrument: Instrument })
           </p>
         )}
         {current.map((p) => (
-          <CurrentProfile
-            key={p.id}
-            instrument={instrument}
-            profile={p}
-            vocab={dimensions}
-            today={today}
-            onChange={refresh}
-          />
+          <div key={p.id} className="flex flex-col gap-3">
+            <CurrentProfile
+              instrument={instrument}
+              profile={p}
+              vocab={dimensions}
+              today={today}
+              onChange={refresh}
+            />
+            {/* The factsheet a profile was read from, kept in the Library (ADR-0034 section 7). */}
+            <LinkedDocuments kind={EXPOSURE_PROFILE_KIND} id={p.id} />
+          </div>
         ))}
         {earlier.length > 0 && (
           <div className="flex flex-col gap-2">
@@ -730,13 +833,12 @@ export function ExposureProfilePanel({ instrument }: { instrument: Instrument })
             )}
           </div>
         )}
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Enter an exposure profile</DialogTitle>
-            <DialogDescription>
-              For {instrument.name}, as published. Leave a weight blank for none, or a whole Dimension blank to leave it out.
-            </DialogDescription>
-          </DialogHeader>
+        <SheetContent expandable className="sm:max-w-md">
+          <SheetTitle className="text-lg font-semibold">Enter an exposure profile</SheetTitle>
+          <SheetDescription className="text-sm text-muted-foreground">
+            For {instrument.name}, as published: type the weights, or choose the fund&apos;s factsheet PDF to fill
+            them in for you to check. Leave a weight blank for none, or a whole Dimension blank to leave it out.
+          </SheetDescription>
           <ProfileForm
             instrument={instrument}
             vocab={dimensions}
@@ -747,8 +849,8 @@ export function ExposureProfilePanel({ instrument }: { instrument: Instrument })
               refresh();
             }}
           />
-        </DialogContent>
-      </Dialog>
+        </SheetContent>
+      </Sheet>
     </section>
   );
 }

@@ -222,6 +222,39 @@ def test_a_profile_that_does_not_read_the_document_is_not_saved(
     assert save(client, profile_text(), 9999).status_code == 404
 
 
+def test_a_draft_that_claims_the_document_but_finds_nothing_is_not_saved(
+    client: TestClient, sessions: Any
+) -> None:
+    """Every field optional and every label matching nothing is ``warnings`` with 0 found: it
+    proves nothing, so Save as proposed profile refuses it with a clear message (issue #146)."""
+    draft = json.loads(profile_text(key="finds-nothing"))
+    draft["fields"] = [
+        {**f, "labels": ["No such label"], "required": False} for f in draft["fields"]
+    ]
+    draft["sums"] = []
+    document = sample_document(client)
+    tried = client.post(
+        f"{URL}/test", json={"profile_json": json.dumps(draft), "document_id": document}
+    )
+    assert tried.status_code == 200, tried.text
+    reading = tried.json()["reading"]
+    assert reading["outcome"] == "warnings"
+    # a nil line taken as zero is not something found
+    assert [f for f in reading["found"] if f["how"] == "read"] == []
+    assert tried.json()["acceptable"] is False
+    rows = row_count(sessions)
+    res = save(client, json.dumps(draft), document)
+    assert res.status_code == 422, res.text
+    [error] = res.json()["errors"]
+    assert error["field"] == "profile"
+    assert "it found no figure and read no table row" in error["message"]
+    assert "was not saved" in error["message"]
+    assert row_count(sessions) == rows
+    # one figure found is enough
+    draft["fields"][0]["labels"] = json.loads(SHIPPED_JSON)["fields"][0]["labels"]
+    assert save(client, json.dumps(draft), document).status_code == 201
+
+
 def test_saving_makes_a_proposed_profile_with_source_pasted(
     client: TestClient, sessions: Any
 ) -> None:

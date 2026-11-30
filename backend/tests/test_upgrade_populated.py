@@ -548,7 +548,7 @@ def _seed_document_profile(session: Session, data_dir: Path) -> None:
     triggers fire) on a populated database."""
     from finance360.capabilities.documents import registry as document_registry
     from finance360.capabilities.documents import store
-    from finance360.capabilities.documents.reading import OK, Reading
+    from finance360.capabilities.documents.reading import OK, Found, Reading
     from finance360.capabilities.household import service as household_service
     from support import register_income_statement_target
 
@@ -574,7 +574,9 @@ def _seed_document_profile(session: Session, data_dir: Path) -> None:
         source="pasted",
         document_id=1,
         document_sha256="0" * 64,
-        reading=Reading(OK, "upgrade-check", 1, (), (), ()),
+        reading=Reading(
+            OK, "upgrade-check", 1, (Found("gross_payments", "x", 1, "Total"),), (), ()
+        ),
     )
 
 

@@ -136,11 +136,18 @@ const SUPER_NAMES: Record<string, string> = {
 /** The form's name for a field of a Fill target; the key itself where the form is not known here. */
 export function fieldName(target: string, key: string): string {
   if (target === "position.super_statement") return SUPER_NAMES[key] ?? key;
+  if (target === "reference.exposure_profile") return key === "as_at" ? "As at" : key;
   return target === "tax.income_statement" ? (TAX_NAMES[key] ?? key) : key;
 }
 
 /** The name of a row group (what a table fills) and of its columns, for the screen. */
-const GROUP_NAMES: Record<string, string> = { options: "Investment options" };
+const GROUP_NAMES: Record<string, string> = {
+  options: "Investment options",
+  asset_class: "Asset class weights",
+  region: "Region weights",
+  sector: "Sector weights",
+  exposure_currency: "Exposure currency weights",
+};
 const COLUMN_NAMES: Record<string, string> = {
   name: "Name",
   units: "Units",

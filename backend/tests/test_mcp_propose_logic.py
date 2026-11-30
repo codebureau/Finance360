@@ -29,12 +29,14 @@ def reading(
     not_found: tuple[r.NotFound, ...] = (),
     tables: tuple[r.TableRead, ...] = (),
     checks: tuple[r.Check, ...] = (),
+    found: tuple[r.Found, ...] | None = None,
 ) -> r.Reading:
-    found = (
-        r.Found("opening", aud(12_345_678), 1, f"{PLANTED} Opening balance"),
-        r.Found("employer", f"{PLANTED} Pty Ltd", 1, "Employer"),
-        r.Found("paid_on", date(2026, 7, 15), 2, "Paid"),
-    )
+    if found is None:
+        found = (
+            r.Found("opening", aud(12_345_678), 1, f"{PLANTED} Opening balance"),
+            r.Found("employer", f"{PLANTED} Pty Ltd", 1, "Employer"),
+            r.Found("paid_on", date(2026, 7, 15), 2, "Paid"),
+        )
     return r.Reading(outcome, "sample-layout", 1, found, not_found, checks, tables)
 
 
@@ -69,6 +71,38 @@ REFUSED = [
         id="row-group",
     ),
 ]
+
+
+ONE_FIGURE = (r.Found("opening", aud(100), 1, "Opening balance"),)
+ABSENT_ONLY = (r.Found("fees", aud(0), 0, "", how=r.ABSENT),)  # a nil line taken as zero
+ONE_ROW = (r.RowRead(0, 1, (r.Cell("name", True, "Sample Growth", "Sample Growth", None, None),)),)
+
+
+def test_the_minimum_a_profile_must_find_is_one_figure_or_one_row() -> None:
+    assert store.MIN_FOUND == 1
+    nothing = reading(r.WARNINGS, found=(), not_found=OPTIONAL_MISSING)
+    assert store.found_count(nothing) == 0
+    reason = store.rejection(nothing)
+    assert reason == "it found no figure and read no table row"
+    assert store.acceptable(nothing) is False
+    one_figure = reading(r.WARNINGS, found=ONE_FIGURE, not_found=OPTIONAL_MISSING)
+    assert (store.found_count(one_figure), store.rejection(one_figure)) == (1, None)
+    one_row = reading(
+        r.WARNINGS,
+        found=(),
+        tables=(r.TableRead("options", r.TABLE_READ, None, False, ONE_ROW, 0, False),),
+    )
+    assert (store.found_count(one_row), store.rejection(one_row)) == (1, None)
+
+
+def test_a_nil_line_taken_as_zero_and_an_empty_table_are_not_something_found() -> None:
+    read = reading(
+        r.WARNINGS,
+        found=ABSENT_ONLY,
+        tables=(r.TableRead("options", r.TABLE_READ, None, False, (), 0, False),),
+    )
+    assert store.found_count(read) == 0
+    assert store.rejection(read) == "it found no figure and read no table row"
 
 
 @pytest.mark.parametrize("read", ACCEPTED)

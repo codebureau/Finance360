@@ -1444,8 +1444,9 @@ export interface paths {
         put?: never;
         /**
          * Record Profile
-         * @description Record a manual profile. One already current at the same ``as_at`` is superseded and stays
-         *     in the history. A Dimension total more than one point from 100% is rejected (422).
+         * @description Record a profile (manual, or read from a document). One already current at the same
+         *     ``as_at`` is superseded and stays in the history. A Dimension total more than one point from
+         *     100% is rejected (422).
          */
         post: operations["recordExposureProfile"];
         delete?: never;
@@ -6522,6 +6523,13 @@ export interface components {
              * @default []
              */
             references: components["schemas"]["ReferenceIn"][];
+            /**
+             * Source
+             * @description 'document' only when the weights were read from a Library document by a Document profile and the owner confirmed them; never superseded by a Provider.
+             * @default manual
+             * @enum {string}
+             */
+            source: "manual" | "document";
             /**
              * Weights
              * @default []

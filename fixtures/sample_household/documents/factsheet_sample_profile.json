@@ -1,0 +1,143 @@
+{
+  "key": "factsheet-sample-layout",
+  "version": 1,
+  "title": "Sample fund factsheet (pasted)",
+  "target": "reference.exposure_profile",
+  "claim": [
+    "Factsheet",
+    "Asset allocation"
+  ],
+  "sections": [
+    {
+      "key": "asset_section",
+      "start": "Asset allocation",
+      "end": "Regional allocation"
+    },
+    {
+      "key": "region_section",
+      "start": "Regional allocation",
+      "end": "Important information"
+    }
+  ],
+  "fields": [
+    {
+      "key": "as_at",
+      "type": "date",
+      "labels": [
+        "Portfolio as at"
+      ],
+      "pair": "same_row",
+      "required": true
+    }
+  ],
+  "tables": [
+    {
+      "key": "asset_class",
+      "required": false,
+      "section": "asset_section",
+      "end": [
+        "Total"
+      ],
+      "columns": [
+        {
+          "key": "label",
+          "type": "text",
+          "header": [
+            "Asset class"
+          ],
+          "map": [
+            {
+              "text": "Australian equities",
+              "to": "australian_shares"
+            },
+            {
+              "text": "International equities",
+              "to": "international_shares"
+            },
+            {
+              "text": "Listed property",
+              "to": "property"
+            },
+            {
+              "text": "Infrastructure",
+              "to": "infrastructure"
+            },
+            {
+              "text": "Cash",
+              "to": "cash"
+            },
+            {
+              "text": "Other",
+              "to": "other"
+            }
+          ]
+        },
+        {
+          "key": "weight",
+          "type": "percent",
+          "header": [
+            "Weight"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "region",
+      "required": false,
+      "section": "region_section",
+      "end": [
+        "Total"
+      ],
+      "columns": [
+        {
+          "key": "label",
+          "type": "text",
+          "header": [
+            "Region"
+          ],
+          "map": [
+            {
+              "text": "Australia",
+              "to": "australia"
+            },
+            {
+              "text": "North America",
+              "to": "north_america"
+            },
+            {
+              "text": "Europe",
+              "to": "europe"
+            },
+            {
+              "text": "United Kingdom",
+              "to": "united_kingdom"
+            },
+            {
+              "text": "Japan",
+              "to": "japan"
+            },
+            {
+              "text": "Asia Pacific",
+              "to": "asia_pacific"
+            },
+            {
+              "text": "Emerging markets",
+              "to": "emerging_markets"
+            },
+            {
+              "text": "Other",
+              "to": "other"
+            }
+          ]
+        },
+        {
+          "key": "weight",
+          "type": "percent",
+          "header": [
+            "Weight"
+          ]
+        }
+      ]
+    }
+  ]
+}
