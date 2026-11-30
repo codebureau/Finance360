@@ -119,6 +119,7 @@ def list_documents(
     session: Session,
     *,
     q: str = "",
+    name: str = "",
     media_type: str = "",
     linked_kind: str = "",
     unlinked: bool = False,
@@ -128,8 +129,10 @@ def list_documents(
     """The documents matching every filter given, the latest added first.
 
     ``q`` is a case-insensitive match on the file name or the extracted text (SQL ``LIKE``, with
-    ``%`` and ``_`` taken literally). ``linked_kind`` keeps documents linked to a record of that
-    kind; ``unlinked`` keeps those linked to nothing (the two cannot be asked together).
+    ``%`` and ``_`` taken literally); ``name`` the same on the file name alone (for a caller that
+    must not search the text, such as an MCP client). ``linked_kind`` keeps documents linked to a
+    record of that kind; ``unlinked`` keeps those linked to nothing (the two cannot be asked
+    together).
     """
     if unlinked and linked_kind:
         raise ValidationError(
@@ -144,6 +147,8 @@ def list_documents(
                 LibraryDocument.text.icontains(needle, autoescape=True),
             )
         )
+    if name.strip():
+        conditions.append(LibraryDocument.file_name.icontains(name.strip(), autoescape=True))
     if media_type:
         conditions.append(LibraryDocument.media_type == media_type)
     if linked_kind:

@@ -1,8 +1,11 @@
 # Connecting an MCP client (Windows)
 
 An **Access token** lets an MCP client on your own machine, such as Claude Code, read how documents
-are read: the forms a Document profile can fill, the profile format and the profiles you have
+are read (the forms a Document profile can fill, the profile format and the profiles you have), list
+your Library documents, **read one document's words, masked**, and try a draft profile on a document
 (ADR-0027). It cannot change anything, and it works only on `/mcp`, never on the rest of the app.
+Reading a document sends its words to your MCP client's AI provider: see "Your documents' words"
+below.
 This page sets one up on a Windows machine. Nothing here is committed: no `.mcp.json`, no host name,
 no token.
 
@@ -96,7 +99,9 @@ Run `claude mcp get finance360` and confirm it shows the placeholder, not a toke
 Claude Code does not substitute it, step 4 still tells you the token works; do not paste the token
 into a file that is under version control, and revoke it if you did.
 
-The tools are `list_fill_targets`, `get_profile_schema` and `list_profiles`. All three only read.
+The tools are `list_fill_targets`, `get_profile_schema`, `list_profiles`, `list_library_documents`,
+`read_document_words` and `test_profile`. They only read: nothing a tool does changes a record, a
+figure or a profile (each call writes one Audit trail entry, nothing more).
 
 **Do not add a `.mcp.json` to the Finance360 repository.** It would carry the host and make every
 agent in the repository try to connect.
@@ -107,13 +112,37 @@ Revoke it under **Settings > Access tokens** (the row's menu). Its next call is 
 stops by itself when it expires. With no active token nothing can connect. Resetting a lost password on the host
 (`python -m finance360.auth reset`) also revokes every Access token, so create new ones afterwards.
 
-Each tool call is recorded in the Audit trail under Sign-ins (which token, which tool, how many
-results), never any content.
+Each tool call is recorded in the Audit trail under Sign-ins (which token, which tool, the document
+id and page numbers, how many words or results, and whether it worked), never any content.
 
-## Later tools and your documents' words
+## Your documents' words
 
-Today's tools read how documents are read, not your documents. Tools that read a Library document's
-words are planned. When they arrive, reading a document through your MCP client sends its words to
-that client's AI provider (Anthropic, for Claude Code), under your own account. Finance360 masks
-account and member numbers first but cannot catch every name or address, and it cannot see what the
-client does with the words next.
+Three tools work on a Library document:
+
+- `list_library_documents` lists documents (id, file name, type, size, date added, whether its text
+  could be read, and the key of the profile that recognises it). It returns no text and no record
+  links. `name` keeps only documents whose file name contains it.
+- `read_document_words` returns the words of **one** document, with their positions, **at most 5
+  pages a call**, and only where the document has text. It refuses more than 5 pages, a document
+  with no text and an id that is not in the Library.
+- `test_profile` takes a draft profile (the JSON) and a document id and returns how the profile
+  reads that document: the outcome, each figure found or not (page, the label that matched, the
+  value), each check and each table's rows (counts, pages and numeric cells only, never a text
+  cell's wording), and any other profile that also claims the document. It reads the real document
+  on the server, so masking never changes the result, and it stores nothing. A profile that is not
+  valid is refused with what is wrong.
+
+**Reading a document through your MCP client sends its words to that client's AI provider
+(Anthropic, for Claude Code), under your own account.** Finance360 cannot see what the client does
+with them next. It masks the words first, and the Audit trail records which document and pages were
+read:
+
+- a run of six or more digits that is not money becomes `#`s of the same length (account, member and
+  reference numbers, an ABN, a TFN, a BSB with its account number);
+- names Finance360 holds (the Household, Members, Accounts, institutions and the identifiers on
+  them) and e-mail addresses become `*`s of the same length;
+- money (`$1,234.56`, `1,234`, `12.50`), dates and financial years are kept, because the profile
+  needs them.
+
+Masking cannot catch a name Finance360 does not hold, such as an employer or an address. Read only
+the pages the profile needs, and do not read a document you would not send to that provider.

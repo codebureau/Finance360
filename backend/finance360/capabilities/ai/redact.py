@@ -34,6 +34,10 @@ from dataclasses import dataclass
 from finance360.core.figures import AMOUNT as _AMOUNT
 from finance360.core.figures import DATE_LIKE as _DATE_LIKE
 from finance360.core.figures import DIGITS as _DIGITS
+from finance360.core.masking import EMAIL as _EMAIL
+from finance360.core.masking import WORD as _WORD
+from finance360.core.masking import identifier_pattern as _identifier_pattern
+from finance360.core.masking import name_pattern as _name_pattern
 
 ACCOUNT = "ACCOUNT"
 MEMBER = "MEMBER"
@@ -47,8 +51,6 @@ VOCABULARY_KINDS = (ACCOUNT, MEMBER, ENTITY, NUMBER)
 #: Kinds whose original text is put back when restoring.
 _RESTORED = (ACCOUNT, MEMBER, ENTITY, EMAIL)
 
-_WORD = "A-Za-z0-9"
-_EMAIL = r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
 _RESTORE = re.compile(r"\[(ACCOUNT|MEMBER|ENTITY|EMAIL)_(\d+)\]", re.IGNORECASE)
 _DROP = re.compile(r"\[(?:NUMBER_\d+|AMOUNT)\]", re.IGNORECASE)
 
@@ -58,14 +60,6 @@ class Vocabulary:
     """What the household knows: ``(kind, text)`` pairs, kind one of ``VOCABULARY_KINDS``."""
 
     entries: tuple[tuple[str, str], ...] = ()
-
-
-def _name_pattern(text: str) -> str:
-    return r"\s+".join(re.escape(part) for part in text.split())
-
-
-def _identifier_pattern(text: str) -> str:
-    return r"[ -]?".join(re.escape(ch) for ch in text if not ch.isspace())
 
 
 def _compile(

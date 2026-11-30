@@ -105,7 +105,8 @@ function CreateForm({ onCreated }: { onCreated: (created: CreatedAccessToken) =>
         <DialogTitle>Create an Access token</DialogTitle>
         <DialogDescription>
           Lets an MCP client on your machine read how documents are read (the forms, the profile format and the
-          profiles). It cannot change anything.
+          profiles), list your Library documents and read one document's words, masked, to try a profile on it. Reading
+          a document sends its words to the client's AI provider, under your account. It cannot change anything.
         </DialogDescription>
       </DialogHeader>
       <label className="flex flex-col gap-1 text-sm">
@@ -291,8 +292,9 @@ export function AccessTokensPage() {
         title="Access tokens"
         description={
           <>
-            A token lets an MCP client on your machine, such as Claude Code, read how documents are read. It cannot
-            change anything, and it works nowhere else in Finance360.{" "}
+            A token lets an MCP client on your machine, such as Claude Code, read how documents are read and read a
+            document&apos;s words (masked, five pages at a time). Those words go to the client&apos;s AI provider, under your
+            account. It cannot change anything, and it works nowhere else in Finance360.{" "}
             <Link to="/guide/library" className="text-primary underline underline-offset-4">
               About Access tokens
             </Link>

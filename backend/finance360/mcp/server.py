@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncGenerator, Iterable
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
@@ -56,11 +57,11 @@ class Mcp:
         await self.guard(scope, receive, send)
 
     @asynccontextmanager
-    async def running(self, factory: sessionmaker[Session]) -> AsyncGenerator[None]:
+    async def running(self, factory: sessionmaker[Session], data_dir: Path) -> AsyncGenerator[None]:
         """Serve ``/mcp`` for the life of the ``with``. The SDK's session manager can run only
         once, so a fresh server is built each time the app starts."""
         server = MCPServer(SERVER_NAME)
-        register_tools(server, factory)
+        register_tools(server, factory, data_dir)
         app = server.streamable_http_app(
             streamable_http_path=PATH,
             stateless_http=True,

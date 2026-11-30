@@ -16,11 +16,14 @@ from finance360.capabilities.documents.loader import LoadError as LoadError
 from finance360.capabilities.documents.model import Document
 from finance360.capabilities.documents.profile import Profile as Profile
 from finance360.capabilities.documents.profile import to_json as to_json
-from finance360.capabilities.documents.reading import UNRECOGNISED, Reading
+from finance360.capabilities.documents.reading import UNRECOGNISED
 from finance360.capabilities.documents.reading import Cell as Cell
 from finance360.capabilities.documents.reading import Check as Check
 from finance360.capabilities.documents.reading import Found as Found
 from finance360.capabilities.documents.reading import NotFound as NotFound
+from finance360.capabilities.documents.reading import Part as Part
+from finance360.capabilities.documents.reading import Reading as Reading
+from finance360.capabilities.documents.reading import RowRead as RowRead
 from finance360.capabilities.documents.reading import TableRead as TableRead
 from finance360.capabilities.documents.registry import all_targets as all_targets
 from finance360.capabilities.documents.registry import get_target as get_target

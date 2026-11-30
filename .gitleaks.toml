@@ -55,6 +55,11 @@ description = "lines naming an ABN (the tail of an 11-digit ABN has the 3-3-3 sh
 regexTarget = "line"
 regexes = ['''(?i)\bABN\b''']
 
+[[rules.allowlists]]
+description = "obviously invented digit runs used by tests (zeros, or 123 456 789 with optional spaces or dashes)"
+regexTarget = "secret"
+regexes = ['''^(?:0+(?:[ -]0+)*|123[ -]?456(?:[ -]?789)?)$''']
+
 [[rules]]
 id = "au-tfn-keyword"
 description = "Australian Tax File Number (8-9 digits, optionally spaced) next to a TFN keyword"
@@ -62,12 +67,22 @@ regex = '''(?i)\b(?:tfn|tax file (?:number|no))\b[^\n\d]{0,20}(\d{3} ?\d{3} ?\d{
 secretGroup = 1
 keywords = ["tfn", "tax file"]
 
+[[rules.allowlists]]
+description = "obviously invented digit runs used by tests (zeros, or 123 456 789 with optional spaces or dashes)"
+regexTarget = "secret"
+regexes = ['''^(?:0+(?:[ -]0+)*|123[ -]?456(?:[ -]?789)?)$''']
+
 [[rules]]
 id = "au-bsb"
 description = "Australian BSB (6 digits, optionally dashed) next to a BSB keyword"
 regex = '''(?i)\bbsb\b[^\n\d]{0,20}(\d{3}[- ]?\d{3})\b'''
 secretGroup = 1
 keywords = ["bsb"]
+
+[[rules.allowlists]]
+description = "obviously invented digit runs used by tests (zeros, or 123 456 789 with optional spaces or dashes)"
+regexTarget = "secret"
+regexes = ['''^(?:0+(?:[ -]0+)*|123[ -]?456(?:[ -]?789)?)$''']
 
 [[rules]]
 id = "au-account-number"

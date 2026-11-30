@@ -199,7 +199,7 @@ def test_no_token_and_a_bad_token_are_refused_with_the_same_401(client: TestClie
     assert basic.status_code == 401
 
 
-def test_a_valid_token_lists_the_three_read_only_tools_and_no_others(client: TestClient) -> None:
+def test_a_valid_token_lists_the_six_read_only_tools_and_no_others(client: TestClient) -> None:
     token = make_token(client)["token"]
     response = rpc(client, token, "tools/list")
     assert response.status_code == 200
@@ -207,8 +207,11 @@ def test_a_valid_token_lists_the_three_read_only_tools_and_no_others(client: Tes
     assert sorted(t["name"] for t in listed) == [
         "get_profile_schema",
         "list_fill_targets",
+        "list_library_documents",
         "list_profiles",
-    ]
+        "read_document_words",
+        "test_profile",
+    ]  # no tool writes a figure, a record or a profile (propose_profile is #18)
     assert all(t["annotations"]["readOnlyHint"] is True for t in listed)
 
 

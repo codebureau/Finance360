@@ -57,8 +57,9 @@ export function SettingsPage() {
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <p className="text-sm text-muted-foreground">
-            Let an MCP client on your machine, such as Claude Code, read how documents are read. Create one, see when it
-            was last used, and revoke it.
+            Let an MCP client on your machine, such as Claude Code, read how documents are read, and read a document's
+            masked words. Those words go to the client's AI provider. Create one, see when it was last used, and revoke
+            it.
           </p>
           <Link to="/settings/access-tokens" className="w-fit text-sm text-primary underline underline-offset-4">
             Open Access tokens
