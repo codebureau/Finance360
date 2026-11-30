@@ -50,6 +50,7 @@ private/
 !fixtures/documents/sample_*.pdf
 !fixtures/sample_household/documents/ato_income_statement_*.pdf
 !fixtures/sample_household/documents/super_statement_*.pdf
+!fixtures/sample_household/documents/factsheet_*.pdf
 !fixtures/sample_household/imports/sample_bank_statement.csv
 !fixtures/sample_household/imports/*_transactions_accSAMPLE-*.csv
 

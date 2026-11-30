@@ -166,10 +166,12 @@ the pages the profile needs, and do not read a document you would not send to th
 `propose_profile` takes the draft profile (the JSON object) and a Library document id. Finance360:
 
 1. checks the draft against its form (every field and table key, the types, the row groups and any
-   `map`);
+   `map`, including the Exposure profile form's: one table for each Dimension, each label mapped
+   onto that Dimension's Exposure labels, `list_fill_targets` giving the vocabulary);
 2. **tests it again on the real document itself**, as `test_profile` does. What the client's own
    test said does not count;
-3. saves it only if that read is `ok`, or `warnings` with every required field and row group found.
+3. saves it only if that read is `ok`, or `warnings` with every required field and row group found
+   **and at least one figure found or table row read** (a draft that reads nothing proves nothing).
    Anything else is refused with the reason (the outcome and the keys, never wording from the
    document), and nothing is stored;
 4. stores a **Proposed profile**: switched off, `source` MCP, with which Access token proposed it

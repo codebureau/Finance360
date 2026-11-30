@@ -24,6 +24,7 @@ from finance360.api.uploads import DataDirDep
 from finance360.capabilities.documents import service as documents
 from finance360.capabilities.documents import store
 from finance360.capabilities.documents.service import Profile
+from finance360.capabilities.library import profile_lifecycle as lifecycle
 from finance360.capabilities.library import profiles as library
 from finance360.core.errors import NotFoundError
 from finance360.core.models.document_profile import DocumentProfile
@@ -413,7 +414,7 @@ def get_profile(profile_id: int, session: SessionDep) -> ProfileDetailOut:
 def review(profile_id: int, session: SessionDep, data_dir: DataDirDep) -> ProfileTestOut:
     """The saved profile re-run, live, over the document it was tested on. Nothing is stored."""
     row = store.get(session, profile_id)
-    tested = library.review_profile(session, data_dir, row)
+    tested = lifecycle.review_profile(session, data_dir, row)
     return _test_out(tested, _row_summary(row))
 
 
@@ -428,7 +429,7 @@ def activate(
 ) -> ProfileActivatedOut:
     """Switch a Proposed profile on, after re-testing it on its document (refused unless it still
     reads it). Another profile claiming the document is a warning, not a refusal."""
-    tested = library.activate_profile(session, ctx, data_dir, profile_id)
+    tested = lifecycle.activate_profile(session, ctx, data_dir, profile_id)
     row = store.get(session, profile_id)
     return ProfileActivatedOut(
         profile=_row_detail(session, row), also_claimed_by=list(tested.also_claimed_by)

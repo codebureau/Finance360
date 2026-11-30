@@ -50,6 +50,8 @@ How a table shows when you test or review a profile:
 
 A profile can also say that a sum has a part taken away, such as a closing balance that is the opening balance plus contributions and returns, less withdrawals. A profile for a Super statement fills the form: see [Accounts and imports](/guide/accounts-and-imports). The Investment option rows become the form's option rows, and the PDF it was read from is filed here, linked to the statement, when you save.
 
+A profile for a fund factsheet fills an Instrument's exposure profile in the same way: a table for each Dimension (asset class, region and so on), each row's wording **mapped** to one of the Exposure labels by the profile. The PDF is filed here, linked to the saved profile, when you save. A profile must find at least one figure or one table row on its test document to be saved or activated: one that finds nothing proves nothing.
+
 ## Access tokens: letting an MCP client read how documents are read
 An **Access token** lets an MCP client on your own machine, such as Claude Code, connect to Finance360 and read how documents are read: the forms a profile can fill (with their fields and rows), the format a profile must follow, and the profiles you already have. It can also list your Library documents, read one document's words (masked), try a draft profile on a document, and **propose** a profile. It is for writing a new profile in a conversation. The one thing it can write is a Proposed profile that is switched off, and nothing is switched on without you: it cannot activate, change or retire a profile, it cannot see your accounts or figures, and it works only on the MCP connection, never on the rest of Finance360.
 

@@ -399,6 +399,7 @@ test("saving sends the weights as percent strings, and a rejection shows the dif
     as_at: "2026-06-30",
     provenance_note: "Invented factsheet",
     references: [],
+    source: "manual",
     weights: [{ dimension_key: "asset_class", label_key: "australian_shares", percent: "50" }],
   });
   expect(screen.getByRole("form", { name: /exposure profile/ })).toBeInTheDocument(); // stays open on failure

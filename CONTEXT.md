@@ -457,7 +457,7 @@ Records of any kind register to be linkable; a link follows a corrected record t
 _Avoid_: Attachment, Reference
 
 **Fill target**:
-A form that a Reading can fill (the income statement, the Super statement), registered once with its
+A form that a Reading can fill (the income statement, the Super statement, an Instrument's Exposure profile), registered once with its
 fillable fields and any Row groups. A Document profile names the target it feeds; a new layout for an existing target needs
 no code (ADR-0026).
 _Avoid_: Template, Destination

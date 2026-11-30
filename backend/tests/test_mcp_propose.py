@@ -28,9 +28,11 @@ from test_mcp_documents import (
 from finance360.capabilities.auth import logins, tokens
 from finance360.capabilities.auth.policy import utcnow
 from finance360.capabilities.auth.ratelimit import RateLimiter
+from finance360.capabilities.documents import store
 from finance360.core.models.audit import AuditEvent
 from finance360.core.models.auth import AuthEvent
 from finance360.core.models.document_profile import DocumentProfile
+from finance360.mcp import tools
 from support import TestClient
 
 pytestmark = pytest.mark.usefixtures("fast_hash")
@@ -208,6 +210,80 @@ def test_a_draft_that_does_not_read_the_document_is_refused_and_nothing_is_store
     refusals = [e.detail for e in calls(started_household) if e.detail["tool"] == "propose_profile"]
     assert [d["outcome"] for d in refusals] == ["refused"] * 4
     assert [d["reason"] for d in refusals] == ["profile", "profile", "not_found", "profile"]
+
+
+def test_an_error_after_the_insert_rolls_back_and_the_client_sees_only_the_generic_error(
+    started_household: TestClient, token: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The proposal row, its audit event and the call's own audit row are one transaction: a
+    failure after the row is inserted and before the commit rolls all of it back, and what the
+    client sees names neither the cause nor anything the failure carried (issue #146)."""
+    doc = super_document(started_household)
+    before = row_counts(started_household)
+    inserted: list[int] = []
+    failed_once: list[bool] = []
+    real_propose = store.propose
+
+    def propose_then_remember(*args: Any, **kwargs: Any) -> DocumentProfile:
+        row = real_propose(*args, **kwargs)
+        inserted.append(row.id)  # the proposal row is in the session, flushed, uncommitted
+        return row
+
+    real_record = tools._record
+
+    def fail_before_commit(*args: Any, **kwargs: Any) -> None:
+        if not failed_once:  # the call's own audit row, written inside the proposing transaction
+            failed_once.append(True)
+            raise RuntimeError(f"disk exploded near {PLANTED} {AMOUNT}")
+        real_record(*args, **kwargs)  # the audit of the failure itself, in its own transaction
+
+    monkeypatch.setattr(store, "propose", propose_then_remember)
+    monkeypatch.setattr(tools, "_record", fail_before_commit)
+    why = refused(started_household, token, "propose_profile", profile=draft(), document_id=doc)
+    assert inserted  # the failure really came after the insert
+    assert why == "Error executing tool propose_profile"  # no cause, no message of the exception
+    assert PLANTED not in why and AMOUNT not in why and "disk" not in why
+    assert rows(started_household) == []  # no profile row
+    after = row_counts(started_household)
+    assert after.pop("audit_event") == before.pop("audit_event")  # and no audit row for it
+    assert after == before
+    with started_household.app.state.session_factory() as s:  # type: ignore[attr-defined]
+        assert (
+            s.scalars(
+                select(AuditEvent).where(
+                    AuditEvent.entity_id.in_(inserted), AuditEvent.entity_type == "document_profile"
+                )
+            ).first()
+            is None
+        )
+    [failed] = [e.detail for e in calls(started_household) if e.detail["tool"] == "propose_profile"]
+    assert failed["outcome"] == "error"  # the failure itself is audited, with nothing from it
+    assert PLANTED not in json.dumps(failed)
+
+
+def test_a_draft_that_finds_nothing_is_refused_and_one_figure_found_is_enough(
+    started_household: TestClient, token: str
+) -> None:
+    """Every field optional with labels that match nothing is ``warnings`` with 0 found: refused
+    (issue #146). Marking one of them to a label the document has makes it a proposal."""
+    doc = super_document(started_household)
+    before = row_counts(started_household)
+    nothing = {
+        "fields": [
+            {"key": "opening", "type": "money", "labels": ["No such label"], "pair": "same_row"}
+        ],
+        "sums": [],
+        "tables": [],
+    }
+    why = refused(
+        started_household, token, "propose_profile", profile=draft(**nothing), document_id=doc
+    )
+    assert "it found no figure and read no table row" in why and "was not saved" in why
+    assert rows(started_household) == []
+    assert row_counts(started_household) == before
+    nothing["fields"][0]["labels"] = ["Opening balance"]
+    out = propose(started_household, token, doc, **nothing)
+    assert out["proposed"] is True and out["outcome"] in ("ok", "warnings")
 
 
 def test_a_key_and_version_already_saved_is_refused_and_a_new_version_is_a_proposal_beside_it(

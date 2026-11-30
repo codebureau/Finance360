@@ -6,6 +6,7 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from typing import Any
 
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
@@ -71,7 +72,7 @@ from finance360.capabilities.household.service import (
 from finance360.capabilities.imports import account_identifiers as import_account_identifiers
 from finance360.capabilities.imports import commit as import_commit
 from finance360.capabilities.imports import registry as importers
-from finance360.capabilities.library import profiles as library_profiles
+from finance360.capabilities.library import profile_lifecycle as library_profile_lifecycle
 from finance360.capabilities.library import registry as link_kinds
 from finance360.capabilities.library import service as library_service
 from finance360.capabilities.lookthrough import option_links as lookthrough_option_links
@@ -87,10 +88,12 @@ from finance360.capabilities.projection import income_streams as projection_inco
 from finance360.capabilities.projection import questions as projection_questions
 from finance360.capabilities.projection import scenarios as projection_scenarios
 from finance360.capabilities.projection.seed import seed_assumptions
+from finance360.capabilities.reference import exposure_fill_target
 from finance360.capabilities.reference import exposure_profiles as reference_exposure_profiles
 from finance360.capabilities.reference import fetch as reference_fetch
 from finance360.capabilities.reference import fx_rates as reference_fx_rates
 from finance360.capabilities.reference import instruments as reference_instruments
+from finance360.capabilities.reference import link_kinds as reference_link_kinds
 from finance360.capabilities.reference import prices as reference_prices
 from finance360.capabilities.reference import providers as reference_providers
 from finance360.capabilities.tax import due as tax_due
@@ -123,6 +126,26 @@ from finance360.rulepacks.au import PACK as AU_RULE_PACK
 
 #: Loggers that could carry a request line or an error mentioning a credential (ADR-0010).
 _REDACTED_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access", "finance360")
+
+
+def _fill_target(declared: Any) -> document_profiles.FillTarget:
+    """A Capability's declared Fill target (plain data, a module) as the Document registry's."""
+    return document_profiles.FillTarget(
+        key=declared.KEY,
+        title=declared.TITLE,
+        fields=tuple(document_profiles.TargetField(k, t) for k, t in declared.FIELDS),
+        has_period=declared.HAS_PERIOD,
+        link_kind=declared.LINK_KIND,
+        row_groups=tuple(
+            document_profiles.RowGroup(
+                g.key,
+                g.title,
+                tuple(document_profiles.TargetColumn(*c) for c in g.columns),
+                tuple(document_profiles.RowCheck(*c) for c in g.checks),
+            )
+            for g in declared.ROW_GROUPS
+        ),
+    )
 
 
 def _redact_logs() -> None:
@@ -270,7 +293,7 @@ def create_app(
                 tax_lodged.load_fixture_lodged_results(session, settings.data_dir)
                 library_service.load_fixture_documents(session, settings.data_dir)
                 tax_service.load_fixture_tax_evidence(session, settings.data_dir)
-                library_profiles.load_fixture_document_profiles(session, settings.data_dir)
+                library_profile_lifecycle.load_fixture_document_profiles(session, settings.data_dir)
                 reference_fx_rates.load_fixture_fx_rates(session, settings.data_dir)
                 reference_instruments.load_fixture_instruments(session, settings.data_dir)
                 reference_prices.load_fixture_prices(session, settings.data_dir)
@@ -354,6 +377,7 @@ def create_app(
     link_kinds.register(tax_link_kind.LODGED_KIND)
     link_kinds.register(position_link_kinds.ACCOUNT_KIND)
     link_kinds.register(position_link_kinds.SUPER_STATEMENT_KIND)
+    link_kinds.register(reference_link_kinds.EXPOSURE_PROFILE_KIND)
     document_profiles.register_target(  # so do Fill targets (ADR-0026 section 4), before profiles
         document_profiles.FillTarget(
             key=tax_fill_target.KEY,
@@ -363,24 +387,8 @@ def create_app(
             link_kind=tax_fill_target.LINK_KIND,
         )
     )
-    document_profiles.register_target(
-        document_profiles.FillTarget(
-            key=super_fill_target.KEY,
-            title=super_fill_target.TITLE,
-            fields=tuple(document_profiles.TargetField(k, t) for k, t in super_fill_target.FIELDS),
-            has_period=super_fill_target.HAS_PERIOD,
-            link_kind=super_fill_target.LINK_KIND,
-            row_groups=tuple(
-                document_profiles.RowGroup(
-                    g.key,
-                    g.title,
-                    tuple(document_profiles.TargetColumn(*c) for c in g.columns),
-                    tuple(document_profiles.RowCheck(*c) for c in g.checks),
-                )
-                for g in super_fill_target.ROW_GROUPS
-            ),
-        )
-    )
+    for fill in (super_fill_target, exposure_fill_target):
+        document_profiles.register_target(_fill_target(fill))
     document_profiles.register(ATO_INCOME_STATEMENT)  # and Document profiles (ADR-0024)
     register_rule_pack(AU_RULE_PACK)  # so do Rule packs (ADR-0018 section 1)
     for behaviour in REGISTRY.values():  # so do Behaviours' derive hooks (capabilities never

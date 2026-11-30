@@ -33,6 +33,7 @@ from finance360.capabilities.documents.profile import Profile, ProfileError, loa
 from finance360.capabilities.documents.reading import (
     AMBIGUOUS,
     OK,
+    READ,
     TABLE_READ,
     WARNINGS,
     Reading,
@@ -47,6 +48,10 @@ log = logging.getLogger(__name__)
 #: The most JSON text a pasted profile may be. Far above any real profile; keeps a paste bounded.
 MAX_JSON = 200_000
 REPLACED, RETIRED_BY_OWNER = "replaced", "retired"
+#: The least a profile must find on its test document to be saved or activated: figures read
+#: (taken-as-zero absences do not count) plus table rows read. A draft that marks every field
+#: optional, with labels that match nothing, reads nothing and proves nothing (issue #146).
+MIN_FOUND = 1
 
 
 def _now() -> datetime:
@@ -100,7 +105,15 @@ def rejection(reading: Reading) -> str | None:
     missing += [t.key for t in reading.tables if t.required and t.status != TABLE_READ]
     if missing:
         return "required " + ", ".join(sorted(missing)) + " not found"
+    if found_count(reading) < MIN_FOUND:
+        return "it found no figure and read no table row"
     return None
+
+
+def found_count(reading: Reading) -> int:
+    """How much a Reading actually read: figures found beside their label (not the zero an absent
+    line is taken as) plus table rows read."""
+    return sum(1 for f in reading.found if f.how == READ) + sum(len(t.rows) for t in reading.tables)
 
 
 def acceptable(reading: Reading) -> bool:

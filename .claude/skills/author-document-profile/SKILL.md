@@ -70,7 +70,8 @@ Read only the pages the profile needs, one to three at a time (five at most).
 - **Test before you propose, every time,** and propose the exact JSON you last tested.
 - **You cannot activate, edit or retire a profile.** If the owner asks you to, say that only they can,
   in the app. A refused proposal saves nothing: read the reason (it names keys, not values), fix and
-  test again. A key and version already saved are refused: raise `version`.
+  test again. A key and version already saved are refused: raise `version`. A draft that finds no
+  figure and reads no table row is refused too, however its fields are marked.
 - **Do not write the profile into the repository.** It lives in the owner's instance. (Shipped
   profiles are added by a developer, in a pull request, with a synthetic fixture.)
 
@@ -83,11 +84,14 @@ phrases. Lines with no figure are skipped, not read. The target decides what the
 the profile cannot loosen it. Test shows rows as counts, pages and numbers only, never a text cell's
 wording: use `read_document_words` to see the wording and check the header words.
 
-## Mapping a row's wording to labels (Exposure target: not yet available)
+## Mapping a row's wording to labels (the Exposure profile target)
 
-The Exposure profile target (a fund factsheet's asset-class table) is **not built yet** (issue #136),
-so `list_fill_targets` will not list it. When it is, this is how it applies. A `text` column whose
-target column has a fixed vocabulary takes a `map` of `{"text": <printed wording>, "to": <label key>}`:
+The Exposure profile target (`reference.exposure_profile`, a fund factsheet's allocation tables) is
+listed by `list_fill_targets`: one row group per Dimension (`asset_class`, `region`, `sector`,
+`exposure_currency`), each with a `label` column (text, with the Dimension's labels as its
+vocabulary) and a `weight` column (`percent`), plus one `as_at` field of type `date`. A table's `key`
+is the Dimension's key. A `text` column whose target column has a fixed vocabulary takes a `map` of
+`{"text": <printed wording>, "to": <label key>}`:
 
 - `to` must be a key in the vocabulary that `list_fill_targets` returns for that column.
 - `text` is matched on the whole cell, exactly (case, spacing and punctuation ignored), never as a

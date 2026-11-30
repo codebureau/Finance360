@@ -28,7 +28,7 @@ A table reads repeated rows, such as a fund's investment options. Its `key` is t
 - Pasted text has no page positions, so a table cannot be read from it.
 
 ### `map`: wording to a fixed list
-A `text` column whose form column has a fixed list of values (for example, the asset classes an investment is split across) takes a `map`: each printed wording and the list key it stands for, such as `{"text": "Australian shares", "to": "australian_shares"}`. The whole cell must match, exactly. Several wordings may map to one key. A row whose wording is not mapped is shown as unmapped and left for you to fill; it is never put under "other" for you. Mapping is available for the forms that have such a list; the Exposure form's label mapping is coming later.
+A `text` column whose form column has a fixed list of values (for example, the asset classes an investment is split across) takes a `map`: each printed wording and the list key it stands for, such as `{"text": "Australian shares", "to": "australian_shares"}`. The whole cell must match, exactly. Several wordings may map to one key. A row whose wording is not mapped is shown as unmapped and left for you to fill; it is never put under "other" for you. Mapping is available for the forms that have such a list, which includes the Exposure profile form: its form is `reference.exposure_profile`, with one table for each Dimension (`asset_class`, `region`, `sector`, `exposure_currency`), each with a `label` column that takes a `map` and a `weight` column of type `percent`, and one field, `as_at`, of type `date`. Each Dimension's weights are checked against 100% within a point, and a profile cannot loosen that.
 
 ## Checks
 A **sum** says that one figure equals others: `{"total": "closing", "plus": ["opening", "contributions_in"], "minus": ["withdrawals"]}`. It catches a figure read from the wrong place. A table's rows are also checked against the form's own total, and a profile cannot loosen that. A difference is shown on its own line and does not stop the profile reading.
@@ -36,7 +36,8 @@ A **sum** says that one figure equals others: `{"total": "closing", "plus": ["op
 ## What never goes in a profile
 A profile is stored and shown to anyone who can open Settings, and it is sent to the AI client you use to write it.
 - **No personal details:** no name, address, employer, account holder, e-mail address or member name.
-- **No digit run of six or more**, in a label, a claim phrase, a section or a `map` text. That would be an account, member or reference number. A profile that holds one is refused, and so is one that holds nine digits split by spaces or dashes.
+- **No digit run of six or more**, in a label, a claim phrase, a section or a `map` text. That would be an account, member or reference number. A profile that holds one is refused, and so is one split into pieces by single spaces, dashes or slashes (`123/456/789`) or one that holds nine digits split by spaces or dashes. A date such as `31/12/2025` is fine.
+- **It must find something.** A draft that finds no figure and reads no table row on its test document is not saved or activated, however its fields are marked.
 - **No figures from the document.** A profile holds wording that is the same on every statement of that layout, never a balance or a date.
 
 ## Test, then propose

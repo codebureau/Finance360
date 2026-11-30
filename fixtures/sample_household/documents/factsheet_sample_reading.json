@@ -1,0 +1,363 @@
+{
+  "outcome": "warnings",
+  "profile_key": "factsheet-sample-layout",
+  "profile_version": 1,
+  "found": [
+    {
+      "key": "as_at",
+      "value": "2026-06-30",
+      "kind": "date",
+      "page": 1,
+      "how": "read",
+      "parts": []
+    }
+  ],
+  "not_found": [],
+  "checks": [
+    {
+      "kind": "rows",
+      "status": "agree",
+      "fields": [
+        "asset_class.weight"
+      ],
+      "message": "The weight column adds up to the whole (within rounding).",
+      "assumed_zero": [],
+      "residual": -2000,
+      "tolerance": 10000,
+      "unit": "ppm"
+    },
+    {
+      "kind": "rows",
+      "status": "agree",
+      "fields": [
+        "region.weight"
+      ],
+      "message": "The weight column adds up to the whole (within rounding).",
+      "assumed_zero": [],
+      "residual": 2000,
+      "tolerance": 10000,
+      "unit": "ppm"
+    }
+  ],
+  "tables": [
+    {
+      "key": "asset_class",
+      "status": "read",
+      "reason": null,
+      "required": false,
+      "skipped_lines": 0,
+      "crosses_page": false,
+      "rows": [
+        {
+          "index": 0,
+          "page": 1,
+          "partial": false,
+          "cells": [
+            {
+              "key": "label",
+              "found": true,
+              "kind": "text",
+              "text": "Australian equities",
+              "value": "australian_shares",
+              "reason": null
+            },
+            {
+              "key": "weight",
+              "found": true,
+              "kind": "percent",
+              "text": "38.2%",
+              "value": "38.2",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "page": 1,
+          "partial": false,
+          "cells": [
+            {
+              "key": "label",
+              "found": true,
+              "kind": "text",
+              "text": "International equities",
+              "value": "international_shares",
+              "reason": null
+            },
+            {
+              "key": "weight",
+              "found": true,
+              "kind": "percent",
+              "text": "41.6%",
+              "value": "41.6",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "index": 2,
+          "page": 1,
+          "partial": false,
+          "cells": [
+            {
+              "key": "label",
+              "found": true,
+              "kind": "text",
+              "text": "Listed property",
+              "value": "property",
+              "reason": null
+            },
+            {
+              "key": "weight",
+              "found": true,
+              "kind": "percent",
+              "text": "6.0%",
+              "value": "6",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "index": 3,
+          "page": 1,
+          "partial": false,
+          "cells": [
+            {
+              "key": "label",
+              "found": true,
+              "kind": "text",
+              "text": "Infrastructure",
+              "value": "infrastructure",
+              "reason": null
+            },
+            {
+              "key": "weight",
+              "found": true,
+              "kind": "percent",
+              "text": "5.5%",
+              "value": "5.5",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "index": 4,
+          "page": 1,
+          "partial": false,
+          "cells": [
+            {
+              "key": "label",
+              "found": true,
+              "kind": "text",
+              "text": "Cash",
+              "value": "cash",
+              "reason": null
+            },
+            {
+              "key": "weight",
+              "found": true,
+              "kind": "percent",
+              "text": "7.9%",
+              "value": "7.9",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "index": 5,
+          "page": 1,
+          "partial": true,
+          "cells": [
+            {
+              "key": "label",
+              "found": false,
+              "kind": null,
+              "text": "Private credit",
+              "value": null,
+              "reason": "unmapped_label"
+            },
+            {
+              "key": "weight",
+              "found": true,
+              "kind": "percent",
+              "text": "0.6%",
+              "value": "0.6",
+              "reason": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "region",
+      "status": "read",
+      "reason": null,
+      "required": false,
+      "skipped_lines": 0,
+      "crosses_page": false,
+      "rows": [
+        {
+          "index": 0,
+          "page": 1,
+          "partial": false,
+          "cells": [
+            {
+              "key": "label",
+              "found": true,
+              "kind": "text",
+              "text": "Australia",
+              "value": "australia",
+              "reason": null
+            },
+            {
+              "key": "weight",
+              "found": true,
+              "kind": "percent",
+              "text": "52.0%",
+              "value": "52",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "page": 1,
+          "partial": false,
+          "cells": [
+            {
+              "key": "label",
+              "found": true,
+              "kind": "text",
+              "text": "North America",
+              "value": "north_america",
+              "reason": null
+            },
+            {
+              "key": "weight",
+              "found": true,
+              "kind": "percent",
+              "text": "24.5%",
+              "value": "24.5",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "index": 2,
+          "page": 1,
+          "partial": false,
+          "cells": [
+            {
+              "key": "label",
+              "found": true,
+              "kind": "text",
+              "text": "Europe",
+              "value": "europe",
+              "reason": null
+            },
+            {
+              "key": "weight",
+              "found": true,
+              "kind": "percent",
+              "text": "9.0%",
+              "value": "9",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "index": 3,
+          "page": 1,
+          "partial": false,
+          "cells": [
+            {
+              "key": "label",
+              "found": true,
+              "kind": "text",
+              "text": "United Kingdom",
+              "value": "united_kingdom",
+              "reason": null
+            },
+            {
+              "key": "weight",
+              "found": true,
+              "kind": "percent",
+              "text": "3.0%",
+              "value": "3",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "index": 4,
+          "page": 1,
+          "partial": false,
+          "cells": [
+            {
+              "key": "label",
+              "found": true,
+              "kind": "text",
+              "text": "Japan",
+              "value": "japan",
+              "reason": null
+            },
+            {
+              "key": "weight",
+              "found": true,
+              "kind": "percent",
+              "text": "4.5%",
+              "value": "4.5",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "index": 5,
+          "page": 1,
+          "partial": false,
+          "cells": [
+            {
+              "key": "label",
+              "found": true,
+              "kind": "text",
+              "text": "Asia Pacific",
+              "value": "asia_pacific",
+              "reason": null
+            },
+            {
+              "key": "weight",
+              "found": true,
+              "kind": "percent",
+              "text": "2.2%",
+              "value": "2.2",
+              "reason": null
+            }
+          ]
+        },
+        {
+          "index": 6,
+          "page": 1,
+          "partial": false,
+          "cells": [
+            {
+              "key": "label",
+              "found": true,
+              "kind": "text",
+              "text": "Emerging markets",
+              "value": "emerging_markets",
+              "reason": null
+            },
+            {
+              "key": "weight",
+              "found": true,
+              "kind": "percent",
+              "text": "5.0%",
+              "value": "5",
+              "reason": null
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

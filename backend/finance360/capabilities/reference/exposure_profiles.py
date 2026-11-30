@@ -54,8 +54,13 @@ from finance360.core.weight import Weight, WeightError
 
 NOTE_MAX = 2000
 MANUAL = "manual"
+#: ``document``: the weights were read from a Library document by a Document profile and confirmed
+#: by the owner (ADR-0034 section 7), whoever or whatever authored that profile.
+DOCUMENT = "document"
 #: ``ai`` means AI-proposed and owner-confirmed. A registered Provider's key joins these later.
-SOURCES = (MANUAL, "ai")
+SOURCES = (MANUAL, "ai", DOCUMENT)
+#: What an owner entered or confirmed: a Provider never supersedes it (ADR-0030 section 3).
+OWNER_SOURCES = (MANUAL, DOCUMENT)
 
 #: Same file as ``household.FIXTURE_FILENAME``; ``reference`` depends on ``core`` only.
 FIXTURE_FILENAME = "household.json"
@@ -475,6 +480,14 @@ def _current_at(session: Session, instrument_id: int, as_at: date) -> ExposurePr
             ExposureProfile.superseded_at.is_(None),
         )
     )
+
+
+def provider_may_supersede(session: Session, instrument_id: int, as_at: date) -> bool:
+    """Whether a Provider's profile may replace the current one at ``(Instrument, as_at)``: not
+    when the owner entered it (``manual``) or confirmed a read of a document (``document``). The
+    caller skips and reports it. With no current profile there is nothing to supersede."""
+    current = _current_at(session, instrument_id, as_at)
+    return current is None or current.source not in OWNER_SOURCES
 
 
 def _insert(session: Session, instrument: Instrument, checked: _Checked) -> ExposureProfile:

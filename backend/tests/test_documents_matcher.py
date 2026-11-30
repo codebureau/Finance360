@@ -236,7 +236,38 @@ def test_a_label_with_a_long_digit_run_is_refused_so_no_value_is_saved_in_a_prof
 
 
 def test_short_numbers_in_a_label_are_fine() -> None:
-    assert load_profile(spec(claim=["Form 2025 26"]))
+    assert load_profile(spec(claim=["Form 2025"]))
+    assert load_profile(spec(claim=["Year 2025-26"]))
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "Account 123456",
+        "123/456/789",  # split by slashes: the shared rule in core.figures, as the how-to says
+        "Ref 123-456-789",
+        "Member 12 34 56",
+        "ABN 12 345 678 901",
+        "Form 2025 26",  # six digits split by a space is a run, whatever the intent
+    ],
+)
+def test_a_label_with_digits_split_into_a_run_of_six_is_refused(label: str) -> None:
+    with pytest.raises(ProfileError, match="holds no values"):
+        load_profile(spec(claim=["Sample statement", label]))
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "Year to 31/12/2025",
+        "Prices as at 1/2/2026",
+        "As at 31/12/25",
+        "Period 2025-26",
+        "Page 1 of 12",
+    ],
+)
+def test_a_label_with_a_date_is_not_a_run_of_digits(label: str) -> None:
+    assert load_profile(spec(claim=["Sample statement", label]))
 
 
 @pytest.mark.parametrize(

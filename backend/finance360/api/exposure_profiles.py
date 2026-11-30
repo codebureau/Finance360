@@ -1,8 +1,9 @@
 """Exposure vocabulary and Exposure profile endpoints. Thin: every rule lives in
 ``capabilities.reference.exposure_profiles``.
 
-Weights cross the API as percent strings (``"62.5"``), never as JSON floats. The API only ever
-enters ``manual`` profiles.
+Weights cross the API as percent strings (``"62.5"``), never as JSON floats. The API enters
+``manual`` profiles, and ``document`` ones when the form was filled from a factsheet (ADR-0034
+section 7).
 """
 
 from __future__ import annotations
@@ -102,6 +103,11 @@ class ReferenceIn(BaseModel):
 class ProfileIn(BaseModel):
     as_at: date
     provenance_note: str | None = None
+    source: Literal["manual", "document"] = Field(
+        default="manual",
+        description="'document' only when the weights were read from a Library document by a "
+        "Document profile and the owner confirmed them; never superseded by a Provider.",
+    )
     weights: list[WeightIn] = []
     references: list[ReferenceIn] = Field(
         default=[],
@@ -205,12 +211,14 @@ def list_profiles(instrument_id: int, session: SessionDep) -> list[ProfileOut]:
 def record_profile(
     instrument_id: int, body: ProfileIn, session: SessionDep, ctx: ContextDep
 ) -> ProfileOut:
-    """Record a manual profile. One already current at the same ``as_at`` is superseded and stays
-    in the history. A Dimension total more than one point from 100% is rejected (422)."""
+    """Record a profile (manual, or read from a document). One already current at the same
+    ``as_at`` is superseded and stays in the history. A Dimension total more than one point from
+    100% is rejected (422)."""
     data = service.ProfileInput(
         as_at=body.as_at,
         provenance_note=body.provenance_note,
         retrieved_on=household_today(session),
+        source=body.source,
         weights=tuple(
             service.WeightInput(w.dimension_key, w.label_key, w.percent) for w in body.weights
         ),
