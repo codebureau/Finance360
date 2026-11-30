@@ -230,9 +230,11 @@ def propose_profile(
     document_id: int,
     *,
     source: str = "pasted",
+    token_id: int | None = None,
 ) -> tuple[DocumentProfile, ProfileTest]:
     """Test the draft as ``test_profile_on_document`` does, then save it as a Proposed profile
-    (refused unless it read the document). The Reading itself is not stored."""
+    (refused unless it read the document). The Reading itself is not stored. ``token_id`` is the
+    Access token that proposed it, over ``/mcp``."""
     tested = test_profile_on_document(session, data_dir, profile_text, document_id)
     row = store.propose(
         session,
@@ -243,6 +245,7 @@ def propose_profile(
         document_id=tested.document.id,
         document_sha256=tested.document.sha256,
         reading=tested.reading,
+        token_id=token_id,
     )
     return row, tested
 

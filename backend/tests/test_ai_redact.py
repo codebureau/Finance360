@@ -82,6 +82,16 @@ def test_dates_and_financial_years_are_not_hidden_as_numbers() -> None:
     assert redactor().redact("FY 2026-27 from 2026-11-06") == "FY 2026-27 from 2026-11-06"
 
 
+def test_digits_split_by_slashes_are_hidden_but_slash_dates_are_kept() -> None:
+    r = redactor()
+    assert r.redact("member 123/456/789") == "member [NUMBER_1]"
+    assert (
+        r.redact("paid 31/12/2025, 31/12/25 and 1/2/2026")
+        == "paid 31/12/2025, 31/12/25 and 1/2/2026"
+    )
+    assert r.redact("ref 5/31/12/2025") == "ref [NUMBER_2]"
+
+
 def test_an_email_address_is_hidden_and_restored() -> None:
     r = redactor()
     out = r.redact("write to zelda@quokkaville.example now")

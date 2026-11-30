@@ -17,10 +17,15 @@ AMOUNT = (
     r"|\d+(?:,\d{3})*(?:\.\d+)?\s?(?:AUD|USD|NZD|dollars?)\b"
     r"|\b\d+(?:\.\d+)?[km]\b"
 )
-#: Six or more digits, in one run or split by single spaces or dashes (an account number).
-DIGITS = r"\d(?:[ -]?\d){5,}"
+#: Six or more digits, in one run or split by single spaces, dashes or slashes (an account number,
+#: ``123/456/789``). ``.`` and ``,`` never join digits: they make money.
+DIGITS = r"\d(?:[ /-]?\d){5,}"
 #: A date (2026-11-06) or financial year (2026-27) is not a number worth hiding.
-DATE_LIKE = re.compile(r"\d{4}-\d{2}(?:-\d{2})?")
+ISO_DATE = r"\d{4}-\d{2}(?:-\d{2})?"
+#: Nor is a slash date: a one or two digit day and month and a two or four digit year
+#: (31/12/2025, 31/12/25, 1/2/2026). Protected by shape, so ``123/456/789`` is not one.
+SLASH_DATE = r"\d{1,2}/\d{1,2}/(?:\d{4}|\d{2})"
+DATE_LIKE = re.compile(f"{ISO_DATE}|{SLASH_DATE}")
 
 _AMOUNT = re.compile(AMOUNT, re.IGNORECASE)
 _DIGITS = re.compile(DIGITS)

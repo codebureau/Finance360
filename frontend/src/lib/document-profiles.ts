@@ -95,7 +95,7 @@ export const STATUS: Record<string, { label: string; variant: "ok" | "info" | "f
 export const SOURCE_TEXT: Record<string, string> = {
   shipped: "Shipped with Finance360",
   pasted: "Pasted in Settings",
-  mcp: "Proposed from Claude Code",
+  mcp: "Proposed over MCP",
   ai: "Proposed by the AI",
 };
 

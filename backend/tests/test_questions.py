@@ -1003,7 +1003,7 @@ def test_an_unknown_key_ratings_and_an_unknown_answer_are_refused(db: Db, login_
         assert s.scalar(select(func.count()).select_from(AnswerRating)) == 0
 
 
-@given(st.text(alphabet="0123456789 -.,$kmAUDa", max_size=30))
+@given(st.text(alphabet="0123456789 /-.,$kmAUDa", max_size=30))
 def test_the_note_check_finds_what_redaction_would_replace(text: str) -> None:
     """One definition of a figure (``core.figures``): redaction changes the text exactly when the
     note check refuses it, so the two cannot drift apart."""

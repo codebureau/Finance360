@@ -33,6 +33,7 @@ from finance360.capabilities.documents.profile import Profile, ProfileError, loa
 from finance360.capabilities.documents.reading import (
     AMBIGUOUS,
     OK,
+    TABLE_READ,
     WARNINGS,
     Reading,
 )
@@ -86,10 +87,25 @@ def validate_json(raw: object) -> Profile:
     return profile
 
 
+def rejection(reading: Reading) -> str | None:
+    """Why a Reading is not good enough to save or activate a profile, or ``None`` when it is.
+
+    Good enough is ``ok``, or ``warnings`` with every required field and every required row group
+    found. ``warnings`` already means that (a missing required one is ``needs_repair``); the two
+    required checks are made again here so that the rule does not rest on how the outcome is
+    worked out. The reason names the outcome and the keys, never anything the document said."""
+    if reading.outcome not in (OK, WARNINGS):
+        return f"it read the document as {reading.outcome}"
+    missing = [n.key for n in reading.not_found if n.required]
+    missing += [t.key for t in reading.tables if t.required and t.status != TABLE_READ]
+    if missing:
+        return "required " + ", ".join(sorted(missing)) + " not found"
+    return None
+
+
 def acceptable(reading: Reading) -> bool:
-    """A Reading good enough to save or activate a profile: ``ok``, or ``warnings`` (which already
-    means every required figure was found; a missing one is ``needs_repair``)."""
-    return reading.outcome in (OK, WARNINGS)
+    """A Reading good enough to save or activate a profile (see ``rejection``)."""
+    return rejection(reading) is None
 
 
 def snapshot_of(reading: Reading) -> dict[str, Any]:
@@ -190,9 +206,15 @@ def propose(
 
     Refused unless the Reading is acceptable (ADR-0027 section 5), or when this key and version
     are already saved (a revision is a new version). Audited."""
-    if not acceptable(reading):
+    reason = rejection(reading)
+    if reason is not None:
         raise ValidationError(
-            [FieldError("profile", "The profile did not read the document, so it was not saved.")]
+            [
+                FieldError(
+                    "profile",
+                    f"The profile did not read the document ({reason}), so it was not saved.",
+                )
+            ]
         )
     if session.scalars(
         select(DocumentProfile.id).where(

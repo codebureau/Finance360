@@ -97,6 +97,10 @@ export function DocumentProfilesPage() {
             <Link to="/guide/library" className="text-primary underline underline-offset-4">
               About Document profiles
             </Link>
+            {" · "}
+            <Link to="/guide/writing-a-profile" className="text-primary underline underline-offset-4">
+              Writing a profile
+            </Link>
           </>
         }
         action={

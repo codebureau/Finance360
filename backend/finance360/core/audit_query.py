@@ -41,6 +41,7 @@ AUTH_DETAIL_KEYS = (
     # What a document tool was asked for and gave (ADR-0027 section 4): ids, page numbers, counts
     # and a fixed reason code, never a word of a document, a file name or a profile.
     "document_id",
+    "profile_id",
     "pages",
     "pages_asked",
     "words",

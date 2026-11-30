@@ -10,7 +10,7 @@ from __future__ import annotations
 import copy
 from typing import Any
 
-from finance360.capabilities.documents import checks, loader, matcher, registry
+from finance360.capabilities.documents import checks, loader, matcher, registry, store
 from finance360.capabilities.documents import profile as profile_spec
 from finance360.capabilities.documents.loader import LoadError as LoadError
 from finance360.capabilities.documents.model import Document
@@ -34,6 +34,11 @@ from finance360.capabilities.documents.target import FillTarget as FillTarget
 from finance360.capabilities.documents.target import RowCheck as RowCheck
 from finance360.capabilities.documents.target import RowGroup as RowGroup
 from finance360.capabilities.documents.target import TargetColumn as TargetColumn
+
+#: The saved profiles, read-only, for an entry point that lists them (``/mcp``).
+list_saved_rows = store.list_rows
+saved_row_status = store.status_of
+saved_row_profile = store.profile_of
 
 
 class UnknownTarget(ValueError):

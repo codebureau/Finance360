@@ -2,9 +2,9 @@
 
 Every request must carry ``Authorization: Bearer <Access token>``. No token, or a bad, expired,
 revoked or wrong-scope one, gets the same 401 (the reason is never told). Expiry and revocation are
-checked on every request, by ``capabilities.auth.tokens.authenticate``. A token that passes is rate
-limited per token (429 with ``Retry-After``), then the request goes to the MCP app with the caller
-set for the tool that runs.
+checked on every request, by ``capabilities.auth.service.authenticate_token``. A token that passes
+is rate limited per token (429 with ``Retry-After``), then the request goes to the MCP app with the
+caller set for the tool that runs.
 
 The guard is the only thing that sets ``CALLER``; a tool reads it to audit its call.
 """
@@ -23,9 +23,8 @@ from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from finance360.capabilities.auth import tokens
-from finance360.capabilities.auth.policy import utcnow
-from finance360.capabilities.auth.ratelimit import RateLimiter
+from finance360.capabilities.auth import service as auth
+from finance360.capabilities.auth.service import RateLimiter, utcnow
 from finance360.core.models.access_token import SCOPE_PROFILES
 
 
@@ -77,7 +76,7 @@ class BearerGuard:
 
     def _authenticate(self, scope: Scope, token: str) -> Caller | None:
         with self._factory(scope).begin() as session:
-            row = tokens.authenticate(session, token, self._now(), self._scope_needed)
+            row = auth.authenticate_token(session, token, self._now(), self._scope_needed)
             return Caller(row.id, row.login_id) if row is not None else None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
