@@ -115,6 +115,7 @@ Commands marked *planned* don't exist yet; the issue that makes each real update
 | Reset a lost password (host) | `python -m finance360.auth reset` (run via `docker compose exec finance360 ...`; ADR-0010) |
 | Deploy a release (maintainer only) | `deploy <tag>` · `deploy <tag> --first` (`deploy/deploy.py`; host details in gitignored `deploy/target.local.env`; see `docs/deploy.md`). Needs Python 3.10+ and `ssh`. Agents never deploy to a real host; test with a throwaway `--config` |
 | Screenshots | `uv run python scripts/screenshot.py --pr <n> --base http://127.0.0.1:<port> --password <pw> accounts accounts/4` against a throwaway instance (never :8360). Phone and desktop width, light and dark; fails on sideways scroll. Saved per PR, issue or milestone (`--pr`, `--issue`, `--milestone`) under `<repo>-screenshots/` beside the repo (or `FINANCE360_SCREENSHOTS`); open that folder's `index.html`. One-time: `uv run playwright install chromium` |
+| Check an MCP Access token | `python scripts/mcp_check.py https://<host>:<port>/mcp` (stdlib only; Python 3.10+; reads `FINANCE360_MCP_TOKEN`, prints the HTTP status and what it means, exit 0 only on 200; setup: `docs/mcp-setup.md`) |
 | Review a PR (maintainer only) | `review <PR#>` · `review --stop` · `review --reset` (`scripts/review.py`; see "Review slot" below). Needs Python 3.10+, `git`, `gh`, Docker; not `uv` |
 
 **Agents run tier 1 locally (see "Test tiers"); CI is the gate for the rest.** CI is

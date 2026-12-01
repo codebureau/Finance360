@@ -162,7 +162,7 @@
       "status": "read",
       "reason": null,
       "required": true,
-      "skipped_lines": 0,
+      "skipped_lines": 2,
       "crosses_page": false,
       "rows": [
         {

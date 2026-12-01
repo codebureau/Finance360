@@ -12,7 +12,8 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from finance360.capabilities.documents import reading as r
-from finance360.capabilities.documents.checks import evaluate, parse_fy, parse_money
+from finance360.capabilities.documents.amounts import parse_money
+from finance360.capabilities.documents.checks import evaluate, parse_fy
 from finance360.capabilities.documents.matcher import Hit, Matches, Miss
 from finance360.capabilities.documents.profile import load_profile
 from finance360.core.money import BASE_CURRENCY, Money, format_amount

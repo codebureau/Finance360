@@ -59,7 +59,8 @@
         "Withdrawals"
       ],
       "pair": "same_row",
-      "required": true
+      "required": true,
+      "printed_negative": true
     },
     {
       "key": "closing",
@@ -74,25 +75,29 @@
       "key": "contributions_tax",
       "type": "money",
       "labels": [
-        "Contributions tax"
+        "Concessional contributions"
       ],
-      "pair": "same_row"
+      "pair": "same_row",
+      "nth": 2,
+      "printed_negative": true
     },
     {
       "key": "fees_before_rebate",
       "type": "money",
       "labels": [
-        "Fees before tax rebate"
+        "Fees summary"
       ],
-      "pair": "same_row"
+      "pair": "same_row",
+      "nth": 1
     },
     {
       "key": "rebate",
       "type": "money",
       "labels": [
-        "Tax rebate on fees"
+        "Fees summary"
       ],
-      "pair": "same_row"
+      "pair": "same_row",
+      "nth": 2
     },
     {
       "key": "fees_inside_investment",
@@ -108,7 +113,8 @@
       "labels": [
         "Insurance premiums"
       ],
-      "pair": "same_row"
+      "pair": "same_row",
+      "printed_negative": true
     },
     {
       "key": "concessional_received",
@@ -116,15 +122,16 @@
       "labels": [
         "Concessional contributions"
       ],
-      "pair": "same_row"
+      "pair": "same_row",
+      "nth": 1
     },
     {
       "key": "non_concessional_received",
       "type": "money",
       "labels": [
-        "Non-concessional contributions"
+        "The total non-concessional contributions received"
       ],
-      "pair": "same_row"
+      "pair": "in_sentence"
     }
   ],
   "sums": [
@@ -188,6 +195,13 @@
           "header": [
             "Value",
             "Balance"
+          ]
+        },
+        {
+          "key": "future_strategy",
+          "skip": true,
+          "header": [
+            "Future strategy %"
           ]
         }
       ]

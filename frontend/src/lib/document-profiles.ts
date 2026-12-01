@@ -108,6 +108,8 @@ export const NOT_FOUND_TEXT: Record<string, string> = {
   not_an_amount: "what is beside it is not an amount",
   not_a_year: "what is beside it is not a year",
   negative: "it is negative and the profile does not allow that",
+  not_negative: "it is printed positive, but the profile expects it printed negative",
+  too_few_figures: "the line has fewer figures than the profile asks for",
   too_long: "the text beside it is too long",
   not_a_date: "what is beside it is not a full date",
   // A table, or one of its cells.

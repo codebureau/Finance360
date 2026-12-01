@@ -163,13 +163,18 @@ them through the service layer on first run, so audit and validation apply:
   - a personal details block (member, address, member number, tax file number status, beneficiary, and a barcode line at the foot), all
     invented, which the profile never reads (a test pins that);
   - a balance roll (Opening balance 100,000.00 + Contributions in 12,000.00 + Investment returns 6,702.50 - Withdrawals 1,402.50 =
-    Closing balance 117,300.00);
+    Closing balance 117,300.00). Withdrawals print negative (-$1,402.50) and the profile reads them with `printed_negative`;
   - the outflow breakdown, which adds up to Withdrawals with the rebate subtracting (Contributions tax 900.00 + Fees before tax rebate
     450.00 + Insurance premiums 120.00 - Tax rebate on fees 67.50 = 1,402.50), and Investment fees taken from returns 520.00 (inside the
-    investment, so not part of that sum);
-  - contributions received: Concessional 6,000.00 and Non-concessional 6,000.00 (they add up to Contributions in);
+    investment, so not part of that sum). The fees come on one "Fees summary" line of three figures (fee 450.00, rebate 67.50, net
+    382.50) read with `nth` 1 and 2; Insurance premiums print negative; Contributions tax is the second figure (printed negative) of the
+    "Concessional contributions" line below (gross 6,000.00, tax -900.00, net 5,100.00);
+  - contributions received: Concessional 6,000.00 (the first figure of that line) and Non-concessional 6,000.00, which sits in a
+    sentence wrapped onto a second line with a full stop after the amount, read with `pair: "in_sentence"` (they add up to Contributions in);
   - an Investment options **table** (Sample Growth, Balanced, High Growth and Conservative Options, each with units, unit price and
     value, e.g. 12,500.250000 x 2.480000 = 31,000.62; the four values add up to 117,300.00 exactly and a "Total investment" line ends it).
+    A trailing "Future strategy %" column is read past (`skip`), and a two-line note under the rows has no figure, so it is two skipped
+    lines, not rows.
   The profile reads the year, the figures, the two sums (the roll and the outflow breakdown, each with `minus`) and the `options` table;
   Settings -> Document profiles -> the profile shows "Investment options: 4 rows read" with the rows one "Show rows" away. It stays a
   **Proposed** profile, so a reviewer **activates it** (Settings -> Document profiles -> the profile -> Activate profile) before the Super

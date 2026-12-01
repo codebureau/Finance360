@@ -43,7 +43,10 @@ class ProfileSumOut(BaseModel):
 
 class ProfileColumnOut(BaseModel):
     key: str
-    type: str = Field(description="'text', 'money', 'decimal' or 'percent'.")
+    type: str | None = Field(
+        description="'text', 'money', 'decimal' or 'percent'; null for a skipped column."
+    )
+    skip: bool = Field(description="The column is located and read past, never filled.")
     header: list[str] = Field(description="The header wording that locates the column.")
     mapped: int = Field(description="How many printed wordings it maps onto a vocabulary.")
 
@@ -65,6 +68,8 @@ class ProfileFieldOut(BaseModel):
     required: bool
     absent_means_zero: bool
     negative_ok: bool
+    printed_negative: bool = Field(description="Printed negative; the form holds it positive.")
+    nth: int | None = Field(description="Which figure after the label is taken (null: the first).")
     repeats: bool = Field(description="The label may repeat: every row is read and added up.")
     zero_in_sums: bool = Field(description="A row the document omits counts as zero in a sum.")
 
@@ -256,6 +261,8 @@ def _detail_fields(profile: Profile | None) -> dict[str, Any]:
                 required=f.required,
                 absent_means_zero=f.absent_means_zero,
                 negative_ok=f.negative_ok,
+                printed_negative=f.printed_negative,
+                nth=f.nth,
                 repeats=f.repeats,
                 zero_in_sums=f.zero_in_sums,
             )
@@ -269,7 +276,11 @@ def _detail_fields(profile: Profile | None) -> dict[str, Any]:
                 end=list(t.end),
                 columns=[
                     ProfileColumnOut(
-                        key=c.key, type=c.type, header=list(c.header), mapped=len(c.map)
+                        key=c.key,
+                        type=c.type,
+                        skip=c.skip,
+                        header=list(c.header),
+                        mapped=len(c.map),
                     )
                     for c in t.columns
                 ],

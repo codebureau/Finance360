@@ -2,8 +2,9 @@
 
 Pure: a Document and a profile in, raw matches out. No database, no filesystem, no network, no AI.
 The matcher and its vocabulary are closed: exact matching on the normalised label (a label is the
-whole Line or the start of it), the ``same_row`` and ``next_line`` pairings, nothing fuzzy and no
-patterns. **A label that matches more than once in its scope is ambiguous**: it is not filled.
+whole Line or the start of it), the ``same_row``, ``next_line`` and ``in_sentence`` pairings,
+nothing fuzzy and no patterns. **A label that matches more than once in its scope is ambiguous**:
+it is not filled.
 
 What it returns is the raw text beside each label. Only ``checks`` turns text into a figure.
 """
@@ -13,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from finance360.capabilities.documents import reading as r
+from finance360.capabilities.documents.amounts import has_figure, parse_money
 from finance360.capabilities.documents.model import Document, Line, Word, all_lines
 from finance360.capabilities.documents.profile import (
     MAX_ROWS,
@@ -129,6 +131,53 @@ def _candidate(words: list[str], kind: str) -> str:
     return words[0]
 
 
+#: The one trailing mark a figure at the end of a sentence loses (ADR-0035 section 4).
+_SENTENCE_MARKS = ".,;"
+
+
+def _figures(words: list[str], *, sentence: bool) -> list[str]:
+    """The figures among the words, in order: a word that parses as an amount, with a lone prefix
+    word (``$``, ``-``, ``(``) joined to the next. Words that are not figures are skipped. In a
+    sentence, one trailing ``.``, ``,`` or ``;`` is dropped before the amount is parsed."""
+    found: list[str] = []
+    i = 0
+    while i < len(words):
+        for width in (2, 1) if words[i] in _PREFIXES else (1,):
+            candidate = "".join(words[i : i + width])
+            if sentence and candidate[-1:] in _SENTENCE_MARKS and len(candidate) > 1:
+                candidate = candidate[:-1]
+            if width <= len(words) - i and parse_money(candidate) is not None:
+                found.append(candidate)
+                i += width - 1
+                break
+        i += 1
+    return found
+
+
+def _paired(spec: FieldSpec, line: Line, end: int, whole: list[Line]) -> tuple[list[str], int]:
+    """The words paired to a label by the field's rule, and the page they are on."""
+    if spec.pair == "same_row":
+        return [w.text for w in line.words[end + 1 :]], line.page
+    position = next(i for i, other in enumerate(whole) if other is line)
+    below = whole[position + 1] if position + 1 < len(whole) else None
+    below_words = [w.text for w in below.words] if below else []
+    if spec.pair == "next_line":  # the Line below the label's, in the document
+        return below_words, below.page if below else line.page
+    # in_sentence: the rest of the label's Line, then the whole of the next Line
+    return [w.text for w in line.words[end + 1 :]] + below_words, line.page
+
+
+def _pick(spec: FieldSpec, words: list[str]) -> str | Miss:
+    """The raw text of the value among the paired words, or why there is none."""
+    if spec.nth is None and spec.pair != "in_sentence":
+        return _candidate(words, spec.type) or Miss(r.NO_VALUE)
+    figures = _figures(words, sentence=spec.pair == "in_sentence")
+    if not figures:  # a sentence with no amount has no value; a row of words has too few figures
+        return Miss(r.NO_VALUE if spec.pair == "in_sentence" or not words else r.TOO_FEW_FIGURES)
+    nth = spec.nth or 1
+    return figures[nth - 1] if len(figures) >= nth else Miss(r.TOO_FEW_FIGURES)
+
+
 def _match_field(spec: FieldSpec, scope: list[Line], whole: list[Line]) -> Hit | Miss:
     found = _find(scope, spec.labels)
     if not found:
@@ -138,17 +187,10 @@ def _match_field(spec: FieldSpec, scope: list[Line], whole: list[Line]) -> Hit |
     rows: list[tuple[str, int, str]] = []
     for index, end, label in found:
         line = scope[index]
-        if spec.pair == "same_row":
-            words = [w.text for w in line.words[end + 1 :]]
-            page = line.page
-        else:  # next_line: the Line below the label's, in the document
-            position = next(i for i, other in enumerate(whole) if other is line)
-            below = whole[position + 1] if position + 1 < len(whole) else None
-            words = [w.text for w in below.words] if below else []
-            page = below.page if below else line.page
-        text = _candidate(words, spec.type)
-        if not text:  # one empty row makes the whole figure unreliable
-            return Miss(r.NO_VALUE)
+        words, page = _paired(spec, line, end, whole)
+        text = _pick(spec, words)
+        if isinstance(text, Miss):  # one bad row makes the whole figure unreliable
+            return text
         rows.append((text, page, label))
     first = rows[0]
     if not spec.repeats:
@@ -215,7 +257,7 @@ def _header_spans(line: Line, table: TableSpec) -> list[_Span] | None:
     separate places, else ``None``."""
     flat = _word_tokens(line)
     spans: list[_Span] = []
-    for column in table.columns:
+    for column in table.columns:  # a skipped column too: its band keeps its words out of others
         located = _locate(flat, column.header)
         if located is None:
             return None
@@ -254,13 +296,17 @@ def _box(words: list[Word]) -> r.Box | None:
 
 
 def _row_of(line: Line, table: TableSpec, bands: list[tuple[float, float]]) -> RawRow | None:
-    """The Line as a row, or ``None`` if no value column (a column that is not text) has a word."""
+    """The Line as a row, or ``None`` if no value column (not text, not skipped) has a figure: a
+    wrapped note whose word lands in a figure's band is not a row (ADR-0035 gap 2)."""
     cells: list[RawCell] = []
     has_value = False
     for column, (left, right) in zip(table.columns, bands, strict=True):
         words = [w for w in line.words if left <= (w.x0 + w.x1) / 2 < right]
-        has_value = has_value or (column.type != "text" and bool(words))
-        cells.append(RawCell(column.key, " ".join(w.text for w in words), _box(words)))
+        if column.skip or column.type is None:  # read past, never a cell
+            continue
+        text = " ".join(w.text for w in words)
+        has_value = has_value or has_figure(text, column.type)
+        cells.append(RawCell(column.key, text, _box(words)))
     return RawRow(line.page, tuple(cells)) if has_value else None
 
 

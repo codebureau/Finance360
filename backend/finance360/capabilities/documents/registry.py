@@ -133,7 +133,7 @@ def _validate_tables(profile: Profile, target: FillTarget) -> None:
                 f"{target.key!r} has no row group for."
             )
         declared = {c.key: c for c in group.columns}
-        for column in table.columns:
+        for column in table.read_columns:  # a skipped column need not be the group's
             want = declared.get(column.key)
             if want is None:
                 raise ProfileError(
@@ -163,7 +163,7 @@ def _validate_tables(profile: Profile, target: FillTarget) -> None:
                     f"Column {column.key!r} of table {table.key!r} has a map, but the target "
                     "gives it no vocabulary."
                 )
-        present = {c.key for c in table.columns}
+        present = {c.key for c in table.read_columns}
         for c in group.columns:
             if c.required and c.key not in present:
                 raise ProfileError(

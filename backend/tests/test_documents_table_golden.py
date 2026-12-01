@@ -55,10 +55,12 @@ def test_the_pdf_reads_to_its_exact_rows_with_pages(profile: Profile) -> None:
     assert (reading.profile_key, reading.profile_version) == (profile.key, 1)
     [table] = reading.tables
     assert (table.key, table.status, table.required) == ("options", r.TABLE_READ, True)
-    assert (table.skipped_lines, table.crosses_page) == (0, False)
+    # The wrapped note under the options (two lines, no figure) is skipped, not read as a row.
+    assert (table.skipped_lines, table.crosses_page) == (2, False)
     got = [tuple(c.value for c in row.cells) for row in table.rows]
     assert got == EXPECTED
     assert [row.page for row in table.rows] == [1, 1, 1, 1]
+    # The trailing "Future strategy %" column is read past: it makes no cell.
     assert [c.key for c in table.rows[0].cells] == ["name", "units", "unit_price", "value"]
     assert all(c.found and c.box is not None for row in table.rows for c in row.cells)
     # The cell's box is the extent of its words, on the page: right-aligned figures sit right of

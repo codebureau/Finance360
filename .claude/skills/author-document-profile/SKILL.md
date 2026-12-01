@@ -45,7 +45,7 @@ Read only the pages the profile needs, one to three at a time (five at most).
 4. **The words.** `read_document_words` for the pages you need. A word is `[text, x0, x1]`; a line has
    its `top` and `bottom`.
 5. **Draft.** Write the JSON: `key`, `version`, `title`, `target`, `claim`, `fields` (each with
-   `labels` and a `pair` of `same_row` or `next_line`), `sections`, `sums` and, for repeated rows,
+   `labels` and a `pair` of `same_row`, `next_line` or `in_sentence`), `sections`, `sums` and, for repeated rows,
    `tables` with their columns and `header` wording. A new key starts at `version` 1.
 6. **Test.** `test_profile` with the draft and the document id. Read the outcome, each field's state
    and matched label, each check and each table's rows. Fix the labels and test again.
@@ -75,12 +75,33 @@ Read only the pages the profile needs, one to three at a time (five at most).
 - **Do not write the profile into the repository.** It lives in the owner's instance. (Shipped
   profiles are added by a developer, in a pull request, with a synthetic fixture.)
 
+## Money field keys
+
+Beyond `negative_ok`, `absent_means_zero` and `repeats`, a money field takes these (each is in the
+schema `get_profile_schema` returns):
+
+- `printed_negative: true`: the statement prints the amount with a minus or in brackets and the form
+  holds it positive. A positive print fails the field (`not_negative`), so a changed layout is named.
+  Never together with `negative_ok`.
+- `nth` (1 to 5): take the nth figure after the label, for a total row with several figures. Fewer
+  figures than `nth` fails the field (`too_few_figures`).
+- `pair: "in_sentence"`: the amount is inside a sentence. The label is the words that start the
+  sentence; the first figure in the rest of that line and the whole next line is taken, and one
+  trailing `.`, `,` or `;` is dropped. A bare number such as a year also counts as a figure, so use
+  `nth` to pass it.
+
+Labels and section phrases must start their line; a section with no end phrase runs to the document's
+end, and other labels then turn `ambiguous`.
+
 ## Tables
 
 A table reads repeated rows (a fund's investment options). Its `key` is the Fill target's row group.
 Each column needs a `key` from the target, a `type` (`text`, `money`, `decimal`, `percent`) and
 `header` wording copied from the header line. The table needs a stated end: a `section` or `end`
-phrases. Lines with no figure are skipped, not read. The target decides what the rows must add up to;
+phrases. A Line is a row only when a figure sits in one of its figure columns; any other (a wrapped
+note, a sub-heading) is skipped, not read. A column the form does not take, such as a trailing
+percentage, is listed as `{"key": ..., "skip": true, "header": [...]}`: it is located like the others
+(so its header must be on the header line) but its words are dropped; it takes no `type` or `map`. The target decides what the rows must add up to;
 the profile cannot loosen it. Test shows rows as counts, pages and numbers only, never a text cell's
 wording: use `read_document_words` to see the wording and check the header words.
 

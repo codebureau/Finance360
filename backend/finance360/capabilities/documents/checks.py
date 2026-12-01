@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import re
 from datetime import date
-from decimal import Decimal
 
 from finance360.capabilities.documents import reading as r
+from finance360.capabilities.documents.amounts import parse_decimal, parse_money, parse_percent
 from finance360.capabilities.documents.matcher import Hit, Matches, Miss, RawRow, TableHit
 from finance360.capabilities.documents.profile import (
     ColumnSpec,
@@ -22,37 +22,10 @@ from finance360.capabilities.documents.profile import (
 )
 from finance360.capabilities.documents.target import FillTarget, RowCheck, RowGroup, TargetColumn
 from finance360.capabilities.documents.text import normalise
-from finance360.core.money import BASE_CURRENCY, Money, MoneyError, parse_amount
+from finance360.core.money import BASE_CURRENCY, Money
 
 #: The longest text value taken (a short text fact such as a leave type).
 TEXT_MAX = 80
-
-# An amount as a statement prints it: $, a thousands separator (exactly three digits a group), up
-# to two decimals, a leading minus (before or after the $) or brackets for a negative.
-_MONEY = re.compile(
-    r"""^(?P<open>\()?\s*(?P<neg1>-)?\s*\$?\s*(?P<neg2>-)?\s*
-        (?P<whole>\d{1,3}(?:,\d{3})+|\d+)(?:\.(?P<frac>\d{1,2}))?\s*(?P<close>\))?$""",
-    re.VERBOSE,
-)
-#: Dashes a statement may print as a minus: hyphen, non-breaking hyphen, figure dash, en and em
-#: dash, and the minus sign.
-_DASHES = str.maketrans(dict.fromkeys("‐‑‒–—−", "-"))
-
-
-def parse_money(text: str) -> Money | None:
-    """Exact ``Money`` (AUD) from an amount as printed, or ``None`` if it is not one."""
-    match = _MONEY.match(text.translate(_DASHES).strip())
-    if match is None or bool(match["open"]) != bool(match["close"]):
-        return None
-    negatives = [bool(match["open"]), bool(match["neg1"]), bool(match["neg2"])]
-    if sum(negatives) > 1:
-        return None
-    clean = match["whole"].replace(",", "") + (f".{match['frac']}" if match["frac"] else "")
-    try:
-        amount = parse_amount(clean, BASE_CURRENCY)
-    except MoneyError:
-        return None
-    return -amount if any(negatives) else amount
 
 
 _MONTHS = {m: i for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
@@ -115,55 +88,13 @@ def parse_fy(text: str) -> int | None:
     return None
 
 
-_DECIMAL = re.compile(r"^\$?\s*(?P<whole>\d{1,3}(?:,\d{3})+|\d+)(?:\.(?P<frac>\d+))?$")
-_PERCENT = re.compile(r"^(?P<whole>\d+)(?:\.(?P<frac>\d+))?\s*%?$")
-#: The most decimal places a printed percent may have: parts per million is its resolution.
-PERCENT_PLACES = 4
-#: A percent is a count of parts per million (``core.rate``): 100% is this many.
-PPM_PER_PERCENT = 10**PERCENT_PLACES
-MAX_PERCENT_PPM = 100 * PPM_PER_PERCENT
-
-
-def _negative(text: str) -> bool:
-    return text.translate(_DASHES).strip().startswith(("-", "("))
-
-
-def parse_decimal(text: str, scale: int | None = None) -> Decimal | str:
-    """An exact non-negative ``Decimal`` (units, a unit price) from a cell as printed, or the
-    reason code: ``not_a_number``, ``negative``, or ``too_precise`` (more decimal places than the
-    target takes: never rounded)."""
-    cleaned = text.translate(_DASHES).strip()
-    match = _DECIMAL.match(cleaned)
-    if match is None:
-        digits = cleaned.lstrip("-(").rstrip(")")
-        return r.NEGATIVE if _negative(text) and _DECIMAL.match(digits) else r.NOT_A_NUMBER
-    frac = match["frac"] or ""
-    if scale is not None and len(frac) > scale:
-        return r.TOO_PRECISE
-    return Decimal(match["whole"].replace(",", "") + (f".{frac}" if frac else ""))
-
-
-def parse_percent(text: str) -> int | str:
-    """Exact parts per million from ``62.5``, ``62.5%`` or ``62.5 %``, or the reason code:
-    ``not_a_percent``, ``negative``, ``too_precise`` (over four decimal places) or
-    ``out_of_range`` (above 100)."""
-    cleaned = text.translate(_DASHES).strip()
-    match = _PERCENT.match(cleaned)
-    if match is None:
-        digits = cleaned.lstrip("-(").rstrip(")")
-        return r.NEGATIVE if _negative(text) and _PERCENT.match(digits) else r.NOT_A_PERCENT
-    frac = match["frac"] or ""
-    if len(frac) > PERCENT_PLACES:
-        return r.TOO_PRECISE
-    ppm = int(match["whole"]) * PPM_PER_PERCENT + int(frac.ljust(PERCENT_PLACES, "0"))
-    return ppm if ppm <= MAX_PERCENT_PPM else r.OUT_OF_RANGE
-
-
 def _money_row(spec: FieldSpec, text: str) -> Money | str:
     """One row's amount, or the reason code it could not be taken."""
     money = parse_money(text)
     if money is None:
         return r.NOT_AN_AMOUNT
+    if spec.printed_negative:  # the document prints it negative; the form holds it positive
+        return -money if money.amount_minor <= 0 else r.NOT_NEGATIVE
     if money.amount_minor < 0 and not spec.negative_ok:
         return r.NEGATIVE
     return money
@@ -327,7 +258,7 @@ def _row(index: int, raw: RawRow, table: TableSpec, group: RowGroup | None) -> r
     wanted = {c.key: c for c in group.columns} if group is not None else {}
     cells = tuple(
         _cell(column, wanted.get(column.key), " ".join(c.text.split()), c.box)
-        for column, c in zip(table.columns, raw.cells, strict=True)
+        for column, c in zip(table.read_columns, raw.cells, strict=True)
     )
     return r.RowRead(index, raw.page, cells)
 

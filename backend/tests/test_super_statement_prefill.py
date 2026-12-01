@@ -131,7 +131,9 @@ def _money(minor: int) -> str:
 
 def _reading(profile: Profile, amounts: dict[str, int], option_values: list[int]) -> r.Reading:
     """What the matcher would hand ``checks.evaluate`` for a statement printing these amounts."""
-    hits = {k: Hit(_money(v), 1, k) for k, v in amounts.items()}
+    printed_negative = {f.key for f in profile.fields if f.printed_negative}
+    # A field the profile reads with ``printed_negative`` is printed with a minus, held positive.
+    hits = {k: Hit(_money(-v if k in printed_negative else v), 1, k) for k, v in amounts.items()}
     hits["period"] = Hit("30 June 2026", 1, "Year ended")
     misses = {f.key: Miss(r.LABEL_NOT_FOUND) for f in profile.fields if f.key not in hits}
     rows = tuple(

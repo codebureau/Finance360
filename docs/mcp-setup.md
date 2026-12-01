@@ -77,22 +77,24 @@ Open a new terminal afterwards. A token starts `f360_`.
 ## 4. Check the token before configuring the client
 
 ```powershell
-curl.exe --ssl-no-revoke -s -o NUL -w "%{http_code}`n" -X POST https://<host>:<port>/mcp `
-  -H "Authorization: Bearer $env:FINANCE360_MCP_TOKEN" `
-  -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" `
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+python scripts/mcp_check.py https://<host>:<port>/mcp
 ```
 
-`200` means the token and the route work. `401` means the token is wrong, expired or revoked (the
-reply never says which). `421` means `<host>` is not on the instance's allowed hosts.
+The script (Python 3.10 or later, nothing to install) reads `FINANCE360_MCP_TOKEN`, calls the route and
+says what the reply means. It uses Windows' certificate store, so step 1's first check is the one that
+matters, and it never prints the token. It exits 0 only on success.
+
+- `200` means the token and the route work.
+- `401` means the token is wrong, expired or revoked (the reply never says which).
+- `421` means `<host>` is not on the instance's allowed hosts.
+- A certificate error means the root certificate is not trusted yet (step 1).
 
 ## 5. Add the server to Claude Code
 
 Add it at **user** scope, so no file in a project ever carries your host:
 
 ```powershell
-claude mcp add --transport http --scope user finance360 https://<host>:<port>/mcp `
-  --header 'Authorization: Bearer ${FINANCE360_MCP_TOKEN}'
+claude mcp add --transport http --scope user finance360 https://<host>:<port>/mcp --header 'Authorization: Bearer ${FINANCE360_MCP_TOKEN}'
 ```
 
 The single quotes matter: PowerShell must not expand `${...}` itself, or the token would be written
