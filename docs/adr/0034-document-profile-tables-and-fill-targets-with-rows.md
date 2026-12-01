@@ -2,6 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-11-28
+**Amended by ADR-0035:** section 1's column gains `skip` (a located column that is not filled); section 8 reports the new reasons it adds.
 **Issue:** #133 (amends ADR-0024 sections 3, 4, 5, 9; ADR-0026 section 4; ADR-0027 section 2; ADR-0030 section 3)
 
 ## Context
