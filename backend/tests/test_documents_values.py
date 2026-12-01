@@ -14,14 +14,13 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from finance360.capabilities.documents import reading as r
-from finance360.capabilities.documents.checks import (
+from finance360.capabilities.documents.amounts import (
     MAX_PERCENT_PPM,
-    parse_date,
     parse_decimal,
-    parse_fy,
     parse_money,
     parse_percent,
 )
+from finance360.capabilities.documents.checks import parse_date, parse_fy
 from finance360.core.exposure import percent_string
 from finance360.core.money import Money
 

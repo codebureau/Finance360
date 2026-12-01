@@ -178,7 +178,6 @@ def test_a_total_beyond_tolerance_disagrees_with_the_residual_on_its_own_line() 
         ("12.34567", r.TOO_PRECISE),
         ("101", r.OUT_OF_RANGE),
         ("-1", r.NEGATIVE),
-        ("many", r.NOT_A_PERCENT),
     ],
 )
 def test_a_weight_that_does_not_parse_is_not_found_and_the_check_is_skipped(

@@ -55,8 +55,8 @@ const detailOf = (summary: typeof proposed | typeof shipped, extra: object = {})
   sections: [],
   tables: [] as object[],
   fields: [
-    { key: "gross_payments", type: "money", labels: ["Total gross amount"], pair: "same_row", section: null, required: true, absent_means_zero: false, negative_ok: false, repeats: false, zero_in_sums: false },
-    { key: "tax_withheld", type: "money", labels: ["PAYGW amount"], pair: "same_row", section: null, required: false, absent_means_zero: false, negative_ok: false, repeats: false, zero_in_sums: false },
+    { key: "gross_payments", type: "money", labels: ["Total gross amount"], pair: "same_row", section: null, required: true, absent_means_zero: false, negative_ok: false, printed_negative: false, nth: null, repeats: false, zero_in_sums: false },
+    { key: "tax_withheld", type: "money", labels: ["PAYGW amount"], pair: "same_row", section: null, required: false, absent_means_zero: false, negative_ok: false, printed_negative: false, nth: null, repeats: false, zero_in_sums: false },
   ],
   profile_json: '{\n  "key": "' + summary.key + '"\n}',
   test_snapshot: { outcome: "ok", fields: [{ key: "gross_payments", state: "found", page: 1 }], checks: [] },
@@ -349,8 +349,9 @@ test("a profile with a table shows the table it reads and a subtracted part of a
                 section: "options_section",
                 end: ["Total investment"],
                 columns: [
-                  { key: "name", type: "text", header: ["Investment option"], mapped: 0 },
-                  { key: "value", type: "money", header: ["Value", "Balance"], mapped: 0 },
+                  { key: "name", type: "text", skip: false, header: ["Investment option"], mapped: 0 },
+                  { key: "value", type: "money", skip: false, header: ["Value", "Balance"], mapped: 0 },
+                  { key: "future_strategy", type: null, skip: true, header: ["Future strategy %"], mapped: 0 },
                 ],
               },
             ],
@@ -362,7 +363,7 @@ test("a profile with a table shows the table it reads and a subtracted part of a
   );
   await renderAppAt("/settings/document-profiles/shipped/ato-income-statement");
   const list = await screen.findByRole("list", { name: "Tables it reads" });
-  expect(list).toHaveTextContent("Investment options (required): header with Name (Investment option), Value (Value / Balance); ends at \"Total investment\".");
+  expect(list).toHaveTextContent("Investment options (required): header with Name (Investment option), Value (Value / Balance), Future strategy % (not read); ends at \"Total investment\".");
   expect(screen.getByRole("list", { name: "Checks" })).toHaveTextContent("Closing balance must equal Opening balance + Contributions in − Withdrawals");
 });
 

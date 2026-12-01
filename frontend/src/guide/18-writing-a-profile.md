@@ -12,23 +12,40 @@ Write it in this order, and test after each step. Everything below uses invented
 
 ## Labels and pairing
 - A **label** is the exact wording printed next to the figure, such as `Opening balance`. Finance360 matches wording exactly (ignoring case and extra spaces) and never guesses. List every variant the layout uses in `labels`.
-- **`pair`** says where the figure sits: `same_row` (on the same line as the label) or `next_line` (on the line below it). Those are the only two.
+- **A label must start its line.** Matching is by the start of a line: a phrase in the middle of a line is silently not found. If the wording you want sits mid-line, use the words that begin that line as the label (see `in_sentence` below).
+- **`pair`** says where the figure sits: `same_row` (on the same line as the label), `next_line` (on the line below it) or `in_sentence` (an amount inside a sentence, below). Those are the only three.
 - If a label is printed twice in the area searched, the field is reported as **ambiguous** and nothing is read. Narrow it with a section.
 - Mark a field `required` only when the form cannot be filled without it. A missing required field makes the whole profile fail. Do not loosen `required` to make a test pass; fix the label instead.
 - `negative_ok` allows a negative figure (an investment return). `absent_means_zero` reads a line the statement omits when it is nil as zero. `repeats` reads a label that appears on several rows and adds them.
+
+### Three more keys on a money field
+- **`printed_negative`: printed with a minus, held positive.** Statements often print an outflow as `-$1,402.50` or `($1,402.50)` while the form holds it as a positive amount. `"printed_negative": true` reads the printed amount and stores its size without the sign, so a sum such as closing balance = opening + in - withdrawals still adds up. If the statement prints that figure *positive*, the field is **not read** (reason "not negative") and is left for you to type: the layout has changed, so it is named rather than quietly accepted. A printed zero is zero. Do not combine it with `negative_ok`, which means "keep the sign".
+- **`nth`: the 1st to 5th figure after the label.** A total row can carry several figures, such as `Fees summary $450.00 $67.50 $382.50` (fee, rebate, net). Without `nth` the first word after the label is taken. With `"nth": 2` the words after the label are read as figures, words that are not amounts are skipped, and the second figure is taken. If the line has fewer figures the field is not read (reason "too few figures"). The number is exact: there is no "last".
+- **`pair: "in_sentence"`: an amount inside a sentence.** For a statement that says `The total non-concessional contributions received in the year were` and, wrapped onto the next line, `a total of $6,000.00. Keep this for your records.`, use the words that start the sentence as the label and `"pair": "in_sentence"`. The search covers the rest of the label's line and the whole of the next line, takes the first amount, and drops one full stop, comma or semicolon after it. Nothing further away is looked at. A bare number such as a year counts as an amount, so if one comes first, say which with `nth`. Money fields only.
+
+For example, a row `Concessional contributions $6,000.00 -$900.00 $5,100.00` (gross, tax, net), where the form holds the tax positive:
+
+```json
+{"key": "contributions_tax", "type": "money", "labels": ["Concessional contributions"], "pair": "same_row", "nth": 2, "printed_negative": true}
+```
 
 ## Sections
 A **section** is an area of the page, from a start phrase to an end phrase, such as `Your investment options` to `Important information`. Give a field a `section` to search only inside it, which fixes an ambiguous label. A table uses a section, or its own `end` phrases, to say where it stops: a table with neither is refused.
 
 ## Tables
 A table reads repeated rows, such as a fund's investment options. Its `key` is the form's row group. Each column has a `key`, a `type` (`text`, `money`, `decimal` or `percent`) and `header` wording: the words in the table's header line. Finance360 finds one header line, then reads each line beneath it as a row, matching each cell to its column by where it sits on the page.
-- A line with no figure in it (a sub-heading, a wrapped name, a footer) is not a row. It is counted and never read.
+- A line is a row only when a figure sits in one of its figure columns (a column that is not `text` and is not skipped). A sub-heading, a wrapped name, a note that wraps under the table or a footer has no figure there: it is counted and never read, even if one of its words lands over a figure column.
+- **Skip a column the form does not take.** A column's words belong to the nearest header on either side, so a trailing column you do not list (say `Future strategy %`) would fall into the last listed column and read as "not an amount". List it with `"skip": true` and its header: `{"key": "future_strategy", "skip": true, "header": ["Future strategy %"]}`. A skipped column takes only a `key` and `header` (no `type` or `map`), its `key` need not be one of the form's columns, and its header must be found on the header line like any other. Its words are then dropped. It can sit anywhere in the order. A table needs at least one column that is not skipped.
 - Set `required` on a table the form needs. A required table that is not found fails the profile.
 - A cell that does not read is shown with a reason. Nothing is rounded or filled in.
 - Pasted text has no page positions, so a table cannot be read from it.
 
 ### `map`: wording to a fixed list
 A `text` column whose form column has a fixed list of values (for example, the asset classes an investment is split across) takes a `map`: each printed wording and the list key it stands for, such as `{"text": "Australian shares", "to": "australian_shares"}`. The whole cell must match, exactly. Several wordings may map to one key. A row whose wording is not mapped is shown as unmapped and left for you to fill; it is never put under "other" for you. Mapping is available for the forms that have such a list, which includes the Exposure profile form: its form is `reference.exposure_profile`, with one table for each Dimension (`asset_class`, `region`, `sector`, `exposure_currency`), each with a `label` column that takes a `map` and a `weight` column of type `percent`, and one field, `as_at`, of type `date`. Each Dimension's weights are checked against 100% within a point, and a profile cannot loosen that.
+
+## Where a profile goes wrong
+- **Labels and section phrases must start their line.** A phrase that sits mid-line is not found, and the field is reported as not found.
+- **A section with no end phrase runs to the end of the document.** If the end phrase never starts a line, the section swallows the rest, and a label that also appears further down is then found twice and reported as **ambiguous**. When many fields turn ambiguous at once, check the section's end phrase first.
 
 ## Checks
 A **sum** says that one figure equals others: `{"total": "closing", "plus": ["opening", "contributions_in"], "minus": ["withdrawals"]}`. It catches a figure read from the wrong place. A table's rows are also checked against the form's own total, and a profile cannot loosen that. A difference is shown on its own line and does not stop the profile reading.

@@ -29,7 +29,9 @@ MAX_ROWS = 100
 MAX_COLUMNS = 12
 #: The closed set of pairing rules (ADR-0024 section 3). ``below`` is added only if a real sample
 #: needs it.
-PAIRS = ("same_row", "next_line")
+PAIRS = ("same_row", "next_line", "in_sentence")
+#: The most a field's ``nth`` may ask for (ADR-0035 section 3).
+MAX_NTH = 5
 MAX_DIGIT_RUN = 6
 
 _KEY = {"type": "string", "pattern": r"^[a-z][a-z0-9_.-]{0,63}$"}
@@ -72,6 +74,8 @@ SCHEMA: dict[str, Any] = {
                     "required": {"type": "boolean"},
                     "absent_means_zero": {"type": "boolean"},
                     "negative_ok": {"type": "boolean"},
+                    "printed_negative": {"type": "boolean"},
+                    "nth": {"type": "integer", "minimum": 1, "maximum": MAX_NTH},
                     "repeats": {"type": "boolean"},
                     "zero_in_sums": {"type": "boolean"},
                 },
@@ -110,9 +114,17 @@ SCHEMA: dict[str, Any] = {
                         "items": {
                             "type": "object",
                             "additionalProperties": False,
-                            "required": ["key", "type", "header"],
+                            "required": ["key", "header"],
+                            # A skipped column takes a key and a header only; any other column
+                            # needs a type (ADR-0035 section 1).
+                            "if": {"properties": {"skip": {"const": True}}, "required": ["skip"]},
+                            "then": {
+                                "not": {"anyOf": [{"required": ["type"]}, {"required": ["map"]}]}
+                            },
+                            "else": {"required": ["type"]},
                             "properties": {
                                 "key": _KEY,
+                                "skip": {"type": "boolean"},
                                 "type": {"enum": list(COLUMN_TYPES)},
                                 "header": {
                                     "type": "array",
@@ -167,6 +179,11 @@ class FieldSpec:
     #: A row the document does not state counts as zero in a sum, instead of skipping the check.
     #: The field itself stays "not found": nothing is filled for it.
     zero_in_sums: bool = False
+    #: The document prints this amount negative (or in brackets); the form holds it positive. A
+    #: positive print fails the field (``not_negative``) (ADR-0035 section 2).
+    printed_negative: bool = False
+    #: Take the nth figure paired to the label, not the first word (ADR-0035 section 3).
+    nth: int | None = None
 
 
 @dataclass(frozen=True)
@@ -183,10 +200,14 @@ class ColumnSpec:
     column the target gives a vocabulary) the wording-to-label ``map``."""
 
     key: str
-    type: str
+    #: ``None`` only for a skipped column, which has no cells.
+    type: str | None
     header: tuple[str, ...]
     #: ``(printed wording, vocabulary key)`` pairs, matched on the whole cell, exactly.
     map: tuple[tuple[str, str], ...] = ()
+    #: Located like any column, so its words fall in its own band, then dropped (ADR-0035
+    #: section 1).
+    skip: bool = False
 
 
 @dataclass(frozen=True)
@@ -200,6 +221,11 @@ class TableSpec:
     #: The first Line that starts one of these ends the table.
     end: tuple[str, ...] = ()
     required: bool = False
+
+    @property
+    def read_columns(self) -> tuple[ColumnSpec, ...]:
+        """The columns that make cells: every column but the skipped ones."""
+        return tuple(c for c in self.columns if not c.skip)
 
 
 @dataclass(frozen=True)
@@ -244,6 +270,8 @@ def load_profile(raw: object) -> Profile:
             f.get("negative_ok", False),
             f.get("repeats", False),
             f.get("zero_in_sums", False),
+            f.get("printed_negative", False),
+            f.get("nth"),
         )
         for f in data["fields"]
     )
@@ -257,9 +285,10 @@ def load_profile(raw: object) -> Profile:
             tuple(
                 ColumnSpec(
                     c["key"],
-                    c["type"],
+                    c.get("type"),
                     tuple(c["header"]),
                     tuple((m["text"], m["to"]) for m in c.get("map", [])),
+                    c.get("skip", False),
                 )
                 for c in t["columns"]
             ),
@@ -315,6 +344,18 @@ def _check(profile: Profile) -> None:
             raise ProfileError(f"Field '{f.key}' repeats, which a period cannot.")
         if f.zero_in_sums and f.type != "money":
             raise ProfileError(f"Field '{f.key}' counts as zero in a sum, but is not money.")
+        if f.type != "money":
+            for name, used in (
+                ("in_sentence", f.pair == "in_sentence"),
+                ("printed_negative", f.printed_negative),
+                ("nth", f.nth is not None),
+            ):
+                if used:
+                    raise ProfileError(f"Field '{f.key}' uses {name}, which only money takes.")
+        if f.printed_negative and f.negative_ok:
+            raise ProfileError(
+                f"Field '{f.key}' is printed_negative and negative_ok, which contradict."
+            )
     by_key = {f.key: f for f in profile.fields}
     for s in profile.sums:
         for key in (s.total, *s.plus, *s.minus):
@@ -336,6 +377,8 @@ def _check_tables(profile: Profile, section_keys: set[str]) -> None:
             raise ProfileError(f"Table '{t.key}' names a section the profile does not have.")
         if len({c.key for c in t.columns}) != len(t.columns):
             raise ProfileError(f"Table '{t.key}' repeats a column key.")
+        if all(c.skip for c in t.columns):
+            raise ProfileError(f"Table '{t.key}' skips every column: it has nothing to read.")
         for c in t.columns:
             if c.map and c.type != "text":
                 raise ProfileError(f"Column '{c.key}' of table '{t.key}' maps text, not a figure.")
@@ -357,9 +400,18 @@ def to_json(profile: Profile) -> dict[str, Any]:
         }
         if f.section is not None:
             item["section"] = f.section
-        for flag in ("required", "absent_means_zero", "negative_ok", "repeats", "zero_in_sums"):
+        for flag in (
+            "required",
+            "absent_means_zero",
+            "negative_ok",
+            "printed_negative",
+            "repeats",
+            "zero_in_sums",
+        ):
             if getattr(f, flag):
                 item[flag] = True
+        if f.nth is not None:
+            item["nth"] = f.nth
         fields.append(item)
     out: dict[str, Any] = {
         "key": profile.key,
@@ -399,7 +451,7 @@ def _table_json(t: TableSpec) -> dict[str, Any]:
     item["columns"] = [
         {
             "key": c.key,
-            "type": c.type,
+            **({"skip": True} if c.skip else {"type": c.type}),
             "header": list(c.header),
             **({"map": [{"text": text, "to": to} for text, to in c.map]} if c.map else {}),
         }

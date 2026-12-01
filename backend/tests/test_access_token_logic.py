@@ -284,7 +284,7 @@ def test_the_profile_schema_is_a_copy_with_the_closed_vocabulary() -> None:
     schema = documents.profile_schema()
     assert schema["schema"]["required"][:3] == ["key", "version", "title"]
     vocabulary = schema["vocabulary"]
-    assert vocabulary["pairs"] == ["same_row", "next_line"]
+    assert vocabulary["pairs"] == ["same_row", "next_line", "in_sentence"]
     assert vocabulary["column_types"] == ["text", "money", "decimal", "percent"]
     assert vocabulary["max_digit_run"] == 6
     schema["schema"]["required"].clear()  # a caller cannot change what the app validates with

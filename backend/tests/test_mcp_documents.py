@@ -160,7 +160,7 @@ def test_the_words_of_the_super_statement_come_with_positions_money_kept_and_num
     lines = {" ".join(w[0] for w in line["words"]): line for line in page["lines"]}
     assert "Opening balance $100,000.00" in lines  # money is kept
     # "Sample" is part of a Member's name in the household, so it is masked wherever it appears
-    assert "****** Growth Option 12,500.250000 $2.480000 $31,000.62" in lines
+    assert "****** Growth Option 12,500.250000 $2.480000 $31,000.62 20%" in lines
     line = lines["Opening balance $100,000.00"]
     assert line["top"] < line["bottom"]
     assert all(0 <= x0 < x1 for _, x0, x1 in line["words"])

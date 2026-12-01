@@ -290,7 +290,7 @@ def test_the_tools_answer_with_targets_row_groups_the_schema_and_profiles(
     assert columns["name"]["type"] == "text" and columns["value"]["type"] == "money"
     assert options["checks"], "the row checks and their tolerances are shown"
     schema = call(client, token, "get_profile_schema")
-    assert schema["vocabulary"]["pairs"] == ["same_row", "next_line"]
+    assert schema["vocabulary"]["pairs"] == ["same_row", "next_line", "in_sentence"]
     assert "fields" in schema["schema"]["properties"]
     profiles = call(client, token, "list_profiles")["profiles"]
     shipped = next(p for p in profiles if p["source"] == "shipped")

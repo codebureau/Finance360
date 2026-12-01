@@ -5933,7 +5933,7 @@ export interface components {
             key: string;
             /**
              * Reason
-             * @description 'label_not_found', 'ambiguous', 'no_value', 'section_not_found', 'not_an_amount', 'not_a_year', 'not_a_date', 'negative' or 'too_long'.
+             * @description 'label_not_found', 'ambiguous', 'no_value', 'section_not_found', 'not_an_amount', 'not_a_year', 'not_a_date', 'negative', 'not_negative', 'too_few_figures' or 'too_long'.
              */
             reason: string;
             /** Required */
@@ -6379,10 +6379,15 @@ export interface components {
              */
             mapped: number;
             /**
-             * Type
-             * @description 'text', 'money', 'decimal' or 'percent'.
+             * Skip
+             * @description The column is located and read past, never filled.
              */
-            type: string;
+            skip: boolean;
+            /**
+             * Type
+             * @description 'text', 'money', 'decimal' or 'percent'; null for a skipped column.
+             */
+            type: string | null;
         };
         /** ProfileDetailOut */
         ProfileDetailOut: {
@@ -6484,10 +6489,20 @@ export interface components {
             /** Negative Ok */
             negative_ok: boolean;
             /**
+             * Nth
+             * @description Which figure after the label is taken (null: the first).
+             */
+            nth: number | null;
+            /**
              * Pair
              * @description How its value is found beside the label.
              */
             pair: string;
+            /**
+             * Printed Negative
+             * @description Printed negative; the form holds it positive.
+             */
+            printed_negative: boolean;
             /**
              * Repeats
              * @description The label may repeat: every row is read and added up.

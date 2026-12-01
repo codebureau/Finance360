@@ -61,7 +61,8 @@ class NotFoundOut(BaseModel):
     key: str
     reason: str = Field(
         description="'label_not_found', 'ambiguous', 'no_value', 'section_not_found', "
-        "'not_an_amount', 'not_a_year', 'not_a_date', 'negative' or 'too_long'."
+        "'not_an_amount', 'not_a_year', 'not_a_date', 'negative', 'not_negative', "
+        "'too_few_figures' or 'too_long'."
     )
     required: bool
 

@@ -79,7 +79,7 @@ export function ProfileDefinition({ profile }: { profile: ProfileDetail }) {
                 <li key={t.key}>
                   <span className="font-medium">{groupName(t.key)}</span>
                   {t.required && <span className="text-muted-foreground"> (required)</span>}: header with{" "}
-                  {t.columns.map((c) => `${columnName(c.key)} (${c.header.join(" / ")})`).join(", ")}
+                  {t.columns.map((c) => (c.skip ? `${c.header.join(" / ")} (not read)` : `${columnName(c.key)} (${c.header.join(" / ")})`)).join(", ")}
                   {t.end.length > 0 && <>; ends at {t.end.map((e) => `"${e}"`).join(", ")}</>}.
                 </li>
               ))}

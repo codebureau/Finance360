@@ -86,11 +86,12 @@ def test_the_fixtures_super_profile_is_a_proposed_profile_that_reads_its_pdf(
         "options_section",
     )
     assert table["end"] == ["Total investment"]
-    assert [(c["key"], c["type"]) for c in table["columns"]] == [
-        ("name", "text"),
-        ("units", "decimal"),
-        ("unit_price", "decimal"),
-        ("value", "money"),
+    assert [(c["key"], c["type"], c["skip"]) for c in table["columns"]] == [
+        ("name", "text", False),
+        ("units", "decimal", False),
+        ("unit_price", "decimal", False),
+        ("value", "money", False),
+        ("future_strategy", None, True),
     ]
     assert detail["sums"][0]["minus"] == ["withdrawals"]
     assert json.loads(detail["profile_json"])["tables"][0]["key"] == "options"
@@ -116,7 +117,7 @@ def test_the_review_screen_reads_the_rows_live_with_a_check_and_its_residual(
     assert (first["value"]["kind"], first["value"]["value"]) == ("money", "31000.62")
     assert first["value"]["found"] is True and first["value"]["reason"] is None
     table = reading["tables"][0]
-    assert (table["status"], table["skipped_lines"], table["crosses_page"]) == ("read", 0, False)
+    assert (table["status"], table["skipped_lines"], table["crosses_page"]) == ("read", 2, False)
     assert [r["page"] for r in table["rows"]] == [1, 1, 1, 1]
     [rows_check] = [c for c in reading["checks"] if c["kind"] == "rows"]
     assert (rows_check["status"], rows_check["residual"], rows_check["tolerance"]) == (
