@@ -208,7 +208,8 @@ _Avoid_: Import summary, Report
 **Table**:
 The construct in a Document profile that finds a header line in a document and reads one row per line
 beneath it, each cell paired to its column by position, into one Row group of the Fill target. A row it
-cannot read in full is reported and left to type, never guessed (ADR-0034).
+cannot read in full is reported and left to type, never guessed (ADR-0034). A column the form does not
+take is marked `skip`: located and read past, never filled (ADR-0035).
 _Avoid_: Grid, Repeating section
 
 **Row group**:
