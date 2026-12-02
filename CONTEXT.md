@@ -176,8 +176,12 @@ masked unless the owner reveals it. An Importer's file reference resolves to an 
 _Avoid_: Account number (on its own), Credential
 
 **Import profile**:
-A confirmed, saved mapping, typically first proposed by AI for an unrecognised file. It makes later
-Imports of that format deterministic.
+A saved description of one layout of a column file (CSV): how its header is recognised, which column
+holds which field, the date formats, how the amount is printed, a closed mapping of its Type wording to the
+target's kinds, and which rows to skip. Reading with it is deterministic and needs no code. It names one
+Import target, may be shipped or saved in the instance once the owner activates it, and is proposed by
+Claude Code over MCP or confirmed by the owner, never read by a model (ADR-0036, ADR-0027). The counterpart of a
+Document profile for column files.
 _Avoid_: Template, Mapping (on its own)
 
 **Document profile**:
@@ -456,6 +460,13 @@ _Avoid_: Attachment, Upload, File (on its own)
 The association of one Library document with one record (an Account, a Super statement, a Tax record, ...).
 Records of any kind register to be linkable; a link follows a corrected record to its current version.
 _Avoid_: Attachment, Reference
+
+**Import target**:
+What an Import profile can fill: canonical Transactions on one Stream, registered once with the closed kinds
+a profile may map to, each kind's expected sign, the fields it needs, whether its Transactions may
+derive a balance, and whether a Description is kept. The counterpart of a Fill target for column files; a new layout for an existing target needs
+no code (ADR-0036).
+_Avoid_: Template, Destination
 
 **Fill target**:
 A form that a Reading can fill (the income statement, the Super statement, an Instrument's Exposure profile), registered once with its

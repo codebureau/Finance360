@@ -3,6 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-10-19
 **Issue:** — (epic: M2 Investment platform import)
+**Amended by ADR-0036:** section 2's cash Stream kinds gain five super kinds; section 5b's `config` for the generic column-file Importer names an Import profile.
 
 ## Context
 
