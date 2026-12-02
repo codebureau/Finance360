@@ -70,3 +70,4 @@ Superseding is explicit: the new ADR names what it supersedes, and the old one's
 | [0032](0032-questions-readiness-ask-prompts-and-answer-ratings.md) | Questions as the navigation spine: readiness, the next step, Ask prompts and Answer ratings | Proposed |
 | [0033](0033-notices-recent-changes.md) | Notices: a small stored record of what a write moved, kept as Recent changes | Accepted |
 | [0034](0034-document-profile-tables-and-fill-targets-with-rows.md) | Document profile tables, and Fill targets that take rows | Accepted |
+| [0036](0036-import-profiles-and-import-targets.md) | Import profiles and Import targets: reading a column file as data | Proposed |
