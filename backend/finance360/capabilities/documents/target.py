@@ -8,6 +8,7 @@ validates them; the capability that owns a form declares the data and ``main.py`
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 
@@ -58,6 +59,14 @@ class RowGroup:
     checks: tuple[RowCheck, ...] = ()
 
 
+#: What a target's field checks return, one per check that applies: ``(name, agrees, message,
+#: fields)``. A plain tuple, so the owning Capability needs no import from here.
+FieldCheckResult = tuple[str, bool, str, tuple[str, ...]]
+#: ``(found amounts in minor units by field key, currency) -> results``: the checks the form itself
+#: shows over its amounts (a Super statement's roll and outflow breakdown), run on a Reading.
+FieldChecks = Callable[[Mapping[str, int], str], Sequence[FieldCheckResult]]
+
+
 @dataclass(frozen=True)
 class FillTarget:
     #: Such as ``tax.income_statement``: what a profile's ``target`` names.
@@ -70,3 +79,6 @@ class FillTarget:
     link_kind: str
     #: The repeated rows the form takes (a Super statement's Investment options).
     row_groups: tuple[RowGroup, ...] = ()
+    #: The form's own checks over its amounts, so a Reading is judged as the form will judge it.
+    #: Owned by the target like a row check: a profile cannot loosen or skip one.
+    field_checks: FieldChecks | None = None

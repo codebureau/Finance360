@@ -139,7 +139,7 @@ Four tools work on a Library document:
   with no text and an id that is not in the Library.
 - `test_profile` takes a draft profile (the JSON) and a document id and returns how the profile
   reads that document: the outcome, each figure found or not (page, the label that matched, the
-  value), each check and each table's rows (counts, pages and numeric cells only, never a text
+  value), each check (the profile's sums, the row checks and the Fill target's own checks, the ones the form shows, such as a Super statement's outflow breakdown against withdrawals) and each table's rows (counts, pages and numeric cells only, never a text
   cell's wording), and any other profile that also claims the document. It reads the real document
   on the server, so masking never changes the result, and it stores nothing. A profile that is not
   valid is refused with what is wrong.
@@ -160,8 +160,18 @@ read:
   `1/2/2026`, which are kept by their shape: a one or two digit day and month, then a two or four
   digit year) and financial years (`2026-27`) are kept, because the profile needs them.
 
-Masking cannot catch a name Finance360 does not hold, such as an employer or an address. Read only
-the pages the profile needs, and do not read a document you would not send to that provider.
+Masking also hides a Member's name in a longer or shorter form (a held "Sam Citizen" hides "Samuel
+Citizen": each part of 3 or more characters, and a longer given name when the rest of the name
+follows it, so "Annual" is never hidden for a held "Ann"), an institution's name with or without
+"Fund", "Super", "Superannuation", "Pty", "Ltd" or "Limited" (never those words alone, and a one-word
+name like "Example" of "Example Super" only with one of them after it), and a digit run split across
+a line break. `list_library_documents` masks file
+names the same way (its `name` filter still matches the stored name, on the server).
+
+Masking cannot catch a name Finance360 does not hold, such as an employer or an address. **A
+contributions list repeats the employer's name on every line, and it is not masked**, so it reaches
+the provider once for each line. Read only the pages the profile needs, and do not read a document
+you would not send to that provider.
 
 ## Proposing a profile
 

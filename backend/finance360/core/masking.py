@@ -5,7 +5,13 @@ length, so word positions on the page still line up and a reader can see that so
 
 * an e-mail address, a name (Household, Member, Account, institution; whole words, case-insensitive,
   longest first) and an Account identifier (whitespace and ``-`` ignored)      -> ``*`` for each
-  character, spaces kept
+  character, spaces kept. Two kinds of name also hide their variants (issue #149):
+  a **person** name by each token of 3 or more characters, and a longer given name followed by the
+  rest of the name ("Samuel Citizen" for a held "Sam Citizen"; "Annual" alone is never hidden);
+  an **institution** name with or without a closed list of generic suffixes (``GENERIC_SUFFIXES``:
+  "Example Super" also hides "Example Super Fund Pty Ltd" and "Example Fund", but a one-word core
+  like "Example" is hidden alone only when the held name is just that word). A generic word is never
+  masked on its own unless a held name is exactly that word, so a "Super" or "Fund" label survives
 * an ABN, a TFN or any run of six or more digits that is not money, in one run or split by single
   spaces, dashes or slashes (an account, member or reference number, a BSB and account number,
   ``123/456/789``)                                                              -> ``#`` for each
@@ -14,7 +20,8 @@ length, so word positions on the page still line up and a reader can see that so
   (``2026-11-06``; ``31/12/2025``, ``31/12/25`` and ``1/2/2026``, which are digits split by
   slashes as well, so they are protected by shape: a day and a month of one or two digits, then a
   two or four digit year) and a financial year (``2026-27``). ``.`` and ``,`` never join digits
-  into a run: they make money.
+  into a run: they make money. A run at the end of one line and one at the start of the next are
+  one run (``mask_lines``).
 
 Money is kept because a draft profile needs the figures to be right; masking is irreversible and not
 tokenised. A name that is not in the vocabulary cannot be caught: that is said where this is used.
@@ -25,7 +32,7 @@ The digit-run, date and name patterns are the AI redaction's (``core.figures``, 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Iterable, Sequence
 
 from finance360.core.figures import DIGITS, ISO_DATE, SLASH_DATE
 
@@ -49,6 +56,17 @@ _TFN = r"\d{3}[ \t-]{0,3}\d{3}[ \t-]{0,3}\d{2,3}"
 _NUMBERS = re.compile(rf"(?<!\d)(?:{_ABN}|{_TFN})(?!\d)|{DIGITS}")
 _EMAIL = re.compile(EMAIL)
 
+#: The generic words an institution name may gain or lose (a statement says "Example Super Fund Pty
+#: Ltd" for a held "Example Super"). Closed: nothing outside it is guessed at.
+GENERIC_SUFFIXES = ("Fund", "Super", "Superannuation", "Pty", "Ltd", "Limited")
+#: A name part shorter than this ("Al") would mangle ordinary words, so it is not masked alone.
+MIN_NAME_TOKEN = 3
+
+_GENERIC = {w.casefold() for w in GENERIC_SUFFIXES}
+_SUFFIX = r"(?:\s+(?:" + "|".join(sorted(GENERIC_SUFFIXES, key=len, reverse=True)) + r")\.?)"
+_SUFFIX_RUN = _SUFFIX + "*"
+_SUFFIX_RUN_ONE_OR_MORE = _SUFFIX + "+"
+
 _BLANK = "\x00"  # stands in for text already dealt with, so a digit run cannot span it
 
 
@@ -71,20 +89,73 @@ def _blank(scan: list[str], spans: Iterable[tuple[int, int]]) -> None:
         scan[start:end] = _BLANK * (end - start)
 
 
-class Masker:
-    """Masks text with one set of names. Build it once per call; it holds no state between texts."""
+def person_pattern(text: str) -> str:
+    """A person's name: the whole name, and its first token (the given name) with any letters
+    after it **when the rest of the name follows**, so "Sam Citizen" also hides "Samuel Citizen"
+    but a held "Ann" never hides "Annual" on its own."""
+    tokens = text.split()
+    first = tokens[0]
+    body = name_pattern(text)
+    if len(first) >= MIN_NAME_TOKEN and len(tokens) > 1:
+        body += rf"|{re.escape(first)}[A-Za-z]*\s+{name_pattern(' '.join(tokens[1:]))}"
+    return body
 
-    def __init__(self, names: Iterable[str] = (), identifiers: Iterable[str] = ()) -> None:
-        self._names = self._compile(names, name_pattern)
-        self._identifiers = self._compile(identifiers, identifier_pattern)
+
+def institution_pattern(text: str) -> str:
+    """An institution's name as held, and the same name with generic suffixes added or removed.
+    Held "Example Trust Super Fund" hides "Example Trust", "Example Trust Super" and "Example Trust
+    Limited". A one-word core ("Example" of "Example Super") is hidden only with a suffix after it,
+    so a held "Australian Super" never hides "Australian" on its own. A name made only of generic
+    words is not expanded."""
+    tokens = text.split()
+    core = list(tokens)
+    while core and core[-1].casefold() in _GENERIC:
+        core.pop()
+    if not core:
+        return name_pattern(text)
+    if len(core) == 1:
+        run = _SUFFIX_RUN if len(tokens) == 1 else _SUFFIX_RUN_ONE_OR_MORE
+        return name_pattern(core[0]) + run
+    return name_pattern(" ".join(core)) + _SUFFIX_RUN
+
+
+def _tokens(texts: Iterable[str]) -> set[str]:
+    """Each part of 3 or more characters of each name, kept whole."""
+    return {t for text in texts for t in text.split() if len(t) >= MIN_NAME_TOKEN}
+
+
+class Masker:
+    """Masks text with one set of names. Build it once per call; it holds no state between texts.
+
+    ``names`` are hidden exactly, ``people`` (Member names) by whole name, by each token and by a
+    given-name prefix, ``institutions`` with generic suffixes added or removed."""
+
+    def __init__(
+        self,
+        names: Iterable[str] = (),
+        identifiers: Iterable[str] = (),
+        *,
+        people: Iterable[str] = (),
+        institutions: Iterable[str] = (),
+    ) -> None:
+        people = [p for p in people if p and p.strip()]
+        self._names = self._compile(
+            [
+                *((t, name_pattern(t)) for t in names),
+                *((t, person_pattern(t)) for t in people),
+                *((t, name_pattern(t)) for t in _tokens(people)),
+                *((t, institution_pattern(t)) for t in institutions),
+            ]
+        )
+        self._identifiers = self._compile((t, identifier_pattern(t)) for t in identifiers)
 
     @staticmethod
-    def _compile(texts: Iterable[str], body: Callable[[str], str]) -> re.Pattern[str] | None:
-        clean = {" ".join(t.split()) for t in texts if t and t.strip()}
+    def _compile(items: Iterable[tuple[str, str]]) -> re.Pattern[str] | None:
+        clean = {" ".join(t.split()): body for t, body in items if t and t.strip()}
         if not clean:
             return None
         parts = [
-            f"(?<![{WORD}]){body(t)}(?![{WORD}])"  # longest first, so the whole name wins
+            f"(?<![{WORD}])(?:{clean[t]})(?![{WORD}])"  # longest first, so the whole name wins
             for t in sorted(clean, key=len, reverse=True)
         ]
         return re.compile("|".join(parts), re.IGNORECASE)
@@ -110,14 +181,18 @@ class Masker:
                     out[i] = DIGIT_MASK
         return "".join(out)
 
-    def mask_words(self, words: Sequence[str]) -> list[str]:
-        """Each word masked as part of the line it sits in (words joined by single spaces), so a
-        number split across words (an ABN in four groups) or a name over two words is still caught.
-        Every word keeps its length."""
-        masked = self.mask(" ".join(words))
-        out: list[str] = []
+    def mask_lines(self, lines: Sequence[Sequence[str]]) -> list[list[str]]:
+        """Each word masked as part of the text it sits in (words joined by single spaces, lines
+        too), so a number split across words (an ABN in four groups) or across a line break, or a
+        name over two words, is still caught. Every word keeps its length."""
+        flat = [w for line in lines for w in line]
+        masked = self.mask(" ".join(flat))
+        out: list[list[str]] = []
         position = 0
-        for word in words:
-            out.append(masked[position : position + len(word)])
-            position += len(word) + 1
+        for line in lines:
+            row: list[str] = []
+            for word in line:
+                row.append(masked[position : position + len(word)])
+                position += len(word) + 1
+            out.append(row)
         return out

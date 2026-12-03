@@ -11,6 +11,7 @@ What it returns is the raw text beside each label. Only ``checks`` turns text in
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from finance360.capabilities.documents import reading as r
@@ -24,6 +25,7 @@ from finance360.capabilities.documents.profile import (
     TableSpec,
 )
 from finance360.capabilities.documents.text import normalise, tokens
+from finance360.core.figures import DATE_LIKE
 
 #: A word that is only the start of an amount, which the next word completes.
 _PREFIXES = frozenset({"$", "-", "(", "($", "-$", "$-"})
@@ -135,13 +137,46 @@ def _candidate(words: list[str], kind: str) -> str:
 _SENTENCE_MARKS = ".,;"
 
 
+#: Month names, in full and abbreviated, for a date written in words (``30 June 2026``).
+_MONTHS = frozenset(
+    "january february march april may june july august september october november december "
+    "jan feb mar apr jun jul aug sep sept oct nov dec".split()
+)
+_DAY = re.compile(r"\d{1,2}(?:st|nd|rd|th)?,?", re.IGNORECASE)
+_YEAR = re.compile(r"\d{4}")
+
+
+def _date_words(words: list[str]) -> set[int]:
+    """The positions of words that are part of a date, which is never a figure: a date in the
+    shapes masking keeps (``30/06/2026``, ``2026-06-30``) and a day, month name and year written
+    as words (``30 June 2026``, ``1 Jul 2025``; a month with just one of them, ``June 2026``, too).
+    """
+    skip: set[int] = set()
+    for i, word in enumerate(words):
+        bare = word.rstrip(_SENTENCE_MARKS)
+        if DATE_LIKE.fullmatch(bare):
+            skip.add(i)
+        elif bare.casefold() in _MONTHS:
+            skip.add(i)
+            if i > 0 and _DAY.fullmatch(words[i - 1]):
+                skip.add(i - 1)
+            if i + 1 < len(words) and _YEAR.fullmatch(words[i + 1].rstrip(_SENTENCE_MARKS)):
+                skip.add(i + 1)
+    return skip
+
+
 def _figures(words: list[str], *, sentence: bool) -> list[str]:
     """The figures among the words, in order: a word that parses as an amount, with a lone prefix
-    word (``$``, ``-``, ``(``) joined to the next. Words that are not figures are skipped. In a
-    sentence, one trailing ``.``, ``,`` or ``;`` is dropped before the amount is parsed."""
+    word (``$``, ``-``, ``(``) joined to the next. Words that are not figures are skipped, and so
+    are the words of a date (``30 June 2026``). In a sentence, one trailing ``.``, ``,`` or ``;``
+    is dropped before the amount is parsed."""
+    dates = _date_words(words)
     found: list[str] = []
     i = 0
     while i < len(words):
+        if i in dates:
+            i += 1
+            continue
         for width in (2, 1) if words[i] in _PREFIXES else (1,):
             candidate = "".join(words[i : i + width])
             if sentence and candidate[-1:] in _SENTENCE_MARKS and len(candidate) > 1:

@@ -26,8 +26,11 @@ Say, in your own words, before the first `read_document_words` call, and wait fo
 - **Where:** from the owner's Finance360 instance to this session, then to the provider.
 - **What masking does and does not do:** runs of six or more digits that are not money become `#`
   (also when split by single spaces, dashes or slashes); names and e-mail addresses Finance360 holds
-  become `*`. Money, dates and financial years stay. A name Finance360 does not hold (an employer, an
-  address) is **not** masked.
+  become `*`, and so do a Member's name in a longer or shorter form and an institution's name with or
+  without "Fund", "Super" or "Pty Ltd". Money, dates and financial years stay. A name Finance360 does
+  not hold (an employer, an address) is **not** masked: a contributions list repeats the employer's
+  name on every line, so it goes to the provider each time. File names from the listing are masked the
+  same way.
 - **That a long iteration uses their plan's allowance.**
 
 Read only the pages the profile needs, one to three at a time (five at most).

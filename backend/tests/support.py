@@ -189,6 +189,7 @@ def register_declared_target(fill: Any) -> None:
             fields=tuple(document_registry.TargetField(k, t) for k, t in fill.FIELDS),
             has_period=fill.HAS_PERIOD,
             link_kind=fill.LINK_KIND,
+            field_checks=getattr(fill, "FIELD_CHECKS", None),
             row_groups=tuple(
                 document_registry.RowGroup(
                     g.key,

@@ -13,6 +13,8 @@ from sqlalchemy.orm import Session
 
 from finance360.capabilities.ai import caps, providers, vocabulary
 from finance360.capabilities.ai import log as ai_log
+from finance360.capabilities.ai.redact import ENTITY as ENTITY
+from finance360.capabilities.ai.redact import MEMBER as MEMBER
 from finance360.capabilities.ai.redact import NUMBER as NUMBER
 from finance360.capabilities.ai.redact import Vocabulary as Vocabulary
 from finance360.core.ai_settings import AiSettings

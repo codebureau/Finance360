@@ -210,3 +210,76 @@ def test_property_the_readings_checks_agree_with_the_forms_own(
     assert (options.status == r.AGREE) == form["options"]
     # The residual is the exact difference from closing, and never absorbed into a row.
     assert options.residual == sum(option_values) - closing
+
+
+# --- the target's own checks run on a Reading (issue #149) -------------------------------------
+
+#: A profile that reads withdrawals and only one of its parts, and has no sum of its own.
+PARTIAL_BREAKDOWN = {
+    "key": "partial-breakdown",
+    "version": 1,
+    "title": "Partial breakdown",
+    "target": TARGET,
+    "claim": ["Sample statement"],
+    "fields": [
+        {"key": "withdrawals", "type": "money", "labels": ["Withdrawals"], "pair": "same_row"},
+        {
+            "key": "insurance_premiums",
+            "type": "money",
+            "labels": ["Insurance premiums"],
+            "pair": "same_row",
+        },
+    ],
+}
+
+
+def _read_partial(text: str) -> r.Reading:
+    register_super_statement_target()
+    try:
+        return _read_with(PARTIAL_BREAKDOWN, text)
+    finally:
+        registry.unregister_target(TARGET)
+
+
+def _read_with(raw: dict[str, Any], text: str | bytes) -> r.Reading:
+    document = loader.load_pdf(text) if isinstance(text, bytes) else loader.load_text(text)
+    return service.read_with_profile(document, load_profile(raw))
+
+
+def test_a_profile_that_reads_withdrawals_and_only_some_parts_is_not_ok() -> None:
+    reading = _read_partial("Sample statement\nWithdrawals $1,000.00\nInsurance premiums $120.00\n")
+    outflows = [c for c in reading.checks if c.kind == "target"]
+    assert [(c.status, c.fields) for c in outflows] == [
+        (r.DISAGREE, ("withdrawals", "insurance_premiums"))
+    ]
+    assert "outflow breakdown" in outflows[0].message and "$" not in outflows[0].message
+    assert "AUD 120.00" in outflows[0].message and "AUD 1000.00" in outflows[0].message
+    assert reading.outcome == r.WARNINGS  # it was ok before the form's own checks were run
+
+
+def test_the_same_profile_is_ok_when_the_parts_add_up_to_withdrawals() -> None:
+    reading = _read_partial("Sample statement\nWithdrawals $120.00\nInsurance premiums $120.00\n")
+    assert [c.status for c in reading.checks if c.kind == "target"] == [r.AGREE]
+    assert reading.outcome == r.OK
+
+
+def test_a_profile_that_reads_withdrawals_and_none_of_its_parts_has_no_outflow_check() -> None:
+    """The form shows "No outflow breakdown was entered" then, which is not a warning."""
+    raw = {**PARTIAL_BREAKDOWN, "fields": PARTIAL_BREAKDOWN["fields"][:1]}
+    register_super_statement_target()
+    try:
+        reading = _read_with(raw, "Sample statement\nWithdrawals $1,000.00\n")
+    finally:
+        registry.unregister_target(TARGET)
+    assert [c for c in reading.checks if c.kind == "target"] == []
+    assert reading.outcome == r.OK
+
+
+def test_the_sample_profile_still_reads_ok_with_its_target_checks_agreeing() -> None:
+    register_super_statement_target()
+    try:
+        reading = _read_with(PROFILE_JSON, PDF.read_bytes())
+    finally:
+        registry.unregister_target(TARGET)
+    assert reading.outcome in (r.OK, r.WARNINGS)
+    assert {c.status for c in reading.checks if c.kind == "target"} == {r.AGREE}

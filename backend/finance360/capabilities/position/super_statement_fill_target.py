@@ -13,10 +13,16 @@ form from a Reading is a later slice.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import NamedTuple
 
 from finance360.capabilities.position.link_kinds import STATEMENT_KEY as LINK_KIND
-from finance360.capabilities.position.super_statements import OPTION_TOLERANCE_MINOR
+from finance360.capabilities.position.super_statements import (
+    OPTION_TOLERANCE_MINOR,
+    OUTFLOW_PARTS,
+    evaluate_checks,
+    outflow_parts_total,
+)
 from finance360.core.models.super_statement import AMOUNTS, UNITS_SCALE
 from finance360.core.price import PRICE_SCALE
 
@@ -74,4 +80,35 @@ ROW_GROUPS = (
     ),
 )
 
-__all__ = ["FIELDS", "HAS_PERIOD", "KEY", "LINK_KIND", "ROW_GROUPS", "TITLE"]
+_ROLL = ("opening", "contributions_in", "investment_returns", "withdrawals", "closing")
+_OUTFLOWS = ("withdrawals", *OUTFLOW_PARTS)
+
+
+def field_checks(
+    amounts: Mapping[str, int], currency: str
+) -> list[tuple[str, bool, str, tuple[str, ...]]]:
+    """The form's own checks over the amounts a Reading found: the balance roll (when all five of
+    its amounts are stated) and the outflow breakdown (withdrawals and a part stated).
+    The same code the form runs on save (``evaluate_checks``), so a profile that would leave the
+    form showing a warning says so when tested. Each is ``(name, agrees, message, fields)``."""
+    named = {name: amounts.get(name) for name in AMOUNTS}
+    by_name = {c.name: c for c in evaluate_checks(named, (), currency)}
+    wanted: list[tuple[str, tuple[str, ...]]] = []
+    if all(k in amounts for k in _ROLL):
+        wanted.append(("roll", _ROLL))
+    if "withdrawals" in amounts and outflow_parts_total(named) is not None:
+        wanted.append(("outflows", ("withdrawals", *(k for k in OUTFLOW_PARTS if k in amounts))))
+    return [(n, by_name[n].status == "ok", by_name[n].message, fields) for n, fields in wanted]
+
+
+FIELD_CHECKS = field_checks
+
+__all__ = [
+    "FIELDS",
+    "FIELD_CHECKS",
+    "HAS_PERIOD",
+    "KEY",
+    "LINK_KIND",
+    "ROW_GROUPS",
+    "TITLE",
+]

@@ -78,7 +78,7 @@ def test_golden_masking(said: str, left: str) -> None:
 
 def test_a_name_over_two_words_and_a_number_split_over_words_are_both_masked() -> None:
     words = ["ABN", "12", "345", "678", "901", "for", "Alex", "Sample", "$1,200.00"]
-    assert MASKER.mask_words(words) == [
+    assert MASKER.mask_lines([words])[0] == [
         "ABN",
         "##",
         "###",
@@ -93,7 +93,7 @@ def test_a_name_over_two_words_and_a_number_split_over_words_are_both_masked() -
 
 def test_every_word_keeps_its_length_so_positions_still_line_up() -> None:
     words = ["Alex", "Sample", "987654321", "$5.00"]
-    assert [len(w) for w in MASKER.mask_words(words)] == [len(w) for w in words]
+    assert [len(w) for w in MASKER.mask_lines([words])[0]] == [len(w) for w in words]
 
 
 def test_an_empty_vocabulary_still_masks_numbers_and_email() -> None:
@@ -143,7 +143,7 @@ def test_masking_keeps_the_length_changes_only_digits_and_letters_and_is_idempot
 
 @given(st.lists(st.text(alphabet="0123456789abc$,.", min_size=1, max_size=8), max_size=8))
 def test_words_keep_their_lengths_whatever_they_hold(words: list[str]) -> None:
-    out = MASKER.mask_words(words)
+    out = MASKER.mask_lines([words])[0]
     assert [len(w) for w in out] == [len(w) for w in words]
 
 
@@ -171,3 +171,113 @@ def test_three_groups_of_three_digits_split_by_slashes_are_always_masked(
     a: int, b: int, c: int
 ) -> None:
     assert MASKER.mask(f"Ref {a}/{b}/{c}") == "Ref ###/###/###"
+
+
+# --- name variants, institution suffixes and numbers over a line break (issue #149) -------------
+
+PEOPLE = Masker(people=["Sam Citizen"])
+FUND = Masker(institutions=["Example Super"])
+LONG_FUND = Masker(institutions=["Example Super Fund Pty Ltd"])
+GENERIC_ONLY = Masker(institutions=["Super"])
+TWO_WORD_FUND = Masker(institutions=["Example Trust Super"])
+
+
+@pytest.mark.parametrize(
+    ("said", "left"),
+    [
+        ("Prepared for Samuel Citizen", "Prepared for ****** *******"),  # a longer given name
+        ("Prepared for Sam Citizen", "Prepared for *** *******"),
+        ("Dear Citizen,", "Dear *******,"),  # a family name alone
+        ("Dear SAM", "Dear ***"),
+        ("Dear Sammy Citizens", "Dear Sammy Citizens"),  # a longer form needs the family name
+        ("Samantha's statement", "Samantha's statement"),  # a longer given name alone stays
+        (
+            "Ordinary labels stay: Statement of Account",
+            "Ordinary labels stay: Statement of Account",
+        ),
+        ("Sa is too short", "Sa is too short"),
+    ],
+)
+def test_a_held_person_masks_by_token_and_by_a_longer_given_name(said: str, left: str) -> None:
+    assert PEOPLE.mask(said) == left
+
+
+def test_a_given_name_prefix_never_masks_an_ordinary_word_on_its_own() -> None:
+    held = Masker(people=["Ann Citizen"])
+    assert (
+        held.mask("Annual statement for Annette Citizen") == "Annual statement for ******* *******"
+    )
+    assert held.mask("Dear Ann") == "Dear ***"
+    assert Masker(people=["Sam"]).mask("Sample Samuel Sam") == "Sample Samuel ***"
+
+
+def test_a_part_under_three_characters_is_not_masked_alone() -> None:
+    assert (
+        Masker(people=["Al Jones"]).mask("Al Albany Jones, Al Jones") == "Al Albany *****, ** *****"
+    )
+
+
+def test_a_held_longer_given_name_still_masks_the_family_name_of_a_shorter_printed_one() -> None:
+    held = Masker(people=["Samuel Citizen"])
+    assert held.mask("Sam Citizen") == "Sam *******"  # a known gap: "Sam" for a held "Samuel"
+    assert held.mask("Samuel Citizen") == "****** *******"
+
+
+@pytest.mark.parametrize(
+    ("masker", "said", "left"),
+    [
+        (FUND, "Example Super", "******* *****"),
+        (FUND, "Example Super Fund", "******* ***** ****"),
+        (FUND, "Example Super Fund Pty Ltd", "******* ***** **** *** ***"),
+        (FUND, "Example Super Pty. Ltd.", "******* ***** **** ****"),
+        (FUND, "Example Superannuation Limited", "******* ************** *******"),
+        (FUND, "Example Fund", "******* ****"),  # a suffix swapped
+        (FUND, "Example", "Example"),  # a one-word core needs a suffix after it
+        (
+            Masker(institutions=["Australian Super"]),
+            "Australian Government",
+            "Australian Government",
+        ),
+        (Masker(institutions=["Example"]), "Example", "*******"),  # held as just that word
+        (TWO_WORD_FUND, "Example Trust", "******* *****"),  # a core of two words masks alone
+        (TWO_WORD_FUND, "Example Trust Fund", "******* ***** ****"),
+        (LONG_FUND, "Example Super Fund Pty Ltd", "******* ***** **** *** ***"),
+        (LONG_FUND, "Example Super Fund", "******* ***** ****"),
+        (LONG_FUND, "Example Limited", "******* *******"),
+        (LONG_FUND, "Example", "Example"),
+        # a generic word on its own is a label, not the institution
+        (FUND, "Super balance", "Super balance"),
+        (FUND, "Fund details Super Fund", "Fund details Super Fund"),
+        (FUND, "Example Super Account", "******* ***** Account"),
+        (GENERIC_ONLY, "Super Fund balance", "***** Fund balance"),  # held as written, no expansion
+    ],
+)
+def test_an_institution_masks_with_generic_suffixes_added_or_removed(
+    masker: Masker, said: str, left: str
+) -> None:
+    assert masker.mask(said) == left
+
+
+def test_a_digit_run_over_a_line_break_is_one_run_when_together_they_reach_six() -> None:
+    lines = [["Member", "number", "1234"], ["567", "joined", "on", "31/12/2025"]]
+    assert MASKER.mask_lines(lines) == [
+        ["Member", "number", "####"],
+        ["###", "joined", "on", "31/12/2025"],
+    ]
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        [["Total", "123"], ["45", "units"]],  # only five digits together
+        [["Paid", "$1,234.00"], ["56789", "units"]],  # money is kept, and does not join
+        [["Balance", "99"], ["1,234.56"]],  # the next line starts with money
+    ],
+)
+def test_digits_over_a_line_break_that_do_not_make_a_run_stay(lines: list[list[str]]) -> None:
+    flat = [w for line in lines for w in line]
+    assert [w for line in MASKER.mask_lines(lines) for w in line] == flat
+
+
+def test_a_date_after_a_line_break_is_never_joined_to_a_trailing_number() -> None:
+    assert MASKER.mask_lines([["Page", "12"], ["31/12/2025"]]) == [["Page", "12"], ["31/12/2025"]]

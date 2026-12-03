@@ -123,6 +123,8 @@ def test_the_second_statement_differs_in_one_sum_and_only_that_one(profile: Prof
         ("sum", "closing", r.AGREE),
         ("sum", "withdrawals", r.DISAGREE),
         ("rows", "closing", r.AGREE),
+        ("target", "opening", r.AGREE),  # the form's own roll check
+        ("target", "withdrawals", r.DISAGREE),  # and its outflow check, which also disagrees
     ]
     assert [row.cells[3].value for row in reading.tables[0].rows] == [v for *_, v in EXPECTED]
 

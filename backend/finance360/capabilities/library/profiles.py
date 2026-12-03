@@ -127,8 +127,9 @@ def read_words(
     pages: tuple[int, ...],
     masker: Masker,
 ) -> WordsRead:
-    """The words of ``pages`` of ``document``, each line masked as one (so a number or a name
-    split over words is still caught), with positions. Reads the file; stores nothing."""
+    """The words of ``pages`` of ``document``, each page masked as one text (so a number or a name
+    split over words or a line break is still caught), with positions. Reads the file; stores
+    nothing."""
     loaded = _load_for_reading(session, data_dir, document)
     count = len(loaded.pages)
     if pages[-1] > count:
@@ -141,8 +142,10 @@ def read_words(
         if page.number not in pages:
             continue
         lines: list[LineRead] = []
-        for line in lines_of(page):
-            masked = masker.mask_words([w.text for w in line.words])
+        page_lines = lines_of(page)
+        # The whole page at once, so a number that runs over a line break is one run.
+        masked_lines = masker.mask_lines([[w.text for w in line.words] for line in page_lines])
+        for line, masked in zip(page_lines, masked_lines, strict=True):
             words += len(masked)
             lines.append(
                 LineRead(
