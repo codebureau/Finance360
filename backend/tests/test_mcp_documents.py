@@ -109,14 +109,15 @@ def test_the_library_lists_with_the_recognised_profile_and_no_text(
 ) -> None:
     ids = library_ids(started_household)
     out = call(started_household, token, "list_library_documents")
+    # "Sample" is a held Member's name, so the listing masks it in a file name
     by_name = {d["file_name"]: d for d in out["documents"]}
     assert out["total"] == len(out["documents"]) == 2
-    ato = by_name["ato_income_statement_sample.pdf"]
+    ato = by_name["ato_income_statement_******.pdf"]
     assert ato["id"] == ids["ato_income_statement_sample.pdf"]
     assert (ato["media_type"], ato["text_status"]) == ("application/pdf", "extracted")
     assert ato["profile_key"] == "ato-income-statement"  # a registered profile claims it
     assert (
-        by_name["super_statement_sample.pdf"]["profile_key"] is None
+        by_name["super_statement_******.pdf"]["profile_key"] is None
     )  # its profile is only proposed
     assert set(ato) == {
         "id",
@@ -135,7 +136,7 @@ def test_the_name_filter_matches_file_names_only_never_the_text(
 ) -> None:
     library_ids(started_household)
     named = call(started_household, token, "list_library_documents", name="SUPER_state")
-    assert [d["file_name"] for d in named["documents"]] == ["super_statement_sample.pdf"]
+    assert [d["file_name"] for d in named["documents"]] == ["super_statement_******.pdf"]
     assert named["total"] == 1
     # "Opening balance" is in the text of the statement but in no file name
     assert call(started_household, token, "list_library_documents", name="Opening balance") == {
@@ -144,6 +145,18 @@ def test_the_name_filter_matches_file_names_only_never_the_text(
     }
     one = call(started_household, token, "list_library_documents", limit=1)
     assert len(one["documents"]) == 1 and one["total"] == 2
+
+
+def test_a_listed_file_name_is_masked_but_the_filter_matches_the_stored_name(
+    started_household: TestClient, token: str
+) -> None:
+    add(started_household, "Alexander Sample_statement_9876543210.txt", b"words", "text/plain")
+    listed = call(started_household, token, "list_library_documents", name="9876543210")
+    # the stored name matched on the server; the name that leaves is masked (a longer given name of
+    # a held Member before the family name, and the digit run)
+    assert [d["file_name"] for d in listed["documents"]] == [
+        "********* ******_statement_##########.txt"
+    ]
 
 
 # --- read_document_words ----------------------------------------------------------------------

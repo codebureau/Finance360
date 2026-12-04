@@ -154,6 +154,38 @@
       "residual": 0,
       "tolerance": 4,
       "unit": "minor"
+    },
+    {
+      "kind": "target",
+      "status": "agree",
+      "fields": [
+        "opening",
+        "contributions_in",
+        "investment_returns",
+        "withdrawals",
+        "closing"
+      ],
+      "message": "The balance roll adds up to the closing balance.",
+      "assumed_zero": [],
+      "residual": null,
+      "tolerance": null,
+      "unit": null
+    },
+    {
+      "kind": "target",
+      "status": "agree",
+      "fields": [
+        "withdrawals",
+        "contributions_tax",
+        "fees_before_rebate",
+        "rebate",
+        "insurance_premiums"
+      ],
+      "message": "The outflow breakdown adds up to withdrawals.",
+      "assumed_zero": [],
+      "residual": null,
+      "tolerance": null,
+      "unit": null
     }
   ],
   "tables": [

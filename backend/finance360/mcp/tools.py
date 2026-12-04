@@ -44,7 +44,7 @@ from mcp.types import ToolAnnotations
 from sqlalchemy.orm import Session, sessionmaker
 
 from finance360.capabilities.ai import service as ai
-from finance360.capabilities.ai.service import NUMBER, Vocabulary
+from finance360.capabilities.ai.service import ENTITY, MEMBER, NUMBER, Vocabulary
 from finance360.capabilities.auth import service as auth
 from finance360.capabilities.documents import service as documents
 from finance360.capabilities.documents.service import (
@@ -201,10 +201,14 @@ class DocumentEntry:
     profile_key: str | None
 
 
-def document_entry(document: LibraryDocument, profile_key: str | None) -> DocumentEntry:
+def document_entry(
+    document: LibraryDocument, profile_key: str | None, masker: Masker | None = None
+) -> DocumentEntry:
+    """The listing line. A file name is masked like a document's words (held names, digit runs,
+    e-mail addresses); the stored name is what the ``name`` filter matches."""
     return DocumentEntry(
         document.id,
-        document.file_name,
+        document.file_name if masker is None else masker.mask(document.file_name),
         document.media_type,
         document.size_bytes,
         document.added_at.date().isoformat(),
@@ -232,10 +236,14 @@ def documents_out(entries: Sequence[DocumentEntry], total: int) -> dict[str, Any
 
 
 def masker_from(vocabulary: Vocabulary) -> Masker:
-    """The names the household holds (identifiers apart, which match with looser spacing)."""
+    """The names the household holds: Members as people (each part, a longer or shorter form of
+    the given name), institutions with generic suffixes added or removed, the rest as written;
+    identifiers apart, which match with looser spacing."""
     return Masker(
-        (text for kind, text in vocabulary.entries if kind != NUMBER),
+        (text for kind, text in vocabulary.entries if kind not in (NUMBER, MEMBER, ENTITY)),
         (text for kind, text in vocabulary.entries if kind == NUMBER),
+        people=(text for kind, text in vocabulary.entries if kind == MEMBER),
+        institutions=(text for kind, text in vocabulary.entries if kind == ENTITY),
     )
 
 
@@ -571,13 +579,16 @@ def register_tools(server: MCPServer, factory: sessionmaker[Session], data_dir: 
         """The documents in the Library, latest first: id, file name, media type, size, the date
         added, whether its text could be read (`text_status`: `extracted` means it can) and the
         key of the Document profile that recognises it, if any. `name` keeps only documents whose
-        file name contains it. No text and no record links are returned."""
+        file name contains it (matched on the stored name). File names are masked like a document's
+        words. No text and no record links are returned."""
         shown = max(1, min(limit, LIST_MAX))
 
         def work(session: Session) -> tuple[dict[str, Any], dict[str, Any]]:
             found = library.list_documents(session, name=name, limit=shown)
+            masker = masker_from(ai.load_vocabulary(session))
             entries = [
-                document_entry(d, library_profiles.recognised_profile_key(d)) for d in found.items
+                document_entry(d, library_profiles.recognised_profile_key(d), masker)
+                for d in found.items
             ]
             return documents_out(entries, found.total), {
                 "count": len(entries),
@@ -612,9 +623,10 @@ def register_tools(server: MCPServer, factory: sessionmaker[Session], data_dir: 
         """Try a draft Document profile (the JSON object) on one Library document. It is read the
         way the app reads it, on the real document, and nothing is stored. Returns the outcome,
         each field found or not (with its page, the label that matched and its value as a text
-        amount), each check, each table's rows (counts, page and numeric cells only; never a text
-        cell's wording), and the other profiles that also claim the document. An invalid profile
-        is refused with what is wrong."""
+        amount), each check (including the form's own, such as the outflow breakdown), each
+        table's rows (counts, page and numeric cells only; never a text cell's wording), and the
+        other profiles that also claim the document. An invalid profile is refused with what is
+        wrong."""
         request = {"document_id": document_id}
 
         def work(session: Session) -> tuple[dict[str, Any], dict[str, Any]]:

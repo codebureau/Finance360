@@ -188,6 +188,20 @@ def _sum_checks(profile: Profile, found: dict[str, r.Found]) -> list[r.Check]:
     return checks
 
 
+def _target_checks(target: FillTarget | None, found: dict[str, r.Found]) -> list[r.Check]:
+    """The target's own field checks (the ones its form shows) over the money figures found. A check
+    that does not apply (nothing stated to check) is not reported."""
+    if target is None or target.field_checks is None:
+        return []
+    money = [f.value for f in found.values() if isinstance(f.value, Money)]
+    amounts = {k: f.value.amount_minor for k, f in found.items() if isinstance(f.value, Money)}
+    currency = money[0].currency if money else BASE_CURRENCY
+    return [
+        r.Check("target", r.AGREE if agrees else r.DISAGREE, fields, message)
+        for _, agrees, message, fields in target.field_checks(amounts, currency)
+    ]
+
+
 def _period_check(
     profile: Profile, found: dict[str, r.Found], expected: int | None
 ) -> list[r.Check]:
@@ -414,6 +428,7 @@ def evaluate(
         _sum_checks(profile, found)
         + _period_check(profile, found, expected_fy)
         + _row_checks(target, {t.key: t for t in reads}, found)
+        + _target_checks(target, found)
     )
     # A claimed layout with a required figure missing is ``needs_repair`` (loud), but the figures
     # that were read are still returned, so the person only copies the rest.

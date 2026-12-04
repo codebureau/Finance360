@@ -94,7 +94,7 @@ class NotFound:
 
 @dataclass(frozen=True)
 class Check:
-    kind: str  # "sum" or "period"
+    kind: str  # "sum", "period", "rows" or "target" (the form's own check)
     status: str  # AGREE, DISAGREE or SKIPPED
     fields: tuple[str, ...]  # the total first, then its parts (for a period, the period field)
     message: str

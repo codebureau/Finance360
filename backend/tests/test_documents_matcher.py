@@ -312,3 +312,51 @@ def test_the_shipped_ato_profile_is_valid_and_targets_the_income_statement() -> 
 
     assert (ATO.key, ATO.target) == ("ato-income-statement", "tax.income_statement")
     assert {f.key for f in ATO.fields if f.required} == {"gross_payments", "tax_withheld"}
+
+
+# --- a date's numbers are not figures (issue #149) ---------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("words", "sentence", "figures"),
+    [
+        ("received from 1 July 2025 to 30 June 2026 were $12,345.67.", True, ["$12,345.67"]),
+        ("from 1 Jul 2025 to 30 Jun. 2026, a total of $50.00.", True, ["$50.00"]),
+        ("on 1st July, 2025 you paid $75.50", False, ["$75.50"]),
+        ("from 30/06/2026 to 2026-06-30 then $9.00 and 100", False, ["$9.00", "100"]),
+        ("as at June 2026 balance 1,200.00", False, ["1,200.00"]),
+        # without a date a bare number is a figure as before, and a month name alone is not one
+        ("in 2025 a total of 500.00", False, ["2025", "500.00"]),
+        ("may 450 and 12 units", False, ["450", "12"]),
+    ],
+)
+def test_the_numbers_of_a_date_are_skipped_when_looking_for_figures(
+    words: str, sentence: bool, figures: list[str]
+) -> None:
+    assert matcher._figures(words.split(), sentence=sentence) == figures
+
+
+def test_an_in_sentence_amount_after_a_date_needs_no_nth() -> None:
+    profile = load_profile(
+        spec(
+            fields=[
+                {
+                    "key": "received",
+                    "type": "money",
+                    "labels": ["The total contributions received"],
+                    "pair": "in_sentence",
+                    "required": True,
+                }
+            ],
+            sums=[],
+            sections=[],
+        )
+    )
+    text = (
+        "Sample statement\nTotals shown below\n"
+        "The total contributions received from 1 July 2025 to 30 June 2026 were\n"
+        "a total of $6,000.00. Keep this.\n"
+    )
+    got = read(text, profile)
+    assert got.outcome == r.OK
+    assert values(got)["received"].amount_minor == 600000  # type: ignore[attr-defined]

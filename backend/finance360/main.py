@@ -136,6 +136,7 @@ def _fill_target(declared: Any) -> document_profiles.FillTarget:
         fields=tuple(document_profiles.TargetField(k, t) for k, t in declared.FIELDS),
         has_period=declared.HAS_PERIOD,
         link_kind=declared.LINK_KIND,
+        field_checks=getattr(declared, "FIELD_CHECKS", None),
         row_groups=tuple(
             document_profiles.RowGroup(
                 g.key,

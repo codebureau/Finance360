@@ -201,6 +201,8 @@ def test_a_proposed_profile_reads_nothing_until_activated_then_gives_rows(
         ("closing", "agree"),
         ("withdrawals", "disagree"),
         ("closing", "agree"),
+        ("opening", "agree"),  # the target's own roll and outflow checks, as the form shows them
+        ("withdrawals", "disagree"),
     ]
     # Pasted text of the same statement: the table is not found for want of positions, the labelled
     # figures are still read.

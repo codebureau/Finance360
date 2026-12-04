@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from typing import Any
 
 import pytest
 
@@ -69,6 +70,50 @@ def test_the_masker_hides_names_of_every_kind_and_identifiers_with_loose_spacing
     masker = tools.masker_from(vocabulary)
     text = "Sample Household Alex Sample Everyday Saver 5566 7788"
     assert masker.mask(text) == "****** ********* **** ****** ******** ***** **** ****"
+
+
+def _held() -> Any:
+    vocabulary = Vocabulary(
+        (
+            (ENTITY, "Example Super Fund Pty Ltd"),
+            (MEMBER, "Sam Citizen"),
+            (MEMBER, "Sam"),
+            (MEMBER, "Citizen"),
+            (ACCOUNT, "Everyday Saver"),
+        )
+    )
+    return tools.masker_from(vocabulary)
+
+
+def test_the_masker_hides_a_longer_member_name_and_an_institution_without_its_suffix() -> None:
+    masker = _held()
+    assert masker.mask("Samuel Citizen") == "****** *******"
+    assert masker.mask("Example Super") == "******* *****"
+    assert masker.mask("Example Super Fund") == "******* ***** ****"
+
+
+def test_the_masker_keeps_a_label_that_is_only_a_generic_word() -> None:
+    masker = _held()
+    text = "Super balance, Fund details and Annual Statement"
+    assert masker.mask(text) == text
+
+
+def test_a_listing_masks_the_file_name_and_keeps_the_stored_one_for_the_filter() -> None:
+    document = LibraryDocument(
+        id=7,
+        sha256="a" * 64,
+        file_name="Citizen_Example Super_123456.pdf",
+        media_type="application/pdf",
+        size_bytes=1,
+        added_at=datetime(2026, 11, 5, 9, 30, tzinfo=UTC),
+        text="",
+        text_status="extracted",
+    )
+    assert (
+        tools.document_entry(document, None, _held()).file_name
+        == "*******_******* *****_######.pdf"
+    )
+    assert tools.document_entry(document, None).file_name == document.file_name
 
 
 # --- list_library_documents -------------------------------------------------------------------

@@ -170,7 +170,7 @@ them through the service layer on first run, so audit and validation apply:
     382.50) read with `nth` 1 and 2; Insurance premiums print negative; Contributions tax is the second figure (printed negative) of the
     "Concessional contributions" line below (gross 6,000.00, tax -900.00, net 5,100.00);
   - contributions received: Concessional 6,000.00 (the first figure of that line) and Non-concessional 6,000.00, which sits in a
-    sentence wrapped onto a second line with a full stop after the amount, read with `pair: "in_sentence"` (they add up to Contributions in);
+    sentence wrapped onto a second line, with a date (1 July 2025 to 30 June 2026) before the amount and a full stop after it, read with `pair: "in_sentence"` and no `nth` (a date's numbers are not figures) (they add up to Contributions in);
   - an Investment options **table** (Sample Growth, Balanced, High Growth and Conservative Options, each with units, unit price and
     value, e.g. 12,500.250000 x 2.480000 = 31,000.62; the four values add up to 117,300.00 exactly and a "Total investment" line ends it).
     A trailing "Future strategy %" column is read past (`skip`), and a two-line note under the rows has no figure, so it is two skipped

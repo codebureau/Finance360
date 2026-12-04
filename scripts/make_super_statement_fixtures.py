@@ -31,8 +31,9 @@ The layout has the shapes of ADR-0035, each read by a profile key:
 * Withdrawals and Insurance premiums print negative (``printed_negative``).
 * "Fees summary" carries fee / rebate / net, and "Concessional contributions" carries gross / tax /
   net: the 1st and 2nd figures are read (``nth``).
-* Non-concessional contributions sit in a sentence wrapped onto a second line, with a trailing full
-  stop (``in_sentence``).
+* Non-concessional contributions sit in a sentence wrapped onto a second line, with a date (1 July
+  2025 to 30 June 2026) before the amount and a trailing full stop (``in_sentence``; a date's
+  numbers are not figures, so no ``nth`` is needed).
 * The options table has a trailing "Future strategy %" column (``skip``) and a wrapped note under
   its rows, which has no figure and so is not a row.
 
@@ -95,7 +96,7 @@ OUTFLOWS = [
 #: Concessional contributions: gross / tax / net. Non-concessional sit in a wrapped sentence.
 RECEIVED = [("Concessional contributions", ["$6,000.00", "-$900.00", "$5,100.00"])]
 SENTENCE = (
-    "The total non-concessional contributions received in the year were",
+    "The total non-concessional contributions received from 1 July 2025 to 30 June 2026 were",
     "a total of $6,000.00. Keep this for your records.",
 )
 #: Invented personal details: never read by the profile (a test pins that).
