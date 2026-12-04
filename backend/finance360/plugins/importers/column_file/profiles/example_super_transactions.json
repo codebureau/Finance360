@@ -1,0 +1,24 @@
+{
+  "key": "example_super_transactions",
+  "version": 1,
+  "title": "Example super transactions export (invented layout)",
+  "target": "super_transactions",
+  "recognise": {"header": ["Date", "Description", "Type", "Amount"]},
+  "currency": "AUD",
+  "columns": {
+    "date": {"header": "Date", "formats": ["YYYY-MM-DD"]},
+    "type": {"header": "Type"},
+    "amount": {"signed": {"header": "Amount"}},
+    "description": {"header": "Description", "skip": true}
+  },
+  "types": {
+    "Employer contribution": "concessional_contribution",
+    "Salary sacrifice contribution": "concessional_contribution",
+    "Personal contribution": "non_concessional_contribution",
+    "Fee": "fee",
+    "Division 293 payment": "division_293_release",
+    "Roll in": "roll_in",
+    "Roll out": "roll_out"
+  },
+  "skip": {"blank": true, "undated": true, "zero_amount": true, "types": ["Rebalance"]}
+}

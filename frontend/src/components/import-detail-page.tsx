@@ -311,6 +311,7 @@ function UnmappedTypeRow({ imp, type }: { imp: ImportDetail; type: UnmappedType 
 /** Types the Importer does not know. While any remain, commit is blocked. */
 function UnmappedTypesPanel({ imp }: { imp: ImportDetail }) {
   if (imp.unmapped_types.length === 0) return null;
+  const byProfile = Boolean(imp.profile_key);
   return (
     <Card aria-label="New transaction types">
       <CardHeader className="flex flex-row flex-wrap items-center gap-2">
@@ -318,22 +319,40 @@ function UnmappedTypesPanel({ imp }: { imp: ImportDetail }) {
         <Badge variant="flagged">Commit blocked</Badge>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        <p className="text-sm text-muted-foreground">
-          The file has transaction types Finance360 does not know. Say what each one means; it is remembered for{" "}
-          {imp.account_name}, so later files apply it on their own. Rows set to Ignore are never committed.
-        </p>
+        {byProfile ? (
+          <p className="text-sm text-muted-foreground">
+            The Import profile {imp.profile_key} does not say what these types mean, and Finance360 never guesses. Add each
+            to the profile (see{" "}
+            <Link to="/guide/$slug" params={{ slug: "import-profiles" }} className="underline">
+              Import profiles
+            </Link>
+            ), then discard this import and add the file again.
+          </p>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            The file has transaction types Finance360 does not know. Say what each one means; it is remembered for{" "}
+            {imp.account_name}, so later files apply it on their own. Rows set to Ignore are never committed.
+          </p>
+        )}
         <Table aria-label="New transaction types">
           <TableHeader>
             <TableRow>
               <TableHead>Type in the file</TableHead>
               <TableHead className="text-right">Rows</TableHead>
-              <TableHead>Means</TableHead>
+              {!byProfile && <TableHead>Means</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
-            {imp.unmapped_types.map((t) => (
-              <UnmappedTypeRow key={t.raw_type} imp={imp} type={t} />
-            ))}
+            {imp.unmapped_types.map((t) =>
+              byProfile ? (
+                <TableRow key={t.raw_type}>
+                  <TableCell className="break-words">{t.raw_type}</TableCell>
+                  <TableCell className="text-right">{t.row_count}</TableCell>
+                </TableRow>
+              ) : (
+                <UnmappedTypeRow key={t.raw_type} imp={imp} type={t} />
+              ),
+            )}
           </TableBody>
         </Table>
       </CardContent>
@@ -706,7 +725,11 @@ function ImportDetailView({ imp, page, onPage }: { imp: ImportDetail; page: numb
               <Badge variant="info">{streamLabel(imp.stream)}</Badge>
               <Badge variant={badge.variant}>{badge.label}</Badge>
               <span>
-                {imp.importer_name} ·{" "}
+                {imp.importer_name}
+                {imp.profile_key ? (
+                  <span className="break-all">{` (profile ${imp.profile_key} v${imp.profile_version})`}</span>
+                ) : null}{" "}
+                ·{" "}
                 <Link to="/accounts/$accountId" params={{ accountId: String(imp.account_id) }} className="underline">
                   {imp.account_name}
                 </Link>{" "}

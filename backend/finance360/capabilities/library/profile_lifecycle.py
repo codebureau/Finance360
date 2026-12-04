@@ -80,7 +80,9 @@ def load_fixture_document_profiles(session: Session, data_dir: Path) -> int:
     if not path.is_file():
         return 0
     entries = json.loads(path.read_text(encoding="utf-8")).get("document_profiles", [])
-    if not entries or session.scalar(select(func.count()).select_from(DocumentProfile)):
+    if not entries or session.scalar(
+        select(func.count()).select_from(DocumentProfile).where(DocumentProfile.kind == store.KIND)
+    ):
         return 0
     done = 0
     for e in entries:

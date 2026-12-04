@@ -43,6 +43,9 @@ from finance360.core.audit import AuditContext
 from finance360.core.errors import FieldError, NotFoundError, ValidationError
 from finance360.core.models.document_profile import ACTIVE, PROPOSED, RETIRED, DocumentProfile
 
+#: Only ``document`` rows are Document profiles; ``import`` rows (ADR-0036) share the table.
+KIND = "document"
+
 log = logging.getLogger(__name__)
 
 #: The most JSON text a pasted profile may be. Far above any real profile; keeps a paste bounded.
@@ -154,7 +157,7 @@ def snapshot_of(reading: Reading) -> dict[str, Any]:
 
 def get(session: Session, profile_id: int) -> DocumentProfile:
     row = session.get(DocumentProfile, profile_id)
-    if row is None:
+    if row is None or row.kind != KIND:
         raise NotFoundError(f"Document profile {profile_id} is not saved.")
     return row
 
@@ -163,9 +166,9 @@ def list_rows(session: Session) -> list[DocumentProfile]:
     """Every saved row, the newest first."""
     return list(
         session.scalars(
-            select(DocumentProfile).order_by(
-                DocumentProfile.created_at.desc(), DocumentProfile.id.desc()
-            )
+            select(DocumentProfile)
+            .where(DocumentProfile.kind == KIND)
+            .order_by(DocumentProfile.created_at.desc(), DocumentProfile.id.desc())
         )
     )
 
@@ -173,6 +176,7 @@ def list_rows(session: Session) -> list[DocumentProfile]:
 def active_row(session: Session, key: str) -> DocumentProfile | None:
     return session.scalars(
         select(DocumentProfile).where(
+            DocumentProfile.kind == KIND,
             DocumentProfile.key == key,
             DocumentProfile.activated_at.is_not(None),
             DocumentProfile.ended_at.is_(None),
@@ -231,7 +235,9 @@ def propose(
         )
     if session.scalars(
         select(DocumentProfile.id).where(
-            DocumentProfile.key == profile.key, DocumentProfile.version == profile.version
+            DocumentProfile.kind == KIND,
+            DocumentProfile.key == profile.key,
+            DocumentProfile.version == profile.version,
         )
     ).first():
         raise ValidationError(
@@ -244,6 +250,7 @@ def propose(
             ]
         )
     row = DocumentProfile(
+        kind=KIND,
         key=profile.key,
         version=profile.version,
         target=profile.target,
@@ -379,7 +386,11 @@ def load_active(session: Session) -> LoadReport:
     # Plain columns only: a row is then identified even if its JSON cannot be decoded below.
     heads = session.execute(
         select(DocumentProfile.id, DocumentProfile.key)
-        .where(DocumentProfile.activated_at.is_not(None), DocumentProfile.ended_at.is_(None))
+        .where(
+            DocumentProfile.kind == KIND,
+            DocumentProfile.activated_at.is_not(None),
+            DocumentProfile.ended_at.is_(None),
+        )
         .order_by(DocumentProfile.key, DocumentProfile.id)
     ).all()
     for row_id, key in heads:

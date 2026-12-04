@@ -24,7 +24,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from finance360.capabilities.imports import account_identifiers, registry
+from finance360.capabilities.imports import account_identifiers, profile_registry, registry, targets
 from finance360.capabilities.imports.importer import (
     UNRECOGNISED,
     AccountReference,
@@ -130,7 +130,7 @@ def detect(session: Session, content: bytes, file_name: str = "") -> Detection:
     if not claimants:
         raise _rejected(
             "Finance360 does not recognise this file. It can import Vanguard Personal Investor "
-            "trade and cash exports."
+            "trade and cash exports, and any column file that an active Import profile describes."
         )
     if len(claimants) > 1:
         raise _rejected("More than one Importer claims this file, so it cannot be read safely.")
@@ -158,32 +158,37 @@ def _validated_config(importer: Importer, config: dict[str, Any]) -> dict[str, A
     return config
 
 
+def _find_source(session: Session, account: Account, importer: Importer) -> ImportSource | None:
+    return session.scalars(
+        select(ImportSource).where(
+            ImportSource.account_id == account.id, ImportSource.importer_key == importer.key
+        )
+    ).first()
+
+
 def _source_for(
-    session: Session, context: AuditContext, account: Account, importer: Importer
+    session: Session,
+    context: AuditContext,
+    account: Account,
+    importer: Importer,
+    config: dict[str, Any],
 ) -> ImportSource:
-    """The Import source for this Account and Importer, created on first use."""
-
-    def existing() -> ImportSource | None:
-        return session.scalars(
-            select(ImportSource).where(
-                ImportSource.account_id == account.id, ImportSource.importer_key == importer.key
-            )
-        ).first()
-
-    found = existing()
+    """The Import source for this Account and Importer, created on first use with ``config``
+    (a column-file Importer's names the claiming Import profile, ADR-0036 section 3)."""
+    found = _find_source(session, account, importer)
     if found is not None:
         return found
     source = ImportSource(
         account_id=account.id,
         importer_key=importer.key,
-        config=_validated_config(importer, {}),
+        config=_validated_config(importer, config),
         created_at=_now(),
     )
     try:
         with session.begin_nested():
             session.add(source)
     except IntegrityError:  # another request created it first
-        found = existing()
+        found = _find_source(session, account, importer)
         if found is None:
             raise
         return found
@@ -193,7 +198,7 @@ def _source_for(
         entity_type="import_source",
         entity_id=source.id,
         action="create",
-        after={"id": source.id, "account_id": account.id, "importer": importer.key},
+        after={"id": source.id, "account_id": account.id, "importer": importer.key, **config},
         summary=f"Linked {importer.name} to {account.name}",
     )
     return source
@@ -340,6 +345,16 @@ def map_type(
     imp = get_import(session, import_id)
     if imp.status != "staged":
         raise ValidationError([FieldError("status", f"This Import is {imp.status}.")])
+    if imp.profile_key:  # an Import profile names its Types itself (ADR-0036): no per-source map
+        raise ValidationError(
+            [
+                FieldError(
+                    "kind",
+                    f"This file is read by Import profile {imp.profile_key}. Correct the Import "
+                    "profile to name this transaction type, then add the file again.",
+                )
+            ]
+        )
     wanted = raw_type.casefold()
     waiting = next(
         (u for u in unmapped_types(session, import_id) if u.raw_type.casefold() == wanted), None
@@ -449,7 +464,79 @@ def create_for_reference(
     return instrument
 
 
+# --- Import profile and target (ADR-0036) ---------------------------------------------------
+
+
+def _target_of(profile_key: str | None) -> targets.ImportTarget | None:
+    profile = profile_registry.get(profile_key) if profile_key else None
+    return targets.get(profile.target) if profile else None
+
+
+def is_balance_source(imp: Import) -> bool:
+    """False when the Import's Import target says its Transactions never derive a balance (a
+    super transactions export): the staged view says so, and commit does not look for a missing
+    Opening position in it. An Import with no profile is a balance source, as before."""
+    target = _target_of(imp.profile_key)
+    return target.balance_source if target else True
+
+
+def _check_target(account: Account, parsed: ParsedFile) -> None:
+    """The Import target the file was read as must suit the Account (a super Account takes
+    ``super_transactions``)."""
+    target = _target_of(parsed.profile_key)
+    if target is None or account.category.key in target.account_categories:
+        return
+    raise ValidationError(
+        [
+            FieldError(
+                "account_id",
+                f"This file is read as {target.title}, which does not suit the "
+                f"{account.category.name} Account {account.name}.",
+            )
+        ]
+    )
+
+
 # --- staging -------------------------------------------------------------------------------
+
+
+def _profile_switch(source: ImportSource | None, parsed: ParsedFile) -> str | None:
+    """The profile key a source is switched away from, or ``None``.
+
+    A source pinned to one profile switches only when the file was read on its own by exactly one
+    other active profile (``detect`` refuses a file several profiles claim) for the same Import
+    target as the pinned one, which must still be active: the export's layout changed. The
+    pinned profile does not recognise the file, or it would have been a second claimant."""
+    pinned = (source.config or {}).get("profile") if source is not None else None
+    if not pinned or not parsed.profile_key or parsed.profile_key == pinned:
+        return None
+    before, after = _target_of(pinned), _target_of(parsed.profile_key)
+    if before is None or after is None or before.key != after.key:
+        return None  # no active pinned profile, or another kind of file: its refusal stands
+    return str(pinned)
+
+
+def _repoint(
+    session: Session,
+    context: AuditContext,
+    source: ImportSource,
+    importer: Importer,
+    config: dict[str, Any],
+) -> None:
+    """Point the source at another Import profile (validated, audited)."""
+    before = copy.deepcopy(source.config)
+    source.config = _validated_config(importer, config)
+    session.flush()
+    audit.record(
+        session,
+        context,
+        entity_type="import_source",
+        entity_id=source.id,
+        action="update",
+        before={"id": source.id, "config": before},
+        after={"id": source.id, "config": source.config},
+        summary=f"Switched {importer.name} to Import profile {config.get('profile')}",
+    )
 
 
 def _existing(session: Session, sha: str, source_id: int, stream: str) -> Import | None:
@@ -506,6 +593,14 @@ def stage(
         raise NotFoundError(f"Account {account_id} does not exist.")
     if account.closed_on is not None:
         raise ValidationError([FieldError("account_id", "This Account is closed.")])
+    source = _find_source(session, account, importer)
+    switched_from = _profile_switch(source, parsed)
+    if source is not None and source.config and switched_from is None:
+        # the source's config (a profile, mapped Types) applies
+        try:
+            parsed = importer.parse(content, source.config, file_name)
+        except ImporterError as problem:
+            raise _rejected(str(problem)) from None
     wrong = _currencies(parsed) - {account.currency}
     if wrong:
         raise ValidationError(
@@ -517,17 +612,22 @@ def stage(
                 )
             ]
         )
+    _check_target(account, parsed)
     name = _display_name(file_name, parsed.account_reference)
 
-    source = _source_for(session, context, account, importer)
+    config = {"profile": parsed.profile_key} if parsed.profile_key else {}
+    source = _source_for(session, context, account, importer, config)
     existing = _existing(session, detection.sha256, source.id, parsed.stream)
     if existing is not None:
         return StageResult(existing, False)
-    if source.config.get("type_map"):  # Types the owner already mapped for this source apply now
-        try:
-            parsed = importer.parse(content, source.config, file_name)
-        except ImporterError as problem:
-            raise _rejected(str(problem)) from None
+    warnings = list(parsed.warnings)
+    if switched_from is not None:
+        _repoint(session, context, source, importer, config)
+        warnings.append(
+            f"Read with Import profile {parsed.profile_key}, because profile {switched_from} "
+            "does not recognise this file. This Account's Import source now uses "
+            f"{parsed.profile_key}."
+        )
 
     imp = Import(
         import_source_id=source.id,
@@ -538,7 +638,9 @@ def stage(
         coverage_from=parsed.coverage_from,
         coverage_to=parsed.coverage_to,
         status="staged",
-        warnings=list(parsed.warnings),
+        warnings=warnings,
+        profile_key=parsed.profile_key,
+        profile_version=parsed.profile_version,
         added_at=_now(),
     )
     try:
@@ -595,6 +697,7 @@ def _snapshot(imp: Import, rows: int) -> dict[str, Any]:
         "coverage_to": imp.coverage_to.isoformat(),
         "status": imp.status,
         "rows": rows,
+        **({"profile": f"{imp.profile_key} v{imp.profile_version}"} if imp.profile_key else {}),
     }
 
 

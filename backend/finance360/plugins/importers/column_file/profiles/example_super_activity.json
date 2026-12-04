@@ -1,0 +1,27 @@
+{
+  "key": "example_super_activity",
+  "version": 1,
+  "title": "Example super activity export, debit and credit columns (second invented layout)",
+  "target": "super_transactions",
+  "recognise": {"header": ["Transaction type", "Effective", "Money out", "Money in", "Narrative"]},
+  "currency": "AUD",
+  "columns": {
+    "date": {"header": "Effective", "formats": ["DD/MM/YYYY"]},
+    "type": {"header": "Transaction type"},
+    "amount": {
+      "debit_credit": {"debit": {"header": "Money out"}, "credit": {"header": "Money in"}},
+      "symbol": "$"
+    },
+    "description": {"header": "Narrative", "skip": true}
+  },
+  "types": {
+    "Super guarantee": "concessional_contribution",
+    "Salary sacrifice": "concessional_contribution",
+    "After-tax contribution": "non_concessional_contribution",
+    "Admin fee": "fee",
+    "Division 293 tax": "division_293_release",
+    "Transfer in": "roll_in",
+    "Transfer out": "roll_out"
+  },
+  "skip": {"blank": true, "undated": true, "zero_amount": true, "types": ["Switch"]}
+}

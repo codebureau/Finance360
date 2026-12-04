@@ -535,7 +535,13 @@ def _plan(session: Session, imp: Import) -> Plan:
         removed=tuple(by_id[i] for i in diff.removed),
         warnings=(
             *_reconciliation(session, imp, account, rows, diff, current, (lo, hi)),
-            *_opening_warnings(session, imp, account, rows, diff, lo),
+            # A file that is not a balance source (super contributions) says nothing about the
+            # Account's balance, so a "missing Opening position" warning would be false.
+            *(
+                _opening_warnings(session, imp, account, rows, diff, lo)
+                if service.is_balance_source(imp)
+                else []
+            ),
             *price_warnings,
         ),
     )

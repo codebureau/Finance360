@@ -81,6 +81,10 @@ class Import(Base):
     status: Mapped[str] = mapped_column(String(10), default="staged")
     #: The Importer's warnings, as text (never an account reference).
     warnings: Mapped[list[str]] = mapped_column(JSON, default=list)
+    #: The Import profile this file was read with (ADR-0036 section 3): the active version at the
+    #: time. ``None`` for an Importer that has no profile.
+    profile_key: Mapped[str | None] = mapped_column(String(64))
+    profile_version: Mapped[int | None]
     added_at: Mapped[datetime] = mapped_column(DateTime)
     committed_at: Mapped[datetime | None] = mapped_column(DateTime)
 

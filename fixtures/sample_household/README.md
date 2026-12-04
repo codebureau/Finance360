@@ -378,6 +378,22 @@ them through the service layer on first run, so audit and validation apply:
     after the trades are committed. Once the Account is on a holdings type its look-through shows the
     fund resolved through its two underlying ETFs.
   - `sample_bank_statement.csv`: not an investment platform export; staging refuses it with a clear message.
+  - `sample-super-export-layout-a.csv` and `sample-super-export-layout-b.csv` (super transactions,
+    #8): two invented layouts of a super fund's year-to-date transactions, read by the generic
+    column-file Importer through two shipped synthetic Import profiles
+    (`backend/finance360/plugins/importers/column_file/profiles/`), with no format-specific code. They
+    carry no account number, so the owner picks the Account: add them to `Sample Super Fund` (or
+    `Dormant super fund (Sample Super)`; a non-super Account is refused). Layout A (`example_super_transactions`):
+    columns `Date, Description, Type, Amount`, ISO dates, signed amounts, newest first, 11 rows: three
+    employer contributions of 1,650.00, a salary sacrifice of 500.00, a personal contribution of
+    2,000.00, a roll in of 10,000.00, a fee of -37.50 and a Division 293 payment of -1,200.00, plus
+    three marker rows that are skipped and counted, not staged: two `Rebalance` rows (a Type the profile
+    ignores) and a zero-amount `Roll out` beside the Division 293 payment (skipped as zero). Coverage 05-Jul-2026 to 05-Oct-2026 (the markers' dates count). Layout B
+    (`example_super_activity`): columns `Narrative, Transaction type, Effective, Money in, Money out`,
+    `DD/MM/YYYY` dates, `$` amounts with thousands commas, debit and credit in separate columns, 9
+    rows reading the same movements apart from the markers and one `Switch` row (an ignored type).
+    Coverage 20-Jul-2026 to 30-Sep-2026. The staged view says "Contributions and movements, not a
+    balance." Neither file changes any Account's value.
 
 - **Switching the sample investment platform Account to a derived value.** `Sample Brokerage account` stays a simple
   balance (type *Brokerage account*); nothing switches by itself. After committing the sample trades

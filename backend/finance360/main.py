@@ -71,6 +71,7 @@ from finance360.capabilities.household.service import (
 )
 from finance360.capabilities.imports import account_identifiers as import_account_identifiers
 from finance360.capabilities.imports import commit as import_commit
+from finance360.capabilities.imports import profile_registry as import_profiles
 from finance360.capabilities.imports import registry as importers
 from finance360.capabilities.library import profile_lifecycle as library_profile_lifecycle
 from finance360.capabilities.library import registry as link_kinds
@@ -120,9 +121,14 @@ from finance360.mcp.server import Mcp
 from finance360.plugins.ai_providers import FACTORIES as AI_PROVIDER_FACTORIES
 from finance360.plugins.auth import REGISTRY as AUTH_PROVIDERS
 from finance360.plugins.documents.ato_income_statement import PROFILE as ATO_INCOME_STATEMENT
+from finance360.plugins.importers.column_file import SHIPPED_PROFILES as SHIPPED_IMPORT_PROFILES
+from finance360.plugins.importers.column_file import ColumnFileImporter
 from finance360.plugins.importers.vanguard_pi import IMPORTER as VANGUARD_PI
 from finance360.plugins.providers import rba, yfinance
 from finance360.rulepacks.au import PACK as AU_RULE_PACK
+
+#: The one column-file Importer, reading with whatever Import profiles are active (ADR-0036).
+COLUMN_FILE = ColumnFileImporter(import_profiles.active)
 
 #: Loggers that could carry a request line or an error mentioning a credential (ADR-0010).
 _REDACTED_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access", "finance360")
@@ -374,6 +380,9 @@ def create_app(
     tax_service.register()  # and tax's, for Tax records
     tax_lodged.register()  # and for Lodged results
     importers.register(VANGUARD_PI)  # Importers register here, the composition root (ADR-0013)
+    for import_profile in SHIPPED_IMPORT_PROFILES:  # and shipped Import profiles (ADR-0036)
+        import_profiles.register(import_profile)
+    importers.register(COLUMN_FILE)
     link_kinds.register(tax_link_kind.KIND)  # so do Link kinds (ADR-0026 section 3)
     link_kinds.register(tax_link_kind.LODGED_KIND)
     link_kinds.register(position_link_kinds.ACCOUNT_KIND)

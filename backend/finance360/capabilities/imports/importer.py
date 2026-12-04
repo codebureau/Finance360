@@ -30,6 +30,11 @@ CASH_KINDS = (
     "interest",
     "fee",
     "opening_balance",
+    "concessional_contribution",
+    "non_concessional_contribution",
+    "division_293_release",
+    "roll_in",
+    "roll_out",
 )
 KINDS_BY_STREAM = {"trade": TRADE_KINDS, "cash": CASH_KINDS}
 
@@ -123,6 +128,10 @@ class ParsedFile:
     rows: tuple[CanonicalRow, ...]
     account_reference: AccountReference | None = None
     warnings: tuple[str, ...] = ()
+    #: The Import profile (key and version) a column-file Importer read the file with (ADR-0036
+    #: section 3); ``None`` for an Importer that has no profile.
+    profile_key: str | None = None
+    profile_version: int | None = None
 
     def __post_init__(self) -> None:
         if self.stream not in STREAMS:
