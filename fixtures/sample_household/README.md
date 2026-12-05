@@ -406,6 +406,18 @@ them through the service layer on first run, so audit and validation apply:
     rows reading the same movements apart from the markers and one `Switch` row (an ignored type).
     Coverage 20-Jul-2026 to 30-Sep-2026. The staged view says "Contributions and movements, not a
     balance." Neither file changes any Account's value.
+    **Layout A is committed at first run (#155).** The top-level `committed_imports` in `household.json`
+    (`{"file": "imports/sample-super-export-layout-a.csv", "account": "Sample Super Fund"}`) is read by
+    `finance360.capabilities.imports.fixture_imports.load_fixture_imports` only while there is no Import at all,
+    and stages and commits it through the real services (audited with source `fixture`; a file that is not in the
+    data directory is skipped, which is why tests that copy only `household.json` see no Import). It is the only
+    committed Import: the other export files above stay for the hand walk-throughs, and a super export moves no
+    Position figure. Staging layout A on `Sample Super Fund` again returns this Import. Alex's 5,450.00 of
+    concessional contributions between 1 July and 5 October 2026 (three employer contributions and the salary
+    sacrifice; the 1,200.00 Division 293 payment is a release, not a contribution) are the year-to-date figure the
+    Division 293 estimate for **FY 2026-27** reads. The Rule pack holds no tax figures for FY 2026-27 and the
+    sample deliberately leaves that year unstarted, so open Rule figures, choose FY 2026-27 and **Start from**
+    FY 2025-26 before calculating that year. FY 2025-26 still uses Alex's Super statement (14,400.00).
 
 - **Switching the sample investment platform Account to a derived value.** `Sample Brokerage account` stays a simple
   balance (type *Brokerage account*); nothing switches by itself. After committing the sample trades

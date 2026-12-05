@@ -186,6 +186,7 @@ source_modules = [
     "finance360.capabilities.tax.record_types",
     "finance360.capabilities.tax.reconcile",
     "finance360.capabilities.tax.div293",
+    "finance360.capabilities.tax.imported_contributions",
     "finance360.capabilities.tax.whatif",
     "finance360.capabilities.tax.compare",
     "finance360.capabilities.tax.prefill",

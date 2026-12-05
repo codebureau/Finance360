@@ -57,6 +57,7 @@ from finance360.capabilities.household import service as household
 from finance360.capabilities.imports import (
     account_identifiers,
     commit,
+    fixture_imports,
     opening,
     profile_report,
     profile_store,
@@ -93,7 +94,7 @@ from finance360.core.models.audit import AuditEvent
 from finance360.core.models.auth import AuthEvent
 from finance360.core.models.price import Price
 from finance360.core.money import Money
-from finance360.main import COLUMN_FILE, register_due_rules
+from finance360.main import COLUMN_FILE, SHIPPED_IMPORT_PROFILES, register_due_rules
 from finance360.plugins.importers.column_file import SHIPPED_PROFILES
 from finance360.plugins.importers.vanguard_pi import IMPORTER
 from support import FakeFxProvider, FakePriceProvider, register_income_statement_target
@@ -772,6 +773,7 @@ LOADERS: dict[str, Exerciser] = {
     "projection.income_streams.load_fixture_income_streams": (
         lambda s, e, i: income_streams.load_fixture_income_streams(s, e.data_dir)
     ),
+    "imports.fixture_imports.load_fixture_imports": lambda s, e, i: _load_fixture_imports(s, e),
     "tax.service.load_fixture_tax_records": (
         lambda s, e, i: tax.load_fixture_tax_records(s, e.data_dir)
     ),
@@ -897,6 +899,7 @@ EXPECTED: dict[str, tuple[str, str]] = {
     "library.profile_lifecycle.load_fixture_document_profiles": ("document_profile", "create"),
     "tax.service.load_fixture_tax_records": ("tax_record", "create"),
     "library.service.load_fixture_documents": ("library_document", "create"),
+    "imports.fixture_imports.load_fixture_imports": ("import", "update"),
     "tax.service.load_fixture_tax_evidence": ("document_link", "create"),
     "core.rulepack_store.load_fixture_rule_figures": ("rule_capture", "create"),
 }
@@ -1083,6 +1086,19 @@ def _unlink_document(s: Session, env: Env, ids: dict[str, int]) -> None:
 
 def _delete_document(s: Session, env: Env) -> None:
     library.delete_document(s, CTX, env.data_dir, _add_document(s, env))
+
+
+def _load_fixture_imports(s: Session, env: Env) -> None:
+    shutil.copytree(FIXTURE.parent / "imports", env.data_dir / "imports")
+    registered_here = importers.get("column_file") is None
+    importers.register(COLUMN_FILE)
+    for shipped in SHIPPED_IMPORT_PROFILES:
+        import_profile_registry.register(shipped)
+    try:
+        assert fixture_imports.load_fixture_imports(s, env.data_dir) == 1
+    finally:
+        if registered_here:
+            importers.unregister("column_file")
 
 
 def _load_library_documents(s: Session, env: Env) -> None:
@@ -1494,6 +1510,7 @@ def _exercise_one(name: str, factory: sessionmaker[Session], data_dir: Path) -> 
                     "valuations" in name
                     or "account_identifiers" in name
                     or "super_statements" in name
+                    or "fixture_imports" in name
                     or "load_fixture_facts" in name
                 ):
                     accounts.load_fixture_accounts(s, data_dir)

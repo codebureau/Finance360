@@ -101,6 +101,8 @@ def test_the_sample_profile_in_the_fixture_loads_registers_and_round_trips() -> 
             lambda raw: raw["tables"][0].update(end=["Total 123456"]),
             "run of 6 or more digits",
         ),
+        (lambda raw: raw.update(key="sample-1234567"), "run of 6 or more digits"),
+        (lambda raw: raw.update(title="Statement 7654321"), "run of 6 or more digits"),
         (lambda raw: raw["tables"][0]["columns"][1].update(header=["--"]), "no letters or digits"),
         (
             lambda raw: (raw["tables"][0].pop("section"), raw["tables"][0].pop("end")),
