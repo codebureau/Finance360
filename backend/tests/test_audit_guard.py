@@ -93,8 +93,8 @@ from finance360.core.models.audit import AuditEvent
 from finance360.core.models.auth import AuthEvent
 from finance360.core.models.price import Price
 from finance360.core.money import Money
-from finance360.main import register_due_rules
-from finance360.plugins.importers.column_file import SHIPPED_PROFILES, ColumnFileImporter
+from finance360.main import COLUMN_FILE, register_due_rules
+from finance360.plugins.importers.column_file import SHIPPED_PROFILES
 from finance360.plugins.importers.vanguard_pi import IMPORTER
 from support import FakeFxProvider, FakePriceProvider, register_income_statement_target
 
@@ -1146,7 +1146,10 @@ def _import_service_propose(s: Session, env: Env) -> None:
     added = library.add_document(
         s, CTX, env.data_dir, file_name="export.csv", media_type="text/csv", content=content
     )
-    importers.register(ColumnFileImporter(import_profile_registry.active))
+    # The shared instance: the registry is process-wide, and an earlier test in this worker may
+    # have registered it already (registering another instance under the key is refused).
+    registered_here = importers.get("column_file") is None
+    importers.register(COLUMN_FILE)
     try:
         import_service.propose_profile(
             s,
@@ -1158,7 +1161,8 @@ def _import_service_propose(s: Session, env: Env) -> None:
             masker=Masker(),
         )
     finally:
-        importers.unregister("column_file")
+        if registered_here:
+            importers.unregister("column_file")
 
 
 def _propose_profile(s: Session, env: Env) -> int:

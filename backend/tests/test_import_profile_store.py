@@ -247,11 +247,7 @@ def test_an_old_imports_balance_source_answer_survives_a_saved_profile_replacing
 ) -> None:
     """The shipped profile reads a super export (not a balance source). A saved profile with the
     same key, version 2, reads a (test-only) target that is one; the first Import must not move."""
-    from finance360.capabilities.imports import registry as importers
-    from finance360.main import COLUMN_FILE
-
-    profile_registry.register(SHIPPED)
-    importers.register(COLUMN_FILE)
+    profile_registry.register(SHIPPED)  # sample_factory registers the column-file Importer
     ledger = targets.ImportTarget(
         key="test_ledger",
         title="Test ledger",
@@ -290,7 +286,6 @@ def test_an_old_imports_balance_source_answer_survives_a_saved_profile_replacing
             assert service.is_balance_source(s, s.get(Import, new_id)) is True  # type: ignore[arg-type]
     finally:
         profile_registry.unregister(SHIPPED.key)
-        importers.unregister("column_file")
 
 
 def test_an_import_whose_profile_cannot_be_found_is_not_presented_as_a_balance_source(
@@ -306,11 +301,8 @@ def test_retiring_the_profile_an_account_is_pinned_to_does_not_strand_the_accoun
 ) -> None:
     """Stage with a saved profile, retire it, stage again: the active profile that reads the file
     takes over the Account's Import source (audited, noted on the Import), not a refusal."""
-    from finance360.capabilities.imports import registry as importers
     from finance360.core.models.imports import ImportSource
-    from finance360.main import COLUMN_FILE
 
-    importers.register(COLUMN_FILE)
     profile_registry.unregister(SHIPPED.key)  # only the saved profile reads the first file
     try:
         with sample_factory.begin() as s:
@@ -335,4 +327,3 @@ def test_retiring_the_profile_an_account_is_pinned_to_does_not_strand_the_accoun
     finally:
         profile_registry.unregister(SHIPPED.key)
         profile_registry.register(SHIPPED)
-        importers.unregister("column_file")
