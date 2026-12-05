@@ -33,6 +33,11 @@ _CASH_KINDS = (
     "interest",
     "fee",
     "opening_balance",
+    "concessional_contribution",
+    "non_concessional_contribution",
+    "division_293_release",
+    "roll_in",
+    "roll_out",
 )
 
 
@@ -77,7 +82,7 @@ class Transaction(SupersessionMixin, Base):
     #: The row number in that Import's file, for tracing back.
     row_no: Mapped[int | None]
     occurred_on: Mapped[date] = mapped_column(Date)
-    kind: Mapped[str] = mapped_column(String(20))
+    kind: Mapped[str] = mapped_column(String(40))
     instrument_id: Mapped[int | None] = mapped_column(ForeignKey("instrument.id"))
     #: Signed: buy positive, sell negative (trade Stream).
     quantity: Mapped[Decimal | None] = mapped_column(ScaledDecimal(6))

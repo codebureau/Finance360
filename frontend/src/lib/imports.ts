@@ -165,6 +165,11 @@ export const KIND_LABELS: Record<string, string> = {
   distribution: "Distribution",
   interest: "Interest",
   fee: "Fee",
+  concessional_contribution: "Concessional contribution",
+  non_concessional_contribution: "Non-concessional contribution",
+  division_293_release: "Division 293 release",
+  roll_in: "Roll in",
+  roll_out: "Roll out",
   unrecognised: "Unrecognised type",
   ignored: "Ignored",
 };

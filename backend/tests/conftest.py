@@ -302,7 +302,9 @@ def sample_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def sample_factory(tmp_path: Path, sample_template: Path) -> Iterator[sessionmaker[Session]]:
     """A migrated database filled from the synthetic household (Accounts, Instruments and the
     sample PI Account's identifier): a copy of the session's template, so each test has its own."""
+    from finance360.capabilities.imports import profile_registry
     from finance360.capabilities.imports import registry as importers
+    from finance360.main import COLUMN_FILE, SHIPPED_IMPORT_PROFILES
     from finance360.plugins.importers.vanguard_pi import IMPORTER
 
     for entry in sample_template.iterdir():
@@ -310,5 +312,8 @@ def sample_factory(tmp_path: Path, sample_template: Path) -> Iterator[sessionmak
     engine = make_engine(db_path(tmp_path))
     factory = make_session_factory(engine)
     importers.register(IMPORTER)  # the registry is process-wide: register per test
+    for profile in SHIPPED_IMPORT_PROFILES:  # the column-file Importer and its shipped profiles
+        profile_registry.register(profile)
+    importers.register(COLUMN_FILE)
     yield factory
     engine.dispose()

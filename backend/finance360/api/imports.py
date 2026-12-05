@@ -115,6 +115,11 @@ class ImportOut(BaseModel):
     #: Commit is refused while any reference is unresolved or any transaction type is unmapped.
     commit_blocked: bool
     warnings: list[str]
+    #: The Import profile the file was read with (ADR-0036), when there was one.
+    profile_key: str | None
+    profile_version: int | None
+    #: False when the file holds contributions and movements, not a balance (ADR-0036 section 2).
+    balance_source: bool
 
 
 class CommittedOut(BaseModel):
@@ -231,6 +236,9 @@ def _import_out(session: Session, imp: Import) -> ImportOut:
         unmapped_count=s.unmapped_count,
         commit_blocked=imp.status == "staged" and (s.unresolved_count + s.unmapped_count) > 0,
         warnings=list(imp.warnings),
+        profile_key=imp.profile_key,
+        profile_version=imp.profile_version,
+        balance_source=service.is_balance_source(imp),
     )
 
 

@@ -23,6 +23,9 @@ type Imp = {
   unresolved: Unresolved[];
   unmapped_count: number;
   unmapped_types: { raw_type: string; row_count: number; choices: string[] }[];
+  profile_key?: string | null;
+  profile_version?: number | null;
+  balance_source?: boolean;
 };
 
 const json = (body: unknown, status = 200) =>
@@ -627,4 +630,40 @@ test("a New transaction types panel blocks commit; choosing a meaning and saving
     kind: "buy",
   });
   expect(screen.queryByRole("table", { name: "New transaction types" })).not.toBeInTheDocument();
+});
+
+const SUPER: Imp = {
+  ...TRADE,
+  stream: "cash",
+  file_name: "sample-super-export-layout-a.csv",
+  account_name: "Sample Super Fund",
+  importer_name: "Column file (Import profile)",
+  profile_key: "example_super_transactions",
+  profile_version: 1,
+  balance_source: false,
+  unresolved: [],
+  unresolved_count: 0,
+  warnings: ["3 rows were skipped: 3 of zero amount.", "Contributions and movements, not a balance."],
+  unmapped_count: 1,
+  unmapped_types: [{ raw_type: "Mystery Credit", row_count: 1, choices: [] }],
+};
+
+test("a file read through an Import profile names the profile and says it is not a balance", async () => {
+  backend({ imports: [{ ...SUPER, unmapped_count: 0, unmapped_types: [], commit_blocked: false }] });
+  await renderAppAt("/imports/5");
+  expect(await screen.findByText(/profile example_super_transactions v1/)).toBeInTheDocument();
+  const notes = within(screen.getByLabelText("Notes from the file"));
+  expect(notes.getByText("Contributions and movements, not a balance.")).toBeInTheDocument();
+  expect(notes.getByText("3 rows were skipped: 3 of zero amount.")).toBeInTheDocument();
+});
+
+test("an unmapped Type in a profile file is fixed in the profile, not chosen on the page", async () => {
+  backend({ imports: [SUPER] });
+  await renderAppAt("/imports/5");
+  const table = await screen.findByRole("table", { name: "New transaction types" });
+  expect(within(table).getByText("Mystery Credit")).toBeInTheDocument();
+  expect(screen.getByText(/does not say what these types mean/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Import profiles" })).toHaveAttribute("href", "/guide/import-profiles");
+  expect(screen.queryByLabelText("Meaning of Mystery Credit")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Commit import" })).toBeDisabled();
 });

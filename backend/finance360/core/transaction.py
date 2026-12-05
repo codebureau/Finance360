@@ -38,6 +38,11 @@ CASH_KINDS = (
     "interest",
     "fee",
     "opening_balance",
+    "concessional_contribution",
+    "non_concessional_contribution",
+    "division_293_release",
+    "roll_in",
+    "roll_out",
 )
 KINDS_BY_STREAM = {"trade": TRADE_KINDS, "cash": CASH_KINDS}
 

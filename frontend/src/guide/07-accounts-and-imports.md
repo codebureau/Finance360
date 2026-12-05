@@ -43,6 +43,9 @@ Saving also records a Valuation at 30 June from the closing balance, with the so
 ## Documents on an Account and its Super statements
 The page of every Account has a **Documents** section, and so does the page of each Super statement. Use **Add** to attach a file (a PDF, an image, text or CSV, up to 10 MB), for example the fund's statement PDF, so the real statements live beside the Account they describe. Use **Link existing** to attach a document that is already in the [Library](/guide/library). Open a document from the list, or go to its Library page to see everything it is attached to. **Unlink** takes a document off the Account or statement and leaves it in the Library. Removing a Super statement leaves its documents in the Library too. A statement saved from a PDF you chose on its form (see above) has that PDF here, filed and linked for you. A file you add here is not read into the form.
 
+## Imports: a super fund's transactions export
+A fund's list of contributions and movements is read by a generic **column-file Importer** through an **Import profile**, with no code for the layout: see [Import profiles](/guide/import-profiles). On [Imports](/imports), add the file, choose the super Account and review what is staged. The page says the file is "Contributions and movements, not a balance": it never changes the Account's value, which still comes from its Super statement.
+
 ## Imports: a brokerage Account valued from its exports
 An investment platform Account works differently. You do not type its value. You add the exported files and Finance360 works it out from the Holdings and the day's Prices.
 1. On [Imports](/imports), choose Add file. Pick the Account (or let the account reference in the file match it).

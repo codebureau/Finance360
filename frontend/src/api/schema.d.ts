@@ -4812,6 +4812,8 @@ export interface components {
              * Format: date-time
              */
             added_at: string;
+            /** Balance Source */
+            balance_source: boolean;
             /** Commit Blocked */
             commit_blocked: boolean;
             committed: components["schemas"]["CommittedOut"] | null;
@@ -4831,6 +4833,10 @@ export interface components {
             id: number;
             /** Importer Name */
             importer_name: string;
+            /** Profile Key */
+            profile_key: string | null;
+            /** Profile Version */
+            profile_version: number | null;
             /** Row Count */
             row_count: number;
             /** Status */
@@ -4859,6 +4865,8 @@ export interface components {
              * Format: date-time
              */
             added_at: string;
+            /** Balance Source */
+            balance_source: boolean;
             /** Commit Blocked */
             commit_blocked: boolean;
             /**
@@ -4877,6 +4885,10 @@ export interface components {
             id: number;
             /** Importer Name */
             importer_name: string;
+            /** Profile Key */
+            profile_key: string | null;
+            /** Profile Version */
+            profile_version: number | null;
             /** Row Count */
             row_count: number;
             /** Status */
@@ -8016,6 +8028,8 @@ export interface components {
              * Format: date-time
              */
             added_at: string;
+            /** Balance Source */
+            balance_source: boolean;
             /** Commit Blocked */
             commit_blocked: boolean;
             committed: components["schemas"]["CommittedOut"] | null;
@@ -8037,6 +8051,10 @@ export interface components {
             id: number;
             /** Importer Name */
             importer_name: string;
+            /** Profile Key */
+            profile_key: string | null;
+            /** Profile Version */
+            profile_version: number | null;
             /** Row Count */
             row_count: number;
             /** Status */

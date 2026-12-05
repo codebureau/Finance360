@@ -38,6 +38,7 @@ from alembic import command
 from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, event, inspect
 from sqlalchemy.orm import ORMExecuteState, Session, defer, noload
+from sqlalchemy.orm.attributes import set_committed_value
 
 from finance360.capabilities.household import service as household_service
 from finance360.capabilities.household.facts import EffectiveFacts, StoredFacts, resolve_facts
@@ -151,7 +152,9 @@ def _seed_account_identifiers(session: Session, data_dir: Path) -> None:
 
 def _seed_transactions(session: Session, data_dir: Path) -> None:
     """Revision 0014 created ``transaction``: stage the sample cash export and commit it, through
-    the real services, so the rows and the commit's audit event exist before the next step."""
+    the real services, so the rows and the commit's audit event exist before the next step. Then
+    commit a copy with one amount corrected, so a superseded Transaction (``superseded_at`` set)
+    is carried through every later step, table rebuilds included."""
     from sqlalchemy import select
 
     from finance360.capabilities.imports import commit, service
@@ -177,6 +180,10 @@ def _seed_transactions(session: Session, data_dir: Path) -> None:
         account.id,
     )
     commit.commit(session, context, staged.import_.id)
+    corrected = content.replace(b",4.17", b",4.18", 1)
+    assert corrected != content, "the fixture's interest row moved: pick another to correct"
+    again = service.stage(session, context, corrected, "cash_corrected.csv", account.id)
+    commit.commit(session, context, again.import_.id)
 
 
 def _seed_fetch_runs(session: Session, data_dir: Path) -> None:
@@ -543,9 +550,8 @@ def _seed_library(session: Session, data_dir: Path) -> None:
 
 
 def _seed_document_profile(session: Session, data_dir: Path) -> None:
-    """Revision 0029 created ``document_profile``: save one invented Proposed profile through the
-    real store, tested on a Library document the step adds, so the table takes writes (and its
-    triggers fire) on a populated database."""
+    """Revision 0029 created ``document_profile``: save one invented Proposed profile, so the table
+    takes writes (and its triggers fire) on a populated database."""
     from finance360.capabilities.documents import registry as document_registry
     from finance360.capabilities.documents import store
     from finance360.capabilities.documents.reading import OK, Found, Reading
@@ -566,17 +572,26 @@ def _seed_document_profile(session: Session, data_dir: Path) -> None:
         }
     )
     assert document_registry.get_target(profile.target) is not None
-    store.propose(
-        session,
-        household_service.FIXTURE_CONTEXT,
-        profile=profile,
-        raw={"key": "upgrade-check", "version": 1},
-        source="pasted",
-        document_id=1,
-        document_sha256="0" * 64,
-        reading=Reading(
-            OK, "upgrade-check", 1, (Found("gross_payments", "x", 1, "Total"),), (), ()
-        ),
+    # Written as ``store.propose`` writes it, but not through it: ``propose`` checks for a duplicate
+    # by ``kind``, a column revision 0041 adds, which a database at this revision does not have.
+    from datetime import datetime
+
+    from finance360.core.models.document_profile import DocumentProfile
+
+    reading = Reading(OK, "upgrade-check", 1, (Found("gross_payments", "x", 1, "Total"),), (), ())
+    session.add(
+        DocumentProfile(
+            key=profile.key,
+            version=profile.version,
+            target=profile.target,
+            profile_json={"key": "upgrade-check", "version": 1},
+            source="pasted",
+            proposed_by=household_service.FIXTURE_CONTEXT.actor_ref,
+            created_at=datetime(2026, 11, 8),
+            test_document_id=1,
+            test_document_sha256="0" * 64,
+            test_snapshot=store.snapshot_of(reading),
+        )
     )
 
 
@@ -831,7 +846,9 @@ def _schema_as_it_stood(engine: Engine) -> Iterator[None]:
         return text + (returning or ""), flat
 
     def defer_absent(state: ORMExecuteState) -> object:
-        if not state.is_select or state.is_column_load or state.is_relationship_load:
+        # A refresh is a column load too, and must leave the absent column out (``read_as_null``
+        # gives the instance its NULL, so no deferred load is ever needed).
+        if not state.is_select or state.is_relationship_load:
             return None
         # Only a SELECT of whole entities loads absent columns; select(Household.name) does not.
         selected = {
@@ -879,6 +896,16 @@ def _schema_as_it_stood(engine: Engine) -> Iterator[None]:
     real_effective_pack = rulepack_store.effective_pack
     if no_captures:
         rulepack_store.effective_pack = lambda _session, jurisdiction: rulepack.get(jurisdiction)
+
+    def read_as_null(target: object, *_args: object) -> None:
+        """A column the old database lacks reads as NULL, as it will once the migration has added
+        it: the code under test may read it (``Import.profile_key``) and must not query for it."""
+        for key in absent[type(target)]:
+            set_committed_value(target, key, None)
+
+    for cls in absent:
+        event.listen(cls, "load", read_as_null)
+        event.listen(cls, "refresh", read_as_null)
     event.listen(Session, "do_orm_execute", defer_absent)
     event.listen(engine, "before_cursor_execute", drop_absent_from_insert, retval=True)
     for cls in absent:
@@ -888,6 +915,9 @@ def _schema_as_it_stood(engine: Engine) -> Iterator[None]:
     finally:
         rulepack_store.effective_pack = real_effective_pack
         event.remove(Session, "do_orm_execute", defer_absent)
+        for cls in absent:
+            event.remove(cls, "load", read_as_null)
+            event.remove(cls, "refresh", read_as_null)
         event.remove(engine, "before_cursor_execute", drop_absent_from_insert)
         for cls, value in saved.items():
             mappers[cls].eager_defaults = value
@@ -957,11 +987,30 @@ RETIRES: dict[str, tuple[str, str, object]] = {"0019": ("assumption", "key", "an
 CONVERTS: dict[str, tuple[str, ...]] = {"0028": ("tax_evidence", "tax_record_evidence")}
 
 
+#: revision -> (table, column) pairs the revision widens on purpose, VARCHAR(n) to VARCHAR(m) with
+#: m >= n (0041: ``transaction.kind`` holds the longer new cash kinds). Only the length may change.
+WIDENS: dict[str, tuple[tuple[str, str], ...]] = {"0041": (("transaction", "kind"),)}
+
+#: revision -> indexes the revision replaces on purpose (0041: one active profile per kind and key,
+#: not per key). The replacement must exist under the same name.
+REINDEXES: dict[str, tuple[str, ...]] = {"0041": ("uq_document_profile_active",)}
+
+
+def _widened(column: tuple[object, ...], other: tuple[object, ...]) -> bool:
+    """``other`` is ``column`` with only a longer VARCHAR."""
+    kept = (column[0], *column[2:]) == (other[0], *other[2:])
+    old = re.fullmatch(r"VARCHAR\((\d+)\)", str(column[1]))
+    new = re.fullmatch(r"VARCHAR\((\d+)\)", str(other[1]))
+    return bool(kept and old and new and int(new[1]) >= int(old[1]))
+
+
 def assert_additive(
     before: Snapshot,
     after: Snapshot,
     retires: tuple[str, str, object] | None = None,
     converted: tuple[str, ...] = (),
+    widens: tuple[tuple[str, str], ...] = (),
+    reindexed: tuple[str, ...] = (),
 ) -> None:
     """Everything in ``before`` is still there, untouched. New tables, indexes, triggers and
     appended columns are fine; a changed, dropped, retyped or renamed column or any changed row is
@@ -974,7 +1023,13 @@ def assert_additive(
         assert name in after.tables, f"table {name} was dropped"
         new = after.tables[name]
         width = len(old.columns)
-        assert new.columns[:width] == old.columns, f"table {name}: existing columns changed"
+        widened = {c for t, c in widens if t == name}
+        assert len(new.columns) >= width, f"table {name}: existing columns changed"
+        same = all(
+            was == now or (was[0] in widened and _widened(was, now))
+            for was, now in zip(old.columns, new.columns[:width], strict=True)
+        )
+        assert same, f"table {name}: existing columns changed"
         old_rows = old.rows
         if retires is not None and retires[0] == name:
             at = [c[0] for c in old.columns].index(retires[1])
@@ -988,6 +1043,9 @@ def assert_additive(
         assert after.triggers.get(name) == sql, f"trigger {name} was dropped or changed"
     for name, sql in before.indexes.items():
         if any(f" ON {table} " in sql for table in converted):  # went with its table
+            continue
+        if name in reindexed:
+            assert name in after.indexes, f"index {name} was dropped"
             continue
         assert after.indexes.get(name) == sql, f"index {name} was dropped or changed"
 
@@ -1028,6 +1086,25 @@ def head_as_of_0027(data_dir: Path) -> Snapshot:
     return Snapshot(tables, head.triggers, head.indexes)
 
 
+def head_as_of_0040(data_dir: Path) -> Snapshot:
+    """The head snapshot as 0040 held it, for the downgrade tests that pass back through 0041:
+    ``document_profile`` has no ``kind`` (and no trigger or wider index for it), ``import`` has no
+    ``profile_key`` or ``profile_version``. (No import-kind profile or new-kind Transaction exists
+    in the populated database, so no row is lost by passing back.)"""
+    head = snapshot(data_dir)
+    tables = dict(head.tables)
+    for name, extra in (("document_profile", 1), ("import", 2)):
+        table = head.tables[name]
+        tables[name] = Table(table.columns[:-extra], tuple(r[:-extra] for r in table.rows))
+    triggers = {k: v for k, v in head.triggers.items() if k != "document_profile_kind_fixed"}
+    indexes = dict(head.indexes)
+    indexes["uq_document_profile_active"] = (
+        "CREATE UNIQUE INDEX uq_document_profile_active ON document_profile "
+        '("key") WHERE activated_at IS NOT NULL AND ended_at IS NULL'
+    )
+    return Snapshot(tables, triggers, indexes)
+
+
 def _steps(scripts: Path) -> list[str]:
     """Revisions after the baseline, oldest first."""
     script = ScriptDirectory(str(scripts))
@@ -1049,7 +1126,14 @@ def upgrade_populated(data_dir: Path, scripts: Path = MIGRATIONS_DIR) -> tuple[S
     for revision in _steps(scripts):
         command.upgrade(config, revision)
         upgraded = snapshot(data_dir)
-        assert_additive(current, upgraded, RETIRES.get(revision), CONVERTS.get(revision, ()))
+        assert_additive(
+            current,
+            upgraded,
+            RETIRES.get(revision),
+            CONVERTS.get(revision, ()),
+            WIDENS.get(revision, ()),
+            REINDEXES.get(revision, ()),
+        )
         _seed(data_dir, revision)
         current = snapshot(data_dir)
     return baseline, current
@@ -1161,9 +1245,10 @@ def test_upgrading_a_populated_database_changes_no_existing_row(tmp_path: Path) 
     assert final.tables["instrument"].rows, "the step's seeder ran"
     assert final.tables["price"].rows, "the price step's seeder ran"
     assert final.tables["import"].rows, "the import step's seeder ran"
-    assert len(final.tables["staged_row"].rows) == 5 + 14  # the 0012 trades, the 0014 cash file
+    # the 0012 trades, the 0014 cash file and its corrected copy
+    assert len(final.tables["staged_row"].rows) == 5 + 14 + 14
     assert final.tables["account_identifier"].rows, "the identifier step's seeder ran"
-    assert len(final.tables["transaction"].rows) == 14, "the transaction step's seeder ran"
+    assert len(final.tables["transaction"].rows) == 15, "the transaction step's seeder ran"
     assert final.tables["fetch_run"].rows, "the fetch run step's seeder ran"
     assert len(final.tables["scenario"].rows) == 6, (
         "the 0016 one, Best, Likely, Worst, and the two the 0018 seeder wrote by hand"
@@ -1500,7 +1585,7 @@ def test_the_upgraded_database_keeps_both_lodged_results_and_still_refuses_to_ch
 
 def test_downgrading_0034_drops_only_the_exposure_tables(tmp_path: Path) -> None:
     upgrade_populated(tmp_path)
-    before = snapshot(tmp_path)
+    before = head_as_of_0040(tmp_path)
     # six, a corrected ETF, and 0036's fund-of-funds
     assert len(before.tables["exposure_profile"].rows) == 8
     # 19 + 5 + 17 + 26 weights across four Dimensions, 13 + 13 for the two super options, 1 more,
@@ -1532,7 +1617,7 @@ def test_downgrading_0034_drops_only_the_exposure_tables(tmp_path: Path) -> None
 
 def test_downgrading_0036_drops_only_the_exposure_reference_table(tmp_path: Path) -> None:
     upgrade_populated(tmp_path)
-    before = snapshot(tmp_path)
+    before = head_as_of_0040(tmp_path)
     assert sorted(int(str(r[3])) for r in before.tables["exposure_reference"].rows) == [
         350_000,
         550_000,
@@ -1646,7 +1731,7 @@ def test_the_upgraded_database_keeps_a_superseded_profile_and_still_refuses_to_c
 
 def test_downgrading_0033_drops_only_the_household_fact_columns(tmp_path: Path) -> None:
     upgrade_populated(tmp_path)
-    before = snapshot(tmp_path)
+    before = head_as_of_0040(tmp_path)
     household_row = before.tables["household"].rows[0]
     assert household_row[4:6] == (None, None) and household_row[6] is not None
     config = alembic_config(tmp_path, MIGRATIONS_DIR)
@@ -1664,7 +1749,7 @@ def test_downgrading_0033_drops_only_the_household_fact_columns(tmp_path: Path) 
 
 def test_downgrading_0032_drops_only_the_lodged_result_table(tmp_path: Path) -> None:
     upgrade_populated(tmp_path)
-    before = snapshot(tmp_path)
+    before = head_as_of_0040(tmp_path)
     assert len(before.tables["tax_lodged_result"].rows) == 2
     config = alembic_config(tmp_path, MIGRATIONS_DIR)
     command.downgrade(config, "0031")
@@ -1688,7 +1773,7 @@ def test_downgrading_0032_drops_only_the_lodged_result_table(tmp_path: Path) -> 
 
 def test_downgrading_0031_drops_only_the_tax_estimate_tables(tmp_path: Path) -> None:
     upgrade_populated(tmp_path)
-    before = snapshot(tmp_path)
+    before = head_as_of_0040(tmp_path)
     assert len(before.tables["tax_estimate"].rows) == 1
     config = alembic_config(tmp_path, MIGRATIONS_DIR)
     command.downgrade(config, "0030")
@@ -1717,7 +1802,7 @@ def test_downgrading_0030_makes_a_carried_capture_typed_and_keeps_everything_els
     # Live-data rule: 0030 rebuilds the table that holds every captured figure. Going back must
     # keep every row, its value and its provisional note, and the triggers and index.
     upgrade_populated(tmp_path)
-    before = snapshot(tmp_path)
+    before = head_as_of_0040(tmp_path)
     config = alembic_config(tmp_path, MIGRATIONS_DIR)
     command.downgrade(config, "0029")
     after = snapshot(tmp_path)
@@ -2059,7 +2144,7 @@ def test_downgrading_0029_drops_only_the_document_profile_table(tmp_path: Path) 
 
 def test_downgrading_0037_drops_only_the_investment_option_link_table(tmp_path: Path) -> None:
     upgrade_populated(tmp_path)
-    before = snapshot(tmp_path)
+    before = head_as_of_0040(tmp_path)
     assert sorted(str(r[2]) for r in before.tables["investment_option_link"].rows) == [
         "Balanced",
         "Growth",
@@ -2161,7 +2246,7 @@ def test_downgrading_0040_drops_the_token_table_and_only_the_token_events(tmp_pa
         conn.commit()
     finally:
         conn.close()
-    before = snapshot(tmp_path)
+    before = head_as_of_0040(tmp_path)
     old_events = tuple(r for r in before.tables["auth_event"].rows if r[2] != "mcp_call")
     config = alembic_config(tmp_path, MIGRATIONS_DIR)
     command.downgrade(config, "0039")
@@ -2182,5 +2267,124 @@ def test_downgrading_0040_drops_the_token_table_and_only_the_token_events(tmp_pa
             )
     finally:
         conn.close()
+    command.upgrade(config, "head")
+    command.check(config)
+
+
+# --- 0041: Import profiles ---------------------------------------------------------------
+
+
+def test_the_rebuilt_profile_and_transaction_tables_keep_rows_triggers_and_indexes(
+    tmp_path: Path,
+) -> None:
+    """0041 rebuilds ``document_profile`` (a ``kind`` column and a wider unique key) and
+    ``transaction`` (five new cash kinds). Every earlier row is identical (the step's
+    ``assert_additive`` proved that), every Document profile is kind ``document``, and the
+    append-only triggers still refuse a change."""
+    upgrade_populated(tmp_path)
+    after = snapshot(tmp_path)
+    profiles, transactions = after.tables["document_profile"], after.tables["transaction"]
+    assert len(profiles.rows) == 1 and len(transactions.rows) == 15, "the seeders ran"
+    kind_at = [c[0] for c in profiles.columns].index("kind")
+    assert kind_at == len(profiles.columns) - 1, "kind is appended, so no column moved"
+    assert [r[kind_at] for r in profiles.rows] == ["document"]
+    at = [c[0] for c in transactions.columns].index("superseded_at")
+    superseded = [r for r in transactions.rows if r[at] is not None]
+    assert len(superseded) == 1, "the seeded correction's superseded row came through"
+    assert {
+        "document_profile_no_update",
+        "document_profile_no_delete",
+        "document_profile_kind_fixed",
+        "transaction_no_update",
+        "transaction_no_delete",
+        "transaction_quantity_integer",
+        "transaction_unit_price_integer",
+        "transaction_fee_minor_integer",
+        "transaction_amount_minor_integer",
+    } <= after.triggers.keys()
+    assert {
+        "uq_document_profile_active",
+        "ix_transaction_account_stream",
+        "ix_transaction_current",
+        "ix_transaction_import_id",
+        "ix_transaction_instrument_id",
+    } <= after.indexes.keys()
+    assert "kind, key" in after.indexes["uq_document_profile_active"].replace('"', "")
+    conn = sqlite3.connect(db_path(tmp_path))
+    try:
+        conn.execute("PRAGMA foreign_keys=ON")
+        account, import_id = conn.execute(
+            'SELECT account_id, import_id FROM "transaction"'
+        ).fetchone()
+        for kind in ("concessional_contribution", "roll_out"):
+            conn.execute(
+                'INSERT INTO "transaction" (account_id, stream, import_id, occurred_on, kind, '
+                "amount_minor, amount_ccy, recorded_at) "
+                "VALUES (?, 'cash', ?, '2026-07-01', ?, 100, 'AUD', '2026-12-04 00:00:00')",
+                (account, import_id, kind),
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="kind_fits_stream"):
+            conn.execute(
+                'INSERT INTO "transaction" (account_id, stream, import_id, occurred_on, kind, '
+                "amount_minor, amount_ccy, recorded_at) "
+                "VALUES (?, 'cash', ?, '2026-07-01', 'made_up', 100, 'AUD', '2026-12-04 00:00:00')",
+                (account, import_id),
+            )
+        with pytest.raises(sqlite3.DatabaseError, match="append-only"):
+            conn.execute('DELETE FROM "transaction"')
+        with pytest.raises(sqlite3.DatabaseError, match="append-only"):
+            conn.execute(
+                "UPDATE document_profile SET kind = 'import', activated_at = "
+                "'2026-12-04 00:00:00', activated_by = 'login:1'"
+            )
+        with pytest.raises(sqlite3.DatabaseError, match="append-only"):
+            conn.execute("DELETE FROM document_profile")
+    finally:
+        conn.close()
+
+
+def test_downgrading_0041_keeps_every_older_row_and_drops_only_what_has_no_place_there(
+    tmp_path: Path,
+) -> None:
+    upgrade_populated(tmp_path)
+    conn = sqlite3.connect(db_path(tmp_path))
+    try:
+        conn.execute("PRAGMA foreign_keys=ON")
+        account, import_id = conn.execute(
+            'SELECT account_id, import_id FROM "transaction"'
+        ).fetchone()
+        conn.execute(
+            'INSERT INTO "transaction" (account_id, stream, import_id, occurred_on, kind, '
+            "amount_minor, amount_ccy, recorded_at) "
+            "VALUES (?, 'cash', ?, '2026-07-01', 'roll_in', 100, 'AUD', '2026-12-04 00:00:00')",
+            (account, import_id),
+        )
+        conn.execute(
+            "INSERT INTO document_profile (kind, key, version, target, profile_json, source, "
+            "proposed_by, created_at, test_document_id, test_document_sha256, test_snapshot) "
+            "VALUES ('import', 'upgrade-check', 1, 't', '{}', 'pasted', 'login:1', "
+            "'2026-12-04 00:00:00', 1, ?, '{}')",
+            ("0" * 64,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    before = snapshot(tmp_path)
+    config = alembic_config(tmp_path, MIGRATIONS_DIR)
+    command.downgrade(config, "0040")
+    after = snapshot(tmp_path)
+    old_transactions = tuple(r for r in before.tables["transaction"].rows if r[6] != "roll_in")
+    assert after.tables["transaction"].rows == old_transactions
+    assert [r[1] for r in after.tables["document_profile"].rows] == ["upgrade-check"]
+    assert len(after.tables["document_profile"].rows) == 1, "the import-kind row has no place"
+    assert "kind" not in [c[0] for c in after.tables["document_profile"].columns]
+    assert "profile_key" not in [c[0] for c in after.tables["import"].columns]
+    assert {"document_profile_no_update", "transaction_no_update"} <= after.triggers.keys()
+    assert "document_profile_kind_fixed" not in after.triggers
+    assert (
+        after.indexes["uq_document_profile_active"]
+        .replace('"', "")
+        .endswith("(key) WHERE activated_at IS NOT NULL AND ended_at IS NULL")
+    )
     command.upgrade(config, "head")
     command.check(config)

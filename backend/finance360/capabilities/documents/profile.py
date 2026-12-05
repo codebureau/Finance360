@@ -12,14 +12,13 @@ number cannot be saved inside a profile.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import Any
 
 import jsonschema
 
 from finance360.capabilities.documents.text import normalise
-from finance360.core.figures import has_digit_run
+from finance360.core.figures import has_identifier_run
 
 TYPES = ("money", "fy", "text", "date")
 #: What a table column's cells can be (ADR-0034 section 2).
@@ -242,11 +241,10 @@ class Profile:
 
 
 def _digit_run(text: str) -> bool:
-    """A run of six digits (one run, or split by single spaces, dashes or slashes: the shared rule
-    of ``core.figures``, so ``123/456/789`` is refused and a date such as ``31/12/2025`` is not),
-    or of nine once spaces and dashes are removed (an ABN or TFN)."""
-    spaced = re.search(r"\d{9,}", re.sub(r"[\s\-]", "", text)) is not None
-    return has_digit_run(text) or spaced
+    """A run of six digits, or of nine once spaces and dashes are removed (an ABN or TFN): the
+    shared rule of ``core.figures``, so ``123/456/789`` is refused and a date such as
+    ``31/12/2025`` is not."""
+    return has_identifier_run(text)
 
 
 def load_profile(raw: object) -> Profile:

@@ -37,6 +37,13 @@ def has_digit_run(text: str) -> bool:
     return any(not DATE_LIKE.fullmatch(m.group(0)) for m in _DIGITS.finditer(text))
 
 
+def has_identifier_run(text: str) -> bool:
+    """Whether ``text`` could hold an account number, ABN or TFN: a run of six digits (see
+    ``has_digit_run``), or of nine once spaces and dashes are removed. The real-data guard shared
+    by Document profiles and Import profiles: a profile holds no values."""
+    return has_digit_run(text) or re.search(r"\d{9,}", re.sub(r"[\s\-]", "", text)) is not None
+
+
 def has_figure(text: str) -> bool:
     """Whether ``text`` carries a currency amount or a run of six or more digits."""
     return bool(_AMOUNT.search(text)) or has_digit_run(text)

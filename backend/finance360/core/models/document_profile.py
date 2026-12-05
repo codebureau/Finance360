@@ -26,6 +26,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 from finance360.core.db import Base
 
 SOURCES = ("pasted", "mcp", "ai")
+#: What a profile reads: a PDF's text (``document``, ADR-0024) or a column file (``import``,
+#: ADR-0036). One table, one lifecycle; listing and loading filter by kind.
+KINDS = ("document", "import")
 PROPOSED, ACTIVE, RETIRED = "proposed", "active", "retired"
 
 
@@ -36,8 +39,9 @@ def _in(column: str, values: tuple[str, ...]) -> str:
 class DocumentProfile(Base):
     __tablename__ = "document_profile"
     __table_args__ = (
-        UniqueConstraint("key", "version"),
+        UniqueConstraint("kind", "key", "version"),
         CheckConstraint(_in("source", SOURCES), name="source_known"),
+        CheckConstraint(_in("kind", KINDS), name="kind_known"),
         CheckConstraint("length(test_document_sha256) = 64", name="test_sha256_length"),
         CheckConstraint("json_valid(profile_json)", name="profile_json_valid"),
         CheckConstraint("json_valid(test_snapshot)", name="test_snapshot_valid"),
@@ -49,9 +53,11 @@ class DocumentProfile(Base):
             " AND (ended_at IS NULL) = (ended_reason IS NULL)",
             name="ended_together",
         ),
-        # At most one active row per key: ending the old row comes before activating the new one.
+        # At most one active row per kind and key: ending the old row comes before activating
+        # the new one.
         Index(
             "uq_document_profile_active",
+            "kind",
             "key",
             unique=True,
             sqlite_where=text("activated_at IS NOT NULL AND ended_at IS NULL"),
@@ -59,6 +65,8 @@ class DocumentProfile(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    #: ``document`` or ``import`` (ADR-0036 section 4). Never changes.
+    kind: Mapped[str] = mapped_column(String(10), server_default="document")
     key: Mapped[str] = mapped_column(String(64))
     version: Mapped[int]
     #: The Fill target the profile names (``profile_json['target']``), for listing without parsing.
