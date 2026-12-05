@@ -9,6 +9,9 @@
     { "name": "Alex Sample", "date_of_birth": "1984-03-12" },
     { "name": "Jordan Sample", "date_of_birth": "1986-09-30" }
   ],
+  "committed_imports": [
+    { "file": "imports/sample-super-export-layout-a.csv", "account": "Sample Super Fund" }
+  ],
   "accounts": [
     {
       "name": "Everyday account (Sample Bank)",

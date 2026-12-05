@@ -37,6 +37,9 @@ from finance360.capabilities.tax import (
     record_types,
     whatif,
 )
+from finance360.capabilities.tax import (
+    imported_contributions as imported,
+)
 from finance360.capabilities.tax import input as tinput
 from finance360.capabilities.tax import prefill as prefill_module
 from finance360.capabilities.tax.input import (
@@ -58,9 +61,11 @@ from finance360.core.audit import AuditContext
 from finance360.core.errors import FieldError, NotFoundError, ValidationError
 from finance360.core.income_types import TYPES as INCOME_TYPES
 from finance360.core.models.account import Account
+from finance360.core.models.imports import Import
 from finance360.core.models.income_stream import IncomeStream, IncomeStreamOwner
 from finance360.core.models.library import DocumentLink
 from finance360.core.models.tax_record import DESCRIPTION_MAX, NOTES_MAX, TaxRecord
+from finance360.core.models.transaction import Transaction
 from finance360.core.money import (
     BASE_CURRENCY,
     Money,
@@ -118,7 +123,8 @@ class Div293Member:
     cap: Money
     #: Concessional contributions received by the fund, before the cap.
     received: Money
-    #: ``statement``, ``income_stream`` or ``none``: where the contributions came from.
+    #: ``statement``, ``imported_transactions``, ``income_statement``, ``income_stream`` or
+    #: ``none``: where the contributions came from.
     contributions_source: str
     #: Division 293 released from super, from the Super statement; ``None`` without one stating it.
     released: Money | None
@@ -1716,6 +1722,7 @@ DIV293_RATE = "tax.div293.rate"
 CONCESSIONAL_CAP = "tax.super.concessional_cap"
 SG_RATE = "sg_rate"
 STATEMENT = "statement"
+IMPORTED = "imported_transactions"
 INCOME_STATEMENT = "income_statement"
 INCOME_STREAM = "income_stream"
 NO_SOURCE = "none"
@@ -1790,13 +1797,101 @@ def _statement_contributions(session: Session, fy: int, member_id: int) -> list[
     return lines
 
 
+def _super_accounts(session: Session, member_id: int) -> list[Account]:
+    """The super Accounts the Member solely owns, the ones ``_statement_years`` reads."""
+    return [
+        a
+        for a in session.scalars(select(Account).order_by(Account.id))
+        if a.category.key == "superannuation"
+        and len(a.owners) == 1
+        and a.owners[0].member_id == member_id
+    ]
+
+
+def _imported_rows(
+    session: Session, account_ids: list[int]
+) -> tuple[list[imported.ImportedRow], dict[int, imported.ImportRef]]:
+    """Every current super Transaction of the kinds this source reads on those Accounts, with the
+    status of its Import, and the Imports named. Selecting what counts is ``imported``'s."""
+    if not account_ids:
+        return [], {}
+    found = session.execute(
+        select(Transaction, Import)
+        .join(Import, Import.id == Transaction.import_id)
+        .where(
+            Transaction.account_id.in_(account_ids),
+            Transaction.stream == "cash",
+            Transaction.kind.in_((imported.CONCESSIONAL, imported.RELEASE)),
+            Transaction.superseded_at.is_(None),
+            Transaction.amount_minor.is_not(None),
+        )
+        .order_by(Transaction.id)
+    ).all()
+    rows: list[imported.ImportedRow] = []
+    refs: dict[int, imported.ImportRef] = {}
+    for txn, imp in found:
+        amount = txn.amount
+        if amount is None:
+            continue
+        rows.append(
+            imported.ImportedRow(
+                txn.account_id,
+                txn.import_id,
+                txn.kind,
+                txn.occurred_on,
+                amount,
+                txn.superseded_at is not None,
+                imp.status,
+            )
+        )
+        refs[imp.id] = imported.ImportRef(imp.id, imp.file_name, imp.coverage_from, imp.coverage_to)
+    return rows, refs
+
+
+def _from_imports(session: Session, fy: int, member_id: int, label: str) -> _Contributions | None:
+    """The year-to-date concessional contributions from committed Imports of the Member's super
+    Accounts, one line per Account; ``None`` when no committed Import supplied one for ``fy``."""
+    accounts = {a.id: a for a in _super_accounts(session, member_id)}
+    rows, refs = _imported_rows(session, list(accounts))
+    figures = imported.by_account(rows, refs, fy, imported.CONCESSIONAL)
+    if not figures:
+        return None
+    lines = tuple(
+        Div293Line(
+            f"Concessional contributions received, year to date: {accounts[f.account_id].name}",
+            f.amount,
+            f"Imported super transactions for {accounts[f.account_id].name}, FY {label}, year "
+            f"to date: {imported.describe_imports(f.imports)}",
+        )
+        for f in figures
+    )
+    latest = max(f.covered_to for f in figures)
+    notes = [
+        f"This is the year to date as the Imports cover it, to {latest.day} "
+        f"{latest.strftime('%b %Y')}, not a full-year figure: nothing is added for the rest of "
+        "the year."
+    ]
+    for r in imported.by_account(rows, refs, fy, imported.RELEASE):
+        notes.append(
+            f"Division 293 tax already released from super this year: "
+            f"{format_amount(Money(abs(r.amount.amount_minor), BASE_CURRENCY))} from "
+            f"{accounts[r.account_id].name}, from {imported.describe_imports(r.imports)}. It is "
+            "not taken off the contributions."
+        )
+    return _Contributions(_sum(lines), IMPORTED, lines, tuple(notes))
+
+
 def _contributions(
     session: Session, pack: rulepack.RulePack, fy: int, member_id: int
 ) -> _Contributions:
     """Concessional contributions received in ``fy``, from the first source that has them, each
-    named: the Super statements where they state it (the fund's own figure, by date received),
-    then the Member's Income statements (employer super plus reportable employer super, by period
-    worked), then the Income streams' employer super. Sources are never added together."""
+    named: the Super statements where they state it (the fund's own whole-year figure, by date
+    received), then the imported super Transactions (the fund's own figures by date received, but
+    only as far as the Imports cover, so a year to date), then the Member's Income statements
+    (the employer's figures by period worked: employer super plus reportable employer super),
+    then the Income streams' employer super. A Super statement is the fund's whole-year figure, so
+    it wins over a part-year import; the import is still the fund's own by-date-received figure,
+    so it wins over the employer's by-period-worked statement. Sources are never added together."""
     label = rulepack.fy_label(fy)
     zero = Money(0, BASE_CURRENCY)
     notes: list[str] = []
@@ -1823,6 +1918,18 @@ def _contributions(
             f"The Super statement for {a.name} (FY {label}) does not state concessional "
             "contributions received, so another source is used instead."
         )
+    from_imports = _from_imports(session, fy, member_id, label)
+    if from_imports is not None:
+        return _Contributions(
+            from_imports.amount,
+            IMPORTED,
+            from_imports.lines,
+            (*notes, *from_imports.notes),
+        )
+    notes.append(
+        f"No committed Import of super transactions has a concessional contribution in FY "
+        f"{label} for this Member's super Accounts, so another source is used instead."
+    )
     from_statements = _statement_contributions(session, fy, member_id)
     if from_statements:
         notes.append(

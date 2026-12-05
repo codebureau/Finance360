@@ -615,7 +615,8 @@ class TaxDiv293MemberOut(BaseModel):
     steps: list[TaxStepOut] = Field(description="The working, step by step, to the liability.")
     contributions_source: str = Field(
         description="Where the concessional contributions came from: 'statement' (a Super "
-        "statement), 'income_stream' or 'none'."
+        "statement), 'imported_transactions' (committed Imports of super transactions, year "
+        "to date), 'income_statement', 'income_stream' or 'none'."
     )
     received: str = Field(description="Concessional contributions received by the fund.")
     cap: str
