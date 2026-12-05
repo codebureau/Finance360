@@ -1,6 +1,8 @@
 """The profile-authoring tools (ADR-0027 section 2): ``list_fill_targets``, ``get_profile_schema``,
 ``list_profiles``, ``list_library_documents``, ``read_document_words``, ``test_profile`` and
-``propose_profile``. The first six are read-only. ``propose_profile`` is the one write: it stores a
+``propose_profile`` for Document profiles, and for Import profiles (ADR-0036 section 5)
+``list_import_targets``, ``get_import_profile_schema``, ``read_file_rows``, ``test_import_profile``
+and ``propose_import_profile``. Every tool is read-only except the two ``propose_*``: each stores a
 **Proposed profile**, inactive, and nothing else. No tool activates, edits or retires a profile, and
 none writes a record or a figure.
 
@@ -44,7 +46,6 @@ from mcp.types import ToolAnnotations
 from sqlalchemy.orm import Session, sessionmaker
 
 from finance360.capabilities.ai import service as ai
-from finance360.capabilities.ai.service import ENTITY, MEMBER, NUMBER, Vocabulary
 from finance360.capabilities.auth import service as auth
 from finance360.capabilities.documents import service as documents
 from finance360.capabilities.documents.service import (
@@ -59,10 +60,11 @@ from finance360.capabilities.documents.service import (
     TableRead,
     TargetColumn,
 )
+from finance360.capabilities.imports import service as imports
 from finance360.capabilities.library import profiles as library_profiles
 from finance360.capabilities.library import service as library
 from finance360.core.audit import AuditContext
-from finance360.core.errors import NotFoundError, ValidationError
+from finance360.core.errors import FieldError, NotFoundError, ValidationError
 from finance360.core.exposure import percent_string
 from finance360.core.masking import Masker
 from finance360.core.models.library import LibraryDocument
@@ -235,16 +237,7 @@ def documents_out(entries: Sequence[DocumentEntry], total: int) -> dict[str, Any
     }
 
 
-def masker_from(vocabulary: Vocabulary) -> Masker:
-    """The names the household holds: Members as people (each part, a longer or shorter form of
-    the given name), institutions with generic suffixes added or removed, the rest as written;
-    identifiers apart, which match with looser spacing."""
-    return Masker(
-        (text for kind, text in vocabulary.entries if kind not in (NUMBER, MEMBER, ENTITY)),
-        (text for kind, text in vocabulary.entries if kind == NUMBER),
-        people=(text for kind, text in vocabulary.entries if kind == MEMBER),
-        institutions=(text for kind, text in vocabulary.entries if kind == ENTITY),
-    )
+masker_from = ai.masker_from
 
 
 def words_out(document_id: int, read: library_profiles.WordsRead) -> dict[str, Any]:
@@ -394,6 +387,131 @@ def test_out(
             for c in reading.checks
         ],
         "tables": [table_out(t, profile) for t in reading.tables],
+    }
+
+
+# --- Import profiles (ADR-0036 section 5): pure shaping --------------------------------------
+
+FILE_ROWS_NOTE = (
+    "Masked before leaving Finance360: dates and amounts are shown (a bare run of 6 or more digits "
+    "is still hidden); every other column "
+    "is shown only when it has 12 or fewer distinct values, each 40 characters or fewer, and then "
+    "with names, e-mail addresses and runs of 6 or more digits the household holds hidden (* and "
+    "#); otherwise each cell is <text, n chars>. A column of free text, such as a Description, is "
+    "never shown."
+)
+
+
+def import_targets_out(found: Sequence[Any]) -> dict[str, Any]:
+    """The Import targets: stream, closed kinds with their expected sign, and whether the file may
+    derive a balance or keep a Description (ADR-0036 section 2)."""
+    return {
+        "targets": [
+            {
+                "key": t.key,
+                "title": t.title,
+                "stream": t.stream,
+                "kinds": [{"kind": k, "sign": sign} for k, sign in t.kinds],
+                "fields": ["date", "type", "amount", "description"],
+                "balance_source": t.balance_source,
+                "keeps_description": t.keeps_description,
+                "account_categories": list(t.account_categories),
+            }
+            for t in found
+        ]
+    }
+
+
+def file_rows_out(document_id: int, read: imports.FileRows) -> dict[str, Any]:
+    """A window of a column file's rows as ``read_file_rows`` returns it. Every cell here has
+    already been through the masking rules of ``imports.file_rows``."""
+    return {
+        "document_id": document_id,
+        "masking": FILE_ROWS_NOTE,
+        "header_row": read.header_row,
+        "header": list(read.header),
+        "columns": list(read.columns),
+        "row_count": read.row_count,
+        "rows": [{"row": n, "cells": list(cells)} for n, cells in read.rows],
+        "next_row": read.next_row,
+    }
+
+
+def _amount_out(money: Money) -> dict[str, Any]:
+    return {"minor": money.amount_minor, "currency": money.currency, "amount": format_amount(money)}
+
+
+def import_test_out(tested: imports.TestedProfile) -> dict[str, Any]:
+    """A profile test as ``test_import_profile`` returns it: header found, counts by reason, rows
+    and exact totals per kind, unmapped Types, Coverage and warnings. **Never a text cell**: the one
+    wording shown is an unmapped Type's, already under the Type column rule."""
+    r = tested.report
+    return {
+        "profile_key": r.profile_key,
+        "profile_version": r.profile_version,
+        "target": r.target,
+        "acceptable": r.acceptable,
+        "blocking": list(r.blocking),
+        "header_found": r.header_found,
+        "missing_headers": list(r.missing_headers),
+        "counts": {
+            "read": r.read,
+            "skipped": dict(r.skipped),
+            "errored": dict(r.errored),
+            "unmapped_rows": r.unmapped_rows,
+            "dated_rows": r.dated_rows,
+        },
+        "kinds": [{"kind": k.kind, "rows": k.rows, "total": _amount_out(k.total)} for k in r.kinds],
+        "unmapped_types": [{"wording": u.shown, "rows": u.rows} for u in r.unmapped_types],
+        "coverage": (
+            None
+            if r.coverage is None
+            else {"from": r.coverage[0].isoformat(), "to": r.coverage[1].isoformat()}
+        ),
+        "warnings": list(r.warnings),
+        "also_claimed_by": list(tested.also_claimed_by),
+        "not_a_balance": tested.not_a_balance,
+    }
+
+
+def import_proposal_out(
+    profile_id: int, key: str, version: int, target: str, tested_out: dict[str, Any]
+) -> dict[str, Any]:
+    """What ``propose_import_profile`` answers: the saved Proposed profile and that it is not
+    active. Ids, keys and counts only; no value and no wording from the file."""
+    return {
+        "proposed": True,
+        "status": "proposed",
+        "active": False,
+        "profile_id": profile_id,
+        "key": key,
+        "version": version,
+        "target": target,
+        "counts": tested_out["counts"],
+        "also_claimed_by": tested_out["also_claimed_by"],
+        "next": (
+            "Saved as a Proposed profile and not active. The owner reviews it in Settings, Import "
+            "profiles, beside its file, and activates it there. Nothing reads with it until then."
+        ),
+    }
+
+
+def import_entries_out(entries: Sequence[imports.ProfileInfo]) -> dict[str, Any]:
+    return {
+        "kind": "import",
+        "profiles": [
+            {
+                "id": e.id,
+                "key": e.key,
+                "version": e.version,
+                "target": e.target,
+                "source": e.source,
+                "status": e.status,
+                "claim": list(e.recognise),
+                **({"example": e.example} if e.example is not None else {}),
+            }
+            for e in entries
+        ],
     }
 
 
@@ -564,11 +682,20 @@ def register_tools(server: MCPServer, factory: sessionmaker[Session], data_dir: 
         return _run(factory, "get_profile_schema", work)
 
     @server.tool(annotations=READ_ONLY)
-    def list_profiles() -> dict[str, Any]:
-        """Every Document profile: key, version, target, source, status and the claim phrases that
-        recognise its document. A shipped profile also carries its JSON as a worked example."""
+    def list_profiles(kind: str = "document") -> dict[str, Any]:
+        """Every profile of one `kind` (`document`, the default, or `import`): key, version,
+        target, source, status and the claim phrases that recognise its document (for an Import
+        profile, the header wording that recognises its file). A shipped profile also carries its
+        JSON as a worked example."""
 
         def work(session: Session) -> tuple[dict[str, Any], dict[str, Any]]:
+            if kind == "import":
+                found = imports.list_profiles(session)
+                return import_entries_out(found), _count(len(found))
+            if kind != "document":
+                raise ValidationError(
+                    [FieldError("kind", "Name a kind of profile: 'document' or 'import'.")]
+                )
             entries = profile_entries(session)
             return profiles_out(entries), _count(len(entries))
 
@@ -669,3 +796,111 @@ def register_tools(server: MCPServer, factory: sessionmaker[Session], data_dir: 
             return out, {"profile_id": row.id, "reading": read["outcome"], **read["counts"]}
 
         return _run(factory, "propose_profile", work, request, write=True)
+
+    @server.tool(annotations=READ_ONLY)
+    def list_import_targets() -> dict[str, Any]:
+        """What an Import profile can read a column file into: each Import target with its closed
+        kinds and the sign each expects (a wrong sign is an error, never flipped), its fields, and
+        whether its Transactions may derive a balance (a super transactions export never does) or
+        keep a Description (it does not). A profile's `target` and the kinds in its `types` come
+        from here."""
+
+        def work(_: Session) -> tuple[dict[str, Any], dict[str, Any]]:
+            found = imports.import_targets()
+            return import_targets_out(found), _count(len(found))
+
+        return _run(factory, "list_import_targets", work)
+
+    @server.tool(annotations=READ_ONLY)
+    def get_import_profile_schema() -> dict[str, Any]:
+        """The JSON Schema every Import profile is validated against, and the closed vocabulary it
+        draws on: the date formats (day first; month first is not read), the amount symbols and the
+        skip rules."""
+
+        def work(_: Session) -> tuple[dict[str, Any], dict[str, Any]]:
+            return imports.profile_schema(), _count(None)
+
+        return _run(factory, "get_import_profile_schema", work)
+
+    @server.tool(annotations=READ_ONLY)
+    def read_file_rows(document_id: int, from_row: int = 1) -> dict[str, Any]:
+        """At most 30 rows of one Library CSV (`media_type` text/csv), from row `from_row` (rows
+        are numbered as the Importer numbers them: the header is a record), **masked**. The header
+        row is shown with the names the household holds hidden. A date or amount column is shown as
+        it is. Any other column is shown only if it has 12 or fewer distinct values, each 40
+        characters or fewer (a Type column qualifies), with names, e-mail and runs of 6 or more
+        digits hidden; otherwise each cell is `<text, n chars>` (a Description column). `columns`
+        says how each column was treated. The rows go to your AI provider: read only what the
+        profile needs."""
+        request = {"document_id": document_id, "from_row": from_row}
+
+        def work(session: Session) -> tuple[dict[str, Any], dict[str, Any]]:
+            if from_row < 1:
+                raise ValidationError([FieldError("from_row", "Rows are numbered from 1.")])
+            _, content = library.csv_file(session, data_dir, document_id)
+            masker = masker_from(ai.load_vocabulary(session))
+            read = imports.file_window(content, masker, from_row)
+            return file_rows_out(document_id, read), {
+                "rows": len(read.rows),
+                "row_count": read.row_count,
+            }
+
+        return _run(factory, "read_file_rows", work, request)
+
+    @server.tool(annotations=READ_ONLY)
+    def test_import_profile(profile: dict[str, Any], document_id: int) -> dict[str, Any]:
+        """Try a draft Import profile (the JSON object) on one Library CSV. It is read the way the
+        app reads it, on the real file, and nothing is stored. Returns whether the header was
+        found (and which of its wording is not in the file exactly once), the rows read, skipped
+        and errored by reason, the rows and exact total per kind (amounts as minor units and text),
+        `unmapped_types` (a Type's wording is shown only under the same rule as `read_file_rows`),
+        the Coverage, warnings, and whether the profile is `acceptable` to propose. Never a text
+        cell. An invalid profile is refused with what is wrong."""
+        request = {"document_id": document_id}
+
+        def work(session: Session) -> tuple[dict[str, Any], dict[str, Any]]:
+            _, content = library.csv_file(session, data_dir, document_id)
+            masker = masker_from(ai.load_vocabulary(session))
+            tested = imports.try_draft(json.dumps(profile), content, masker)
+            out = import_test_out(tested)
+            return out, {
+                "acceptable": out["acceptable"],
+                "header_found": out["header_found"],
+                "read": tested.report.read,
+                "errored": sum(tested.report.errored.values()),
+            }
+
+        return _run(factory, "test_import_profile", work, request)
+
+    @server.tool(annotations=ADDS_A_PROPOSAL)
+    def propose_import_profile(profile: dict[str, Any], document_id: int) -> dict[str, Any]:
+        """Propose a draft Import profile (the JSON object) for the owner to review. It is
+        validated (schema, target, no run of 6 or more digits in any wording), then **tested again
+        on the real file** (what `test_import_profile` said does not count) and saved only if the
+        header is found, no row errors, every Type is mapped or skipped, at least one row is read
+        and one has a date. It is saved as a Proposed profile: **not active**, with a record of
+        which Access token proposed it. It reads nothing until the owner reviews it in Settings,
+        Import profiles, and activates it; no tool can. A key and version already saved is refused
+        (raise `version`). A refused draft says why, never a cell."""
+        request = {"document_id": document_id}
+
+        def work(session: Session) -> tuple[dict[str, Any], dict[str, Any]]:
+            caller = _caller()
+            document, content = library.csv_file(session, data_dir, document_id)
+            masker = masker_from(ai.load_vocabulary(session))
+            row, tested = imports.propose_profile(
+                session,
+                agent_context(caller),
+                json.dumps(profile),
+                content,
+                document_id=document.id,
+                document_sha256=document.sha256,
+                masker=masker,
+                source="mcp",
+                token_id=caller.token_id,
+            )
+            read = import_test_out(tested)
+            out = import_proposal_out(row.id, row.key, row.version, row.target, read)
+            return out, {"profile_id": row.id, "read": tested.report.read}
+
+        return _run(factory, "propose_import_profile", work, request, write=True)

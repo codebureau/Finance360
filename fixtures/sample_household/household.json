@@ -801,7 +801,8 @@
     { "member": "Alex Sample", "record_type": "income_statement", "from_on": "2024-07-01", "to_on": "2025-06-30", "description": "Income statement, Sample Employer, previous year", "notes": "Invented. Last year's statement for the same employer: it is what the FY 2025-26 statement is compared with. A smaller bonus and less salary sacrificed.", "statement": { "employer": "Sample Employer", "gross_amount": "104000.00", "bonuses_commissions": "8000.00", "salary_sacrifice_type": "Novated lease", "salary_sacrifice_amount": "3000.00", "gross_payments": "112000.00", "tax_withheld": "25800.00", "employer_super": "13440.00", "reportable_fringe_benefits": "8000.00", "net_pay": "80200.00", "novated_lease_post_tax": "5000.00", "other_deductions": "1000.00" } }
   ],
   "library_documents": [
-    { "file": "documents/sample_savings_statement.txt", "media_type": "text/plain" }
+    { "file": "documents/sample_savings_statement.txt", "media_type": "text/plain" },
+    { "file": "documents/sample_super_export_layout_c.csv", "media_type": "text/csv" }
   ],
   "document_profiles": [
     { "file": "documents/ato_income_statement_variant_profile.json", "test_document": "documents/ato_income_statement_sample.pdf", "media_type": "application/pdf" },

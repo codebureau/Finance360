@@ -1118,6 +1118,122 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/import-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Profiles
+         * @description Every profile: the shipped ones, then the saved ones, the newest first.
+         */
+        get: operations["listImportProfiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/import-profiles/shipped/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Shipped */
+        get: operations["getShippedImportProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/import-profiles/{profile_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Profile */
+        get: operations["getImportProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/import-profiles/{profile_id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Activate
+         * @description Switch a Proposed profile on, after re-testing it on its file (refused unless it still
+         *     reads it). Another profile recognising the file is a warning, not a refusal.
+         */
+        post: operations["activateImportProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/import-profiles/{profile_id}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retire
+         * @description Retire a proposed or active profile. An active one stops reading at once, and the shipped
+         *     profile with its key, if any, reads again.
+         */
+        post: operations["retireImportProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/import-profiles/{profile_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Review
+         * @description The saved profile re-run, live, over the Library file it was tested on. Nothing is stored.
+         */
+        get: operations["reviewImportProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/imports": {
         parameters: {
             query?: never;
@@ -4901,6 +5017,279 @@ export interface components {
             unresolved_count: number;
             /** Warnings */
             warnings: string[];
+        };
+        /** ImportProfileActivatedOut */
+        ImportProfileActivatedOut: {
+            /** Also Claimed By */
+            also_claimed_by: string[];
+            profile: components["schemas"]["ImportProfileDetailOut"];
+        };
+        /** ImportProfileColumnOut */
+        ImportProfileColumnOut: {
+            /**
+             * Field
+             * @description The target's field: date, type, amount, debit, credit...
+             */
+            field: string;
+            /** Header */
+            header: string;
+        };
+        /** ImportProfileDetailOut */
+        ImportProfileDetailOut: {
+            /** Activated At */
+            activated_at: string | null;
+            /** Columns */
+            columns: components["schemas"]["ImportProfileColumnOut"][];
+            /** Created At */
+            created_at: string | null;
+            /** Currency */
+            currency: string;
+            /** Ended At */
+            ended_at: string | null;
+            /** Ended Reason */
+            ended_reason: string | null;
+            /**
+             * Failure
+             * @description Why a saved profile failed to load.
+             */
+            failure: string | null;
+            /**
+             * Id
+             * @description The saved row's id; null for a shipped profile.
+             */
+            id: number | null;
+            /** Key */
+            key: string;
+            /**
+             * Overridden
+             * @description A shipped profile an active saved one replaces.
+             */
+            overridden: boolean;
+            /**
+             * Overrides Shipped
+             * @description An active saved profile that replaces the shipped one with its key.
+             */
+            overrides_shipped: boolean;
+            /**
+             * Profile Json
+             * @description The profile as JSON, for reading.
+             */
+            profile_json: string;
+            /** Proposed By */
+            proposed_by: string | null;
+            /** Recognise */
+            recognise: string[];
+            /**
+             * Skip Rules
+             * @description 'blank', 'undated' and 'zero_amount' when set.
+             */
+            skip_rules: string[];
+            /** Skip Types */
+            skip_types: string[];
+            /**
+             * Source
+             * @description 'shipped', 'pasted', 'mcp' or 'ai'.
+             */
+            source: string;
+            /**
+             * Status
+             * @description 'shipped', 'proposed', 'active', 'retired' or 'failed_to_load'.
+             */
+            status: string;
+            /** Target */
+            target: string;
+            /** Target Title */
+            target_title: string;
+            /** @description The Library file it was tested on, if it is still there. */
+            test_file: components["schemas"]["ImportProfileFileOut"] | null;
+            test_snapshot: components["schemas"]["ImportProfileSnapshotOut"] | null;
+            /** Title */
+            title: string;
+            /** Types */
+            types: components["schemas"]["ImportProfileTypeMapOut"][];
+            /** Version */
+            version: number;
+        };
+        /** ImportProfileFileOut */
+        ImportProfileFileOut: {
+            /** File Name */
+            file_name: string;
+            /** Id */
+            id: number;
+        };
+        /** ImportProfileKindTotalOut */
+        ImportProfileKindTotalOut: {
+            /** Kind */
+            kind: string;
+            /** Rows */
+            rows: number;
+            /** @description The signed sum of the kind's rows, exact. */
+            total: components["schemas"]["MoneyOut"];
+        };
+        /**
+         * ImportProfileReportOut
+         * @description What a profile made of its file: counts, kinds and exact amounts. Never a text cell, except
+         *     an unmapped Type's wording under the Type column rule.
+         */
+        ImportProfileReportOut: {
+            /** Acceptable */
+            acceptable: boolean;
+            /**
+             * Blocking
+             * @description Why it cannot be activated; empty when it can.
+             */
+            blocking: string[];
+            /** Coverage From */
+            coverage_from: string | null;
+            /** Coverage To */
+            coverage_to: string | null;
+            /** Dated Rows */
+            dated_rows: number;
+            /**
+             * Errored
+             * @description Errored rows by reason.
+             */
+            errored: {
+                [key: string]: number;
+            };
+            /** Explanation */
+            explanation: string;
+            /** Header Found */
+            header_found: boolean;
+            /** Kinds */
+            kinds: components["schemas"]["ImportProfileKindTotalOut"][];
+            /**
+             * Missing Headers
+             * @description The profile's wording the file's first row does not have exactly once.
+             */
+            missing_headers: string[];
+            /**
+             * Not A Balance
+             * @description Said when the target's Transactions never derive a balance.
+             */
+            not_a_balance: string | null;
+            /**
+             * Read
+             * @description Rows read and mapped to a kind.
+             */
+            read: number;
+            /**
+             * Skipped
+             * @description Skipped rows by reason.
+             */
+            skipped: {
+                [key: string]: number;
+            };
+            /** Unmapped Rows */
+            unmapped_rows: number;
+            /** Unmapped Types */
+            unmapped_types: components["schemas"]["ImportProfileUnmappedTypeOut"][];
+            /** Warnings */
+            warnings: string[];
+        };
+        /** ImportProfileReviewOut */
+        ImportProfileReviewOut: {
+            /**
+             * Also Claimed By
+             * @description Other active profiles that also recognise this file.
+             */
+            also_claimed_by: string[];
+            profile: components["schemas"]["ImportProfileSummaryOut"];
+            /** @description Live; never stored. */
+            report: components["schemas"]["ImportProfileReportOut"];
+        };
+        /**
+         * ImportProfileSnapshotOut
+         * @description What a test left behind: counts only, never an amount, a date or any text from the file.
+         */
+        ImportProfileSnapshotOut: {
+            /** Dated Rows */
+            dated_rows: number;
+            /** Errored */
+            errored: {
+                [key: string]: number;
+            };
+            /** Header Found */
+            header_found: boolean;
+            /** Kinds */
+            kinds: {
+                [key: string]: number;
+            };
+            /** Read */
+            read: number;
+            /** Skipped */
+            skipped: {
+                [key: string]: number;
+            };
+            /** Unmapped Rows */
+            unmapped_rows: number;
+            /** Warnings */
+            warnings: string[];
+        };
+        /** ImportProfileSummaryOut */
+        ImportProfileSummaryOut: {
+            /** Created At */
+            created_at: string | null;
+            /**
+             * Failure
+             * @description Why a saved profile failed to load.
+             */
+            failure: string | null;
+            /**
+             * Id
+             * @description The saved row's id; null for a shipped profile.
+             */
+            id: number | null;
+            /** Key */
+            key: string;
+            /**
+             * Overridden
+             * @description A shipped profile an active saved one replaces.
+             */
+            overridden: boolean;
+            /**
+             * Overrides Shipped
+             * @description An active saved profile that replaces the shipped one with its key.
+             */
+            overrides_shipped: boolean;
+            /**
+             * Source
+             * @description 'shipped', 'pasted', 'mcp' or 'ai'.
+             */
+            source: string;
+            /**
+             * Status
+             * @description 'shipped', 'proposed', 'active', 'retired' or 'failed_to_load'.
+             */
+            status: string;
+            /** Target */
+            target: string;
+            /** Target Title */
+            target_title: string;
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
+        };
+        /** ImportProfileTypeMapOut */
+        ImportProfileTypeMapOut: {
+            /** Kind */
+            kind: string;
+            /**
+             * Wording
+             * @description As the profile holds it: trimmed and case-folded.
+             */
+            wording: string;
+        };
+        /** ImportProfileUnmappedTypeOut */
+        ImportProfileUnmappedTypeOut: {
+            /** Rows */
+            rows: number;
+            /**
+             * Shown
+             * @description The Type's wording, masked, or '<text, n chars>' when the Type column has more than 12 distinct values or any over 40 characters.
+             */
+            shown: string;
         };
         /** IncomeRateUsedOut */
         IncomeRateUsedOut: {
@@ -13683,6 +14072,298 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listImportProfiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportProfileSummaryOut"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getShippedImportProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportProfileDetailOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getImportProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportProfileDetailOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    activateImportProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportProfileActivatedOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    retireImportProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportProfileDetailOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reviewImportProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportProfileReviewOut"];
+                };
             };
             /** @description Not Found */
             404: {

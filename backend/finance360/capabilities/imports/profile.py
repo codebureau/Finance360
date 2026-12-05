@@ -15,7 +15,8 @@ Pure: no database, no I/O.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import copy
+from dataclasses import dataclass, field
 from typing import Any
 
 import jsonschema
@@ -178,6 +179,9 @@ class ImportProfile:
     #: ``(normalised wording, target kind)``, in profile order.
     types: tuple[tuple[str, str], ...]
     skip: SkipRules
+    #: The profile exactly as validated (the JSON it was loaded from), to show and to copy. Not part
+    #: of what makes two profiles equal.
+    raw: dict[str, Any] = field(default_factory=lambda: {}, compare=False, repr=False)
 
     def kind_of(self, wording: str) -> str | None:
         return dict(self.types).get(norm(wording))
@@ -228,6 +232,7 @@ def load_profile(raw: object) -> ImportProfile:
             zero_amount=bool(skip.get("zero_amount", False)),
             types=frozenset(norm(t) for t in skip.get("types", [])),
         ),
+        raw=copy.deepcopy(dict(data)),
     )
     _check(profile, description_skip=bool(description and description.get("skip", False)))
     return profile
@@ -240,6 +245,8 @@ def _check(profile: ImportProfile, *, description_skip: bool) -> None:
     if profile.amount.negate and profile.amount.signed is None:
         raise ProfileError(f"{where} negates a debit and credit amount, which has no one sign.")
     phrases = [
+        profile.key,  # the key and title are shown in Settings too: no value in them either
+        profile.title,
         *profile.recognise,
         *profile.headers(),
         *(w for w, _ in profile.types),

@@ -102,6 +102,8 @@ def test_the_message_names_a_path_never_the_text() -> None:
         {"types": {"Ref 123 456 789": "concessional_contribution"}},
         {"types": {"Ref 123-456-789": "concessional_contribution"}},
         {"skip": {"types": ["Ref 1234 5678 9"]}},
+        {"title": "Ref 123456 export"},  # the title and key are shown in Settings (#154)
+        {"key": "acct_123456"},
         {
             "recognise": {"header": ["Date", "Description", "Type", "Amount", "Acct 12345678901"]},
         },

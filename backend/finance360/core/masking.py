@@ -12,10 +12,15 @@ length, so word positions on the page still line up and a reader can see that so
   "Example Super" also hides "Example Super Fund Pty Ltd" and "Example Fund", but a one-word core
   like "Example" is hidden alone only when the held name is just that word). A generic word is never
   masked on its own unless a held name is exactly that word, so a "Super" or "Fund" label survives
-* an ABN, a TFN or any run of six or more digits that is not money, in one run or split by single
-  spaces, dashes or slashes (an account, member or reference number, a BSB and account number,
+* an ABN, a TFN or any run of six or more digits that is not money, in one run or split by
+  whitespace (a tab, a line break, a non-breaking space), dashes of any kind, slashes or underscores
+  (an account, member or reference number, a BSB and account number,
   ``123/456/789``)                                                              -> ``#`` for each
   digit, the separators kept
+* **a column of free text** in a column file (``text_column_shown``, ADR-0036 section 5): shown only
+  when it holds ``TEXT_MAX_DISTINCT`` or fewer distinct values, each ``TEXT_MAX_CHARS`` characters
+  or fewer (a Type column qualifies, a Description column does not); otherwise each cell is
+  ``<text, n chars>``, so employer and payee names never leave the host
 * **kept:** money (a ``$`` amount, a number with ``,`` thousands or a ``.`` decimal), a date
   (``2026-11-06``; ``31/12/2025``, ``31/12/25`` and ``1/2/2026``, which are digits split by
   slashes as well, so they are protected by shape: a day and a month of one or two digits, then a
@@ -35,6 +40,10 @@ import re
 from collections.abc import Iterable, Sequence
 
 from finance360.core.figures import DIGITS, ISO_DATE, SLASH_DATE
+
+#: A column file's text column is shown only with this few distinct values, each this short.
+TEXT_MAX_DISTINCT = 12
+TEXT_MAX_CHARS = 40
 
 DIGIT_MASK = "#"
 TEXT_MASK = "*"
@@ -196,3 +205,18 @@ class Masker:
                 position += len(word) + 1
             out.append(row)
         return out
+
+
+def text_column_shown(values: Iterable[str]) -> bool:
+    """Whether a column of free text may be shown (after masking): ``TEXT_MAX_DISTINCT`` or fewer
+    distinct non-blank values, each ``TEXT_MAX_CHARS`` characters or fewer. Values are compared
+    trimmed. Pure: the caller passes every cell of the column in the file, not just a window, so the
+    answer is the same whichever rows are read."""
+    distinct = {v.strip() for v in values if v.strip()}
+    return len(distinct) <= TEXT_MAX_DISTINCT and all(len(v) <= TEXT_MAX_CHARS for v in distinct)
+
+
+def hidden_text(cell: str) -> str:
+    """What stands for a text cell that is not shown: its length only, ``<text, 12 chars>``. A
+    blank cell stays blank (there is nothing to hide)."""
+    return f"<text, {len(cell)} chars>" if cell.strip() else ""

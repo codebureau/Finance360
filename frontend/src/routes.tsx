@@ -19,6 +19,8 @@ import { BackupStatus } from "@/components/backup-status";
 import { CategoriesPage } from "@/components/categories-page";
 import { DocumentProfilePage, ShippedProfilePage } from "@/components/document-profile-page";
 import { DocumentProfilesPage } from "@/components/document-profiles-page";
+import { ImportProfilePage, ShippedImportProfilePage } from "@/components/import-profile-page";
+import { ImportProfilesPage } from "@/components/import-profiles-page";
 import { FetchRunDetailPage } from "@/components/fetch-run-detail-page";
 import { FxRatesPage } from "@/components/fx-rates-page";
 import { GuidePage } from "@/components/guide-page";
@@ -546,6 +548,25 @@ const shippedProfileRoute = createRoute({
   },
 });
 
+/** Settings → Import profiles: `/settings/import-profiles`, `/shipped/$key` and `/$profileId`. */
+const importProfileRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/settings/import-profiles/$profileId",
+  component: function ImportProfileRoute() {
+    const { profileId } = importProfileRoute.useParams();
+    return <ImportProfilePage profileId={profileId} />;
+  },
+});
+
+const shippedImportProfileRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/settings/import-profiles/shipped/$key",
+  component: function ShippedImportProfileRoute() {
+    const { key } = shippedImportProfileRoute.useParams();
+    return <ShippedImportProfilePage profileKey={key} />;
+  },
+});
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   recentChangesRoute,
@@ -594,6 +615,9 @@ const routeTree = rootRoute.addChildren([
   route("/settings/document-profiles/new", PasteProfilePage),
   shippedProfileRoute,
   documentProfileRoute,
+  route("/settings/import-profiles", ImportProfilesPage),
+  shippedImportProfileRoute,
+  importProfileRoute,
 ]);
 
 /** Browser history by default; tests pass a memory history. */

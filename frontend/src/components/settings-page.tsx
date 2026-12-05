@@ -9,7 +9,7 @@ import { PageHeader } from "@/components/ui/page-header";
 export function SettingsPage() {
   return (
     <div className="flex max-w-2xl flex-col gap-6">
-      <PageHeader title="Settings" description="Appearance, the AI log, Document profiles, Access tokens, your sign-in and security." />
+      <PageHeader title="Settings" description="Appearance, the AI log, Document profiles, Import profiles, Access tokens, your sign-in and security." />
       <Card>
         <CardHeader>
           <CardTitle>Density</CardTitle>
@@ -53,12 +53,29 @@ export function SettingsPage() {
       </Card>
       <Card>
         <CardHeader>
+          <CardTitle>Import profiles</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          <p className="text-sm text-muted-foreground">
+            How Finance360 reads a CSV export, such as a super fund&apos;s transactions: the layouts that ship with it,
+            and any an AI client has proposed for you to review and switch on.
+          </p>
+          <Link
+            to="/settings/import-profiles"
+            className="w-fit text-sm text-primary underline underline-offset-4"
+          >
+            Open Import profiles
+          </Link>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
           <CardTitle>Access tokens</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <p className="text-sm text-muted-foreground">
-            Let an MCP client on your machine, such as Claude Code, read how documents are read, and read a document's
-            masked words. Those words go to the client's AI provider. Create one, see when it was last used, and revoke
+            Let an MCP client on your machine, such as Claude Code, read how documents and CSV files are read, and read
+            a document's masked words or a CSV's masked rows. Those go to the client's AI provider. Create one, see when it was last used, and revoke
             it.
           </p>
           <Link to="/settings/access-tokens" className="w-fit text-sm text-primary underline underline-offset-4">

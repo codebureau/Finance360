@@ -20,7 +20,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from finance360.capabilities.imports.importer import ImporterError, ParsedFile
+from finance360.capabilities.imports.importer import ImporterError, ParsedFile, ProfileReading
 from finance360.capabilities.imports.profile import ImportProfile, load_profile
 from finance360.plugins.importers.column_file import reader
 
@@ -67,3 +67,9 @@ class ColumnFileImporter:
                 else "No active Import profile recognises this file."
             )
         return reader.parsed_file(content, claiming[0])
+
+    def read_with_profile(self, content: bytes, profile: ImportProfile) -> ProfileReading:
+        return reader.read(content, profile)
+
+    def claiming(self, content: bytes, profiles: list[ImportProfile]) -> list[ImportProfile]:
+        return reader.claiming(content, profiles)

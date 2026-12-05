@@ -82,7 +82,7 @@ def test_a_super_export_stages_through_its_profile_with_coverage_and_the_profile
             "column_file",
             {"profile": "example_super_transactions"},
         )
-        assert service.is_balance_source(imp) is False
+        assert service.is_balance_source(s, imp) is False
         assert "Contributions and movements, not a balance." in imp.warnings
         assert any("3 rows were skipped" in w for w in imp.warnings)
 
@@ -193,16 +193,24 @@ def _version(profile: Any, version: int) -> Any:
     return replace(profile, version=version)
 
 
-def test_an_import_whose_profile_key_has_no_active_version_is_refused_naming_the_key(
+def test_a_source_pinned_to_a_retired_profile_switches_to_the_profile_that_reads_the_file(
     sample_factory: sessionmaker[Session],
 ) -> None:
+    # Retiring a profile must not strand its Account (#154): the active profile that reads the
+    # next file takes over, audited, and the Import says so.
     with sample_factory.begin() as s:
         imp = _stage_bytes(s, _csv("2026-07-01,x,Employer contribution,10.00"))
         source = s.get(ImportSource, imp.import_source_id)
         assert source is not None
         source.config = {"profile": "retired_profile"}
-    with sample_factory.begin() as s, pytest.raises(ValidationError, match="retired_profile"):
-        _stage_bytes(s, _csv("2026-07-02,x,Employer contribution,11.00"))
+        source_id = source.id
+    with sample_factory.begin() as s:
+        later = _stage_bytes(s, _csv("2026-07-02,x,Employer contribution,11.00"))
+        assert later.profile_key == "example_super_transactions"
+        assert any("retired_profile is no longer active" in w for w in later.warnings)
+        source = s.get(ImportSource, source_id)
+        assert source is not None
+        assert source.config == {"profile": "example_super_transactions"}
 
 
 def test_a_source_switches_to_the_one_other_profile_that_reads_a_changed_layout(
@@ -451,5 +459,5 @@ def test_the_import_records_no_profile_for_an_importer_that_has_none(
     with sample_factory.begin() as s:
         imp = service.stage(s, CTX, _bytes(name), name, _account(s, PI).id).import_
         assert (imp.profile_key, imp.profile_version) == (None, None)
-        assert service.is_balance_source(imp) is True
+        assert service.is_balance_source(s, imp) is True
         assert imp.stream == "cash" and s.scalars(select(StagedRow)).first() is not None

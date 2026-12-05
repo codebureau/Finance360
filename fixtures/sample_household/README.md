@@ -136,8 +136,9 @@ them through the service layer on first run, so audit and validation apply:
   FY 2026-27 (40.0 km x 5 = 200.0 km), reads a year the release holds no car figures for: with only
   the captured rate (below) it waits for the kilometre limit, so What's due shows "Not captured" for it.
   They are audited with source `fixture`.
-  The top-level `library_documents` (one tiny invented text savings statement,
-  `documents/sample_savings_statement.txt`, linked to nothing) is read by
+  The top-level `library_documents` (a tiny invented text savings statement,
+  `documents/sample_savings_statement.txt`, and a third invented layout of a super fund's transactions
+  export, `documents/sample_super_export_layout_c.csv`, described below; both linked to nothing) is read by
   `finance360.capabilities.library.service.load_fixture_documents` only while the Library is empty, before the
   receipt below. It gives the Library screen an **unlinked** document, so the "Unlinked" filter and Delete have
   something to show, and its words ("Interest paid") are searchable. Audited with source `fixture`.
@@ -377,6 +378,17 @@ them through the service layer on first run, so audit and validation apply:
     units at 1.5000), an Instrument in the roster, so it matches without creating anything. Add it
     after the trades are committed. Once the Account is on a holdings type its look-through shows the
     fund resolved through its two underlying ETFs.
+  - `documents/sample_super_export_layout_c.csv` (Library, not `imports/`; #154): a **third** invented layout
+    (`Posting date, Reference text, Movement, Value`; `05 Oct 2026` dates; `$1,650.00` and `($37.50)` amounts;
+    15 rows, newest first), in the fixture Library as `text/csv` so that an Import profile can be authored
+    for it over MCP. No shipped profile recognises it. Its `Reference text` column has 15 distinct values, so
+    `read_file_rows` hides it (`<text, n chars>`), while `Movement` has 8 and is shown. Its draft profile,
+    `documents/sample_super_export_layout_c_draft_profile.json` (key `sample_super_export_c`, version 1), is **not
+    loaded**: it is what a client proposes over MCP (`propose_import_profile`), and the owner then activates it under
+    Settings, Import profiles. It reads 12 rows (three employer contributions of 1,650.00, three salary
+    sacrifices of 500.00, an after-tax contribution of 2,000.00, a roll in of 10,000.00, three fees of -37.50 and a
+    Division 293 levy of -1,200.00) and skips 3 (two `Rebalance` rows and a zero `Rollover out`
+    marker); Coverage 5 Jul to 5 Oct 2026.
   - `sample_bank_statement.csv`: not an investment platform export; staging refuses it with a clear message.
   - `sample-super-export-layout-a.csv` and `sample-super-export-layout-b.csv` (super transactions,
     #8): two invented layouts of a super fund's year-to-date transactions, read by the generic

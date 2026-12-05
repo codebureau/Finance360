@@ -1,0 +1,24 @@
+{
+  "key": "sample_super_export_c",
+  "version": 1,
+  "title": "Sample super export, third invented layout",
+  "target": "super_transactions",
+  "recognise": {"header": ["Posting date", "Reference text", "Movement", "Value"]},
+  "currency": "AUD",
+  "columns": {
+    "date": {"header": "Posting date", "formats": ["DD/MM/YYYY", "D MMM YYYY"]},
+    "type": {"header": "Movement"},
+    "amount": {"signed": {"header": "Value"}, "symbol": "$"},
+    "description": {"header": "Reference text", "skip": true}
+  },
+  "types": {
+    "Employer SG": "concessional_contribution",
+    "Salary sacrifice": "concessional_contribution",
+    "Member after-tax": "non_concessional_contribution",
+    "Fund fee": "fee",
+    "Div 293 levy": "division_293_release",
+    "Rollover in": "roll_in",
+    "Rollover out": "roll_out"
+  },
+  "skip": {"blank": true, "undated": true, "zero_amount": true, "types": ["Rebalance"]}
+}

@@ -238,7 +238,7 @@ def _import_out(session: Session, imp: Import) -> ImportOut:
         warnings=list(imp.warnings),
         profile_key=imp.profile_key,
         profile_version=imp.profile_version,
-        balance_source=service.is_balance_source(imp),
+        balance_source=service.is_balance_source(session, imp),
     )
 
 

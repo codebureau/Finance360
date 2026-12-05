@@ -43,6 +43,7 @@ SAMPLE_PDF = (
 ).read_bytes()
 RECEIPT_NAME = "sample_donation_receipt.txt"
 ATO_SAMPLE_NAME = "ato_income_statement_sample.pdf"
+SUPER_EXPORT_NAME = "sample_super_export_layout_c.csv"
 SUPER_SAMPLE_NAME = "super_statement_sample.pdf"
 FACTSHEET_SAMPLE_NAME = "factsheet_sample_high_growth.pdf"
 CTX = AuditContext("owner", "login:1", "test")
@@ -858,25 +859,28 @@ def test_the_fixture_adds_an_unlinked_document_and_keeps_the_receipt_linked(
     with owner_client(create_app(settings_for(data))) as client:
         page = listed(client)
         # The sample ATO, super and factsheet PDFs are the test documents of the fixture's
-        # three Proposed profiles.
+        # three Proposed profiles; the super export CSV (#154) is the file an Import profile is
+        # proposed for over MCP.
         assert sorted(names(page)) == [
             ATO_SAMPLE_NAME,
             FACTSHEET_SAMPLE_NAME,
             RECEIPT_NAME,
             "sample_savings_statement.txt",
+            SUPER_EXPORT_NAME,
             SUPER_SAMPLE_NAME,
         ]
         assert sorted(names(listed(client, unlinked=True))) == [
             ATO_SAMPLE_NAME,
             FACTSHEET_SAMPLE_NAME,
             "sample_savings_statement.txt",
+            SUPER_EXPORT_NAME,
             SUPER_SAMPLE_NAME,
         ]
         assert names(listed(client, linked_kind="tax_record")) == [RECEIPT_NAME]
         assert names(listed(client, q="interest paid")) == ["sample_savings_statement.txt"]
-        assert client.get("/api/library/check").json() == {"checked": 5, "problems": []}
+        assert client.get("/api/library/check").json() == {"checked": 6, "problems": []}
     with owner_client(create_app(settings_for(data))) as again:  # a restart adds nothing
-        assert listed(again)["total"] == 5
+        assert listed(again)["total"] == 6
 
 
 def test_the_check_can_be_narrowed_to_one_records_documents(
