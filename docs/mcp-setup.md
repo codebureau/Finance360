@@ -104,13 +104,17 @@ Claude Code does not substitute it, step 4 still tells you the token works; do n
 into a file that is under version control, and revoke it if you did.
 
 The tools are `list_fill_targets`, `get_profile_schema`, `list_profiles`, `list_library_documents`,
-`read_document_words`, `test_profile` and `propose_profile`. The first six only read. `propose_profile`
-is the one write, and it adds a single inactive Proposed profile (see "Proposing a profile" below).
-Nothing a tool does changes a record or a figure, or activates, edits or retires a profile. Each call
-writes one Audit trail entry.
+`read_document_words`, `test_profile` and `propose_profile` for Document profiles, and
+`list_import_targets`, `get_import_profile_schema`, `read_file_rows`, `test_import_profile` and
+`propose_import_profile` for Import profiles (a column file; see "Your CSV files' rows" below).
+`list_profiles` takes a `kind` (`document`, the default, or `import`). Every tool only reads except the two
+`propose_*` tools, which each add a single inactive Proposed profile (see "Proposing a profile"
+below). Nothing a tool does changes a record or a figure, or activates, edits or retires a profile.
+Each call writes one Audit trail entry.
 
 In Claude Code the repository's `author-document-profile` skill
-(`.claude/skills/author-document-profile/SKILL.md`) drives the tools in order. Any other client, or
+(`.claude/skills/author-document-profile/SKILL.md`) drives the Document profile tools in order, and
+`author-import-profile` (`.claude/skills/author-import-profile/SKILL.md`) the Import profile ones. Any other client, or
 you by hand, can follow [the Guide's "Writing a Document profile"](../frontend/src/guide/18-writing-a-profile.md),
 which is also in the app at `/guide/writing-a-profile`. Writing a profile with an AI client uses that
 client's own plan allowance; Finance360 makes no AI call.
@@ -172,6 +176,43 @@ Masking cannot catch a name Finance360 does not hold, such as an employer or an 
 contributions list repeats the employer's name on every line, and it is not masked**, so it reaches
 the provider once for each line. Read only the pages the profile needs, and do not read a document
 you would not send to that provider.
+
+## Your CSV files' rows
+
+Five tools write an **Import profile**, the data that tells Finance360 how to read one layout of a CSV
+export (a super fund's transactions, say). Add the export to the Library first (it is stored as
+`text/csv`), then:
+
+- `list_import_targets` says what a profile can read a file into: each target's closed kinds, the sign
+  each expects, whether it may derive a balance, and whether a Description is kept (it is not, for
+  `super_transactions`). `get_import_profile_schema` returns the JSON Schema and the closed vocabulary
+  (date formats, amount symbols). `list_profiles` with `kind: "import"` lists the profiles, the shipped
+  ones with their JSON as worked examples.
+- `read_file_rows` returns **at most 30 rows** of one Library CSV from a given row, masked. **Reading rows
+  through your MCP client sends them to that client's AI provider, under your own account**, as for a
+  document's words. The same masking applies to every shown cell (names Finance360 holds, e-mail
+  addresses and runs of six or more digits, also across two cells or a line break), and the header row is
+  masked too. On top of that, the file's columns are treated by what they hold: a **date** or **amount**
+  column is shown, with only a bare run of six or more digits hidden (a member-number column reads
+  as `########`); any **other** column is shown only if it has **12 or fewer distinct values,
+  each 40 characters or fewer** (a Type column qualifies), and then masked; otherwise each cell is
+  replaced by `<text, n chars>`. So a Description column, which carries employer and payee names that
+  Finance360 does not hold, never leaves the host. The answer's `columns` says how each column was treated.
+- `test_import_profile` takes a draft and a Library file and reads the real file with it on the server,
+  storing nothing. It returns whether the header was found, the rows read, skipped and errored by reason,
+  the rows and exact total per kind (as text amounts and minor units), `unmapped_types`, the Coverage and
+  warnings, and whether the draft is `acceptable`. **It returns no text cell.** The one wording it can show
+  is an unmapped Type's (the author cannot map what is hidden), under the same 12-value, 40-character
+  rule and masked.
+- `propose_import_profile` tests the draft again on the real file and saves it as a Proposed profile only
+  if the header is found, no row errors, every Type is mapped or skipped, at least one row is read and at
+  least one has a date; the profile must also pass the schema, name a real target and hold no run of six
+  or more digits in any wording. Warnings (skipped rows, rows in no date order, a Coverage under a month,
+  another profile also recognising the file) do not block.
+
+Open **Settings > Import profiles**, review the Proposed profile (it is read again live over its file) and
+**Activate profile**. Only your signed-in session can: a token gets a 401 on the activate route, and no
+tool activates, edits or retires a profile.
 
 ## Proposing a profile
 

@@ -54,6 +54,9 @@ from finance360.api import auth as auth_api
 from finance360.api import (
     document_profiles as document_profiles_api,
 )
+from finance360.api import (
+    import_profiles as import_profiles_api,
+)
 from finance360.api.deps import current_principal
 from finance360.behaviours import REGISTRY
 from finance360.capabilities.ai import providers as ai_providers
@@ -72,6 +75,7 @@ from finance360.capabilities.household.service import (
 from finance360.capabilities.imports import account_identifiers as import_account_identifiers
 from finance360.capabilities.imports import commit as import_commit
 from finance360.capabilities.imports import profile_registry as import_profiles
+from finance360.capabilities.imports import profile_store as import_profile_store
 from finance360.capabilities.imports import registry as importers
 from finance360.capabilities.library import profile_lifecycle as library_profile_lifecycle
 from finance360.capabilities.library import registry as link_kinds
@@ -284,6 +288,8 @@ def create_app(
                 # (ADR-0027 section 5). A bad row is skipped and shown as failed to load; it can
                 # never stop the app starting.
                 document_profile_store.load_active(session)
+                # and saved Import profiles, over the shipped ones (ADR-0036 section 4)
+                import_profile_store.load_active(session)
                 bootstrap(session, settings.data_dir)  # first run: the Household (and fixture)
                 if position_accounts.load_fixture_accounts(session, settings.data_dir):
                     load_fixture_facts(session, settings.data_dir)
@@ -343,6 +349,7 @@ def create_app(
                         task.cancel()
         finally:
             document_profiles.clear_saved()  # the registry is process-wide: leave no stale profile
+            import_profiles.clear_saved()
             app.state.engine.dispose()
 
     # No /docs, /redoc or /openapi.json: default deny (ADR-0010). scripts/export_openapi.py calls
@@ -442,6 +449,7 @@ def create_app(
     app.include_router(preferences.router, dependencies=signed_in)
     app.include_router(documents.router, dependencies=signed_in)
     app.include_router(document_profiles_api.router, dependencies=signed_in)
+    app.include_router(import_profiles_api.router, dependencies=signed_in)
     app.include_router(library.router, dependencies=signed_in)
     app.include_router(ask.router, dependencies=signed_in)
     app.include_router(audit.router, dependencies=signed_in)

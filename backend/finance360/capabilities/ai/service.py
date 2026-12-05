@@ -18,12 +18,26 @@ from finance360.capabilities.ai.redact import MEMBER as MEMBER
 from finance360.capabilities.ai.redact import NUMBER as NUMBER
 from finance360.capabilities.ai.redact import Vocabulary as Vocabulary
 from finance360.core.ai_settings import AiSettings
+from finance360.core.masking import Masker
 from finance360.core.models.ai_log import AiLog
 
 #: ``reason`` when AI is not configured (nothing is wrong; it is simply off).
 OFF = "off"
 
 DEFAULT_LOG_LIMIT = 50
+
+
+def masker_from(vocabulary: Vocabulary) -> Masker:
+    """The names the household holds, as a Masker: Members as people (each part, a longer or
+    shorter form of the given name), institutions with generic suffixes added or removed, the rest
+    as written; identifiers apart, which match with looser spacing. Used wherever text leaves the
+    host over MCP (a document's words, a column file's rows)."""
+    return Masker(
+        (text for kind, text in vocabulary.entries if kind not in (NUMBER, MEMBER, ENTITY)),
+        (text for kind, text in vocabulary.entries if kind == NUMBER),
+        people=(text for kind, text in vocabulary.entries if kind == MEMBER),
+        institutions=(text for kind, text in vocabulary.entries if kind == ENTITY),
+    )
 
 
 def load_vocabulary(session: Session) -> Vocabulary:

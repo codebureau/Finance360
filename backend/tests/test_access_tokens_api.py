@@ -199,7 +199,7 @@ def test_no_token_and_a_bad_token_are_refused_with_the_same_401(client: TestClie
     assert basic.status_code == 401
 
 
-def test_a_valid_token_lists_six_read_only_tools_and_the_one_that_proposes(
+def test_a_valid_token_lists_the_read_only_tools_and_the_two_that_propose(
     client: TestClient,
 ) -> None:
     token = make_token(client)["token"]
@@ -207,16 +207,21 @@ def test_a_valid_token_lists_six_read_only_tools_and_the_one_that_proposes(
     assert response.status_code == 200
     listed = response.json()["result"]["tools"]
     assert sorted(t["name"] for t in listed) == [
+        "get_import_profile_schema",
         "get_profile_schema",
         "list_fill_targets",
+        "list_import_targets",
         "list_library_documents",
         "list_profiles",
+        "propose_import_profile",
         "propose_profile",
         "read_document_words",
+        "read_file_rows",
+        "test_import_profile",
         "test_profile",
     ]  # no tool activates or edits a profile, or writes a figure or a record
-    writes = [t["name"] for t in listed if t["annotations"]["readOnlyHint"] is not True]
-    assert writes == ["propose_profile"]  # the only tool that writes
+    writes = sorted(t["name"] for t in listed if t["annotations"]["readOnlyHint"] is not True)
+    assert writes == ["propose_import_profile", "propose_profile"]  # the only tools that write
     propose = next(t for t in listed if t["name"] == "propose_profile")
     assert propose["annotations"]["destructiveHint"] is False
 

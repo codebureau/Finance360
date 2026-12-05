@@ -277,6 +277,26 @@ def document_file(
     return document, content
 
 
+def csv_file(session: Session, data_dir: Path, document_id: int) -> tuple[LibraryDocument, bytes]:
+    """The document and its bytes, only when it is a CSV (an Import profile is tested on one).
+    Raises ``ValidationError`` on field ``document`` for any other type or a file that is missing or
+    changed; the message holds nothing from the file."""
+    document = get_document(session, document_id)
+    if document.media_type != "text/csv":
+        raise ValidationError([FieldError("document", "This document is not a CSV file.")])
+    try:
+        return document_file(session, data_dir, document_id)
+    except DocumentFileError as problem:
+        raise ValidationError([FieldError("document", str(problem))]) from None
+
+
+def document_id_by_sha256(session: Session, sha256: str) -> int | None:
+    """The id of the Library document with this hash, if it is still there."""
+    return session.scalars(
+        select(LibraryDocument.id).where(LibraryDocument.sha256 == sha256)
+    ).first()
+
+
 def check(
     session: Session, data_dir: Path, *, kind: str | None = None, target_id: int | None = None
 ) -> Check:

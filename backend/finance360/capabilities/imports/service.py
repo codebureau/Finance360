@@ -24,13 +24,31 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from finance360.capabilities.imports import account_identifiers, profile_registry, registry, targets
+from finance360.capabilities.imports import (
+    account_identifiers,
+    cells,
+    file_rows,
+    profile_registry,
+    profile_report,
+    profile_store,
+    registry,
+    targets,
+)
+from finance360.capabilities.imports.file_rows import FileRows as FileRows
 from finance360.capabilities.imports.importer import (
     UNRECOGNISED,
     AccountReference,
     Importer,
     ImporterError,
     ParsedFile,
+    ProfileReader,
+)
+from finance360.capabilities.imports.profile import (
+    DATE_FORMATS,
+    SCHEMA,
+    SYMBOLS,
+    ImportProfile,
+    norm,
 )
 from finance360.capabilities.reference import instruments as reference_instruments
 from finance360.core import audit
@@ -38,7 +56,9 @@ from finance360.core.account_identifier import mask_value
 from finance360.core.audit import AuditContext
 from finance360.core.errors import FieldError, NotFoundError, ValidationError
 from finance360.core.instrument import normalise_identifier
+from finance360.core.masking import Masker
 from finance360.core.models.account import Account
+from finance360.core.models.document_profile import DocumentProfile
 from finance360.core.models.imports import Import, ImportSource, StagedRow
 from finance360.core.models.instrument import Instrument
 
@@ -472,12 +492,20 @@ def _target_of(profile_key: str | None) -> targets.ImportTarget | None:
     return targets.get(profile.target) if profile else None
 
 
-def is_balance_source(imp: Import) -> bool:
-    """False when the Import's Import target says its Transactions never derive a balance (a
-    super transactions export): the staged view says so, and commit does not look for a missing
-    Opening position in it. An Import with no profile is a balance source, as before."""
-    target = _target_of(imp.profile_key)
-    return target.balance_source if target else True
+def is_balance_source(session: Session, imp: Import) -> bool:
+    """False when the Import target its profile read it into says its Transactions never derive a
+    balance (a super transactions export): the staged view says so, and commit does not look for a
+    missing Opening position in it. An Import with no profile is a balance source, as before.
+
+    The answer comes from the Import's own recorded ``profile_key`` and ``profile_version``, looked
+    up in the saved profile rows (append-only) and the shipped profiles, **not** from whichever
+    version is active now: a saved profile that later replaces or retires the one it was read with
+    never changes an old Import's answer. A profile that cannot be found at all is still not
+    presented as a balance source."""
+    if not imp.profile_key:
+        return True
+    target = profile_store.target_of(session, imp.profile_key, imp.profile_version or 0)
+    return target.balance_source if target else False
 
 
 def _check_target(account: Account, parsed: ParsedFile) -> None:
@@ -504,15 +532,21 @@ def _profile_switch(source: ImportSource | None, parsed: ParsedFile) -> str | No
     """The profile key a source is switched away from, or ``None``.
 
     A source pinned to one profile switches only when the file was read on its own by exactly one
-    other active profile (``detect`` refuses a file several profiles claim) for the same Import
-    target as the pinned one, which must still be active: the export's layout changed. The
-    pinned profile does not recognise the file, or it would have been a second claimant."""
+    other active profile (``detect`` refuses a file several profiles claim):
+
+    * the pinned profile is still active, for the same Import target: the export's layout changed
+      (the pinned profile does not recognise the file, or it would have been a second claimant);
+    * or the pinned profile was retired (#154): the profile that reads the file now takes over,
+      so retiring a profile never strands its Account. Whether the file suits the Account is
+      checked after, as for any file."""
     pinned = (source.config or {}).get("profile") if source is not None else None
     if not pinned or not parsed.profile_key or parsed.profile_key == pinned:
         return None
     before, after = _target_of(pinned), _target_of(parsed.profile_key)
-    if before is None or after is None or before.key != after.key:
-        return None  # no active pinned profile, or another kind of file: its refusal stands
+    if after is None:
+        return None
+    if before is not None and before.key != after.key:
+        return None  # another kind of file: its refusal stands
     return str(pinned)
 
 
@@ -623,10 +657,14 @@ def stage(
     warnings = list(parsed.warnings)
     if switched_from is not None:
         _repoint(session, context, source, importer, config)
+        why = (
+            "does not recognise this file"
+            if profile_registry.get(switched_from) is not None
+            else "is no longer active"
+        )
         warnings.append(
             f"Read with Import profile {parsed.profile_key}, because profile {switched_from} "
-            "does not recognise this file. This Account's Import source now uses "
-            f"{parsed.profile_key}."
+            f"{why}. This Account's Import source now uses {parsed.profile_key}."
         )
 
     imp = Import(
@@ -797,3 +835,187 @@ def list_rows(session: Session, import_id: int, offset: int, limit: int) -> list
             .limit(limit)
         )
     )
+
+
+# --- authoring an Import profile (ADR-0036 sections 5 and 6) ---------------------------------
+#
+# What ``/mcp`` and the Settings screens call. Nothing here activates a profile: that is
+# ``profile_store.activate``, which only the API (the owner's Session) calls.
+
+COLUMN_FILE = "column_file"
+
+
+@dataclass(frozen=True)
+class TestedProfile:
+    """A profile read over one file: the profile, the report, and which other active profiles also
+    recognise the file. Never stored (only ``profile_report.snapshot_of`` is)."""
+
+    # a service class, not a test: keep pytest from collecting it
+    __test__ = False
+
+    profile: ImportProfile
+    raw: dict[str, Any]
+    report: profile_report.ProfileReport
+    also_claimed_by: tuple[str, ...]
+
+    @property
+    def acceptable(self) -> bool:
+        return self.report.acceptable
+
+    @property
+    def not_a_balance(self) -> str | None:
+        """Said wherever the result is shown, when the target's Transactions never derive a
+        balance."""
+        target = targets.get(self.profile.target)
+        return targets.NOT_A_BALANCE if target is not None and not target.balance_source else None
+
+
+def import_targets() -> tuple[targets.ImportTarget, ...]:
+    return targets.TARGETS
+
+
+def profile_schema() -> dict[str, Any]:
+    """The JSON Schema an Import profile is validated against, and the closed vocabulary beside it
+    (the date formats and the amount symbols)."""
+    return {
+        "schema": copy.deepcopy(SCHEMA),
+        "date_formats": list(DATE_FORMATS),
+        "symbols": list(SYMBOLS),
+    }
+
+
+def file_window(content: bytes, masker: Masker, from_row: int = 1) -> file_rows.FileRows:
+    """At most 30 masked rows of a column file from row ``from_row`` (see ``file_rows``). Raises
+    ``ValidationError`` for a file that is not a readable CSV."""
+    try:
+        records = cells.records(content)
+    except ImporterError:
+        raise ValidationError([FieldError("document", "The file is not a readable CSV.")]) from None
+    return file_rows.window(records, masker, from_row)
+
+
+def _profile_reader() -> ProfileReader:
+    importer = registry.get(COLUMN_FILE)
+    if not isinstance(importer, ProfileReader):
+        raise ValidationError(
+            [FieldError("profile", "Finance360 cannot read a column file in this instance.")]
+        )
+    return importer
+
+
+def _unfit_headers(profile: ImportProfile, header: list[str]) -> list[str]:
+    """The profile's wording that the file's header row does not have exactly once: the recognise
+    wording and every header it reads (a header twice is as unreadable as one missing)."""
+    present = [norm(c) for c in header]
+    wanted = [*profile.recognise, *profile.headers()]
+    seen: set[str] = set()
+    out: list[str] = []
+    for wording in wanted:
+        n = norm(wording)
+        if n in seen:
+            continue
+        seen.add(n)
+        if present.count(n) != 1:
+            out.append(wording)
+    return out
+
+
+def read_profile(
+    profile: ImportProfile, raw: dict[str, Any], content: bytes, masker: Masker
+) -> TestedProfile:
+    """Read ``content`` through ``profile`` and report (nothing is stored). Raises
+    ``ValidationError`` on field ``document`` when the file is not a readable CSV."""
+    reader = _profile_reader()
+    try:
+        records = cells.records(content)
+    except ImporterError:
+        raise ValidationError([FieldError("document", "The file is not a readable CSV.")]) from None
+    first = next((r for r in records if any(c.strip() for c in r)), None)
+    unfit = _unfit_headers(profile, first) if first is not None else list(profile.recognise)
+    if unfit:
+        report = profile_report.header_not_found(profile, unfit)
+    else:
+        report = profile_report.build(profile, reader.read_with_profile(content, profile), masker)
+    others = [p for p in profile_registry.active() if p.key != profile.key]
+    claiming = tuple(sorted(p.key for p in reader.claiming(content, others)))
+    if claiming:
+        report = profile_report.with_warning(report, profile_report.ALSO_CLAIMED)
+    return TestedProfile(profile, raw, report, claiming)
+
+
+def try_draft(profile_text: str, content: bytes, masker: Masker) -> TestedProfile:
+    """Validate the draft JSON and read ``content`` with it. Raises ``ValidationError`` (field
+    ``profile``) for a draft that is not valid. Stores nothing."""
+    profile, raw = profile_store.parse_profile(profile_text)
+    return read_profile(profile, raw, content, masker)
+
+
+def propose_profile(
+    session: Session,
+    context: AuditContext,
+    profile_text: str,
+    content: bytes,
+    *,
+    document_id: int,
+    document_sha256: str,
+    masker: Masker,
+    source: str = "mcp",
+    token_id: int | None = None,
+) -> tuple[DocumentProfile, TestedProfile]:
+    """Test the draft as ``try_draft`` does, then save it as a Proposed profile (refused unless
+    it read the file). Returns the saved row and the test. The reading itself is not stored."""
+    tested = try_draft(profile_text, content, masker)
+    row = profile_store.propose(
+        session,
+        context,
+        profile=tested.profile,
+        raw=tested.raw,
+        source=source,
+        document_id=document_id,
+        document_sha256=document_sha256,
+        report=tested.report,
+        token_id=token_id,
+    )
+    return row, tested
+
+
+@dataclass(frozen=True)
+class ProfileInfo:
+    """One Import profile as a listing shows it."""
+
+    id: int | None
+    key: str
+    version: int
+    target: str
+    source: str
+    status: str
+    recognise: tuple[str, ...]
+    #: The profile's JSON, as a worked example. Only for a shipped profile.
+    example: dict[str, Any] | None = None
+
+
+SHIPPED = "shipped"
+FAILED_TO_LOAD = "failed_to_load"
+
+
+def list_profiles(session: Session) -> list[ProfileInfo]:
+    """Every Import profile: the shipped ones (with their JSON), then the saved ones, newest first.
+    A saved row that is active but failed to load (or cannot be read now) is ``failed_to_load``."""
+    out = [
+        ProfileInfo(None, p.key, p.version, p.target, SHIPPED, SHIPPED, p.recognise, p.raw)
+        for p in profile_registry.shipped()
+    ]
+    failed = profile_registry.failed()
+    for row in profile_store.list_rows(session):
+        status = profile_store.status_of(row)
+        try:
+            recognise = profile_store.profile_of(row).recognise
+        except Exception:  # noqa: BLE001 - a stored row may be anything; list it, never raise
+            recognise = ()
+            status = FAILED_TO_LOAD if status == "active" else status
+        if status == "active" and row.id in failed:
+            status = FAILED_TO_LOAD
+        out.append(
+            ProfileInfo(row.id, row.key, row.version, row.target, row.source, status, recognise)
+        )
+    return out

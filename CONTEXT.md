@@ -194,9 +194,9 @@ optional in-app model may propose or repair one, never read a document itself (A
 _Avoid_: Template, Parser, Mapping (on its own)
 
 **Proposed profile**:
-A Document profile saved in the instance but not yet switched on: inactive, with the result of its test
-against one Library document. The owner reviews it beside that document in Settings and activates or
-retires it. Nothing a conversation proposes is live until then (ADR-0027).
+A Document profile or an Import profile saved in the instance but not yet switched on: inactive, with the
+result of its test against one Library document (a PDF, or a CSV for an Import profile). The owner reviews it
+in Settings, beside that document, and activates or retires it. Nothing a conversation proposes is live until then (ADR-0027).
 _Avoid_: Draft (a draft is the unsaved JSON being tried), Pending
 
 **Reading**:

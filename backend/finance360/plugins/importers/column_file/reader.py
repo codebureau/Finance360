@@ -18,29 +18,35 @@ An error message names a row and a reason, never a cell's text.
 
 from __future__ import annotations
 
-import csv
-import io
-import re
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import date
 
 from finance360.capabilities.imports import targets
+from finance360.capabilities.imports.cells import (
+    AMOUNT_TOO_LARGE,
+    BAD_AMOUNT,
+    BAD_DATE,
+    BOTH_OR_NEITHER,
+    TOO_MANY_DECIMALS,
+    CellError,
+    parse_amount_cell,
+    parse_date,
+    records,
+)
 from finance360.capabilities.imports.importer import (
     UNRECOGNISED,
     CanonicalRow,
     ImporterError,
     ParsedFile,
+    ProfileReading,
 )
 from finance360.capabilities.imports.profile import ImportProfile, norm
-from finance360.core.money import INT64_MAX, Money, exponent
+from finance360.core.money import Money
 
 # Skip reasons (counted) and error reasons (block the file), as named in ADR-0036.
 BLANK, UNDATED, ZERO_AMOUNT, SKIPPED_TYPE = "blank", "undated", "zero_amount", "skipped_type"
-BAD_DATE, BAD_AMOUNT = "bad_date", "bad_amount"
-TOO_MANY_DECIMALS, BOTH_OR_NEITHER = "too_many_decimals", "both_or_neither"
-SIGN_UNEXPECTED, AMOUNT_TOO_LARGE = "sign_unexpected", "amount_too_large"
+SIGN_UNEXPECTED = "sign_unexpected"
 
 SKIP_WORDS = {
     BLANK: "blank",
@@ -59,103 +65,7 @@ ERROR_WORDS = {
 #: The most errored rows an error message names.
 MAX_NAMED = 10
 
-_MONTHS = {
-    m: n
-    for n, m in enumerate(
-        ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1
-    )
-}
-_DATE_PATTERNS = {
-    "YYYY-MM-DD": re.compile(r"([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})", re.ASCII),
-    "DD/MM/YYYY": re.compile(r"([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})", re.ASCII),
-    "DD/MM/YY": re.compile(r"([0-9]{1,2})/([0-9]{1,2})/([0-9]{2})", re.ASCII),
-    "D MMM YYYY": re.compile(r"([0-9]{1,2}) ([A-Za-z]{3}) ([0-9]{4})", re.ASCII),
-    "DD-MMM-YYYY": re.compile(r"([0-9]{1,2})-([A-Za-z]{3})-([0-9]{4})", re.ASCII),
-}
-_NUMBER = re.compile(r"(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.([0-9]+))?", re.ASCII)
-
-
-class CellError(Exception):
-    """A cell that cannot be read; ``reason`` is one of the error reasons above."""
-
-    def __init__(self, reason: str) -> None:
-        super().__init__(reason)
-        self.reason = reason
-
-
-# --- cells -----------------------------------------------------------------------------------
-
-
-def parse_date(text: str, formats: tuple[str, ...]) -> date | None:
-    """The date in one of the profile's formats, tried in order, or ``None``. Day first always:
-    ``03/04/2026`` is the 3rd of April and a month-first reading does not exist."""
-    cleaned = text.strip()
-    for fmt in formats:
-        match = _DATE_PATTERNS[fmt].fullmatch(cleaned)
-        if match is None:
-            continue
-        first, second, third = match.groups()
-        try:
-            if fmt == "YYYY-MM-DD":
-                return date(int(first), int(second), int(third))
-            month = _MONTHS.get(second.casefold()) if second.isalpha() else int(second)
-            if month is None:
-                continue
-            year = 2000 + int(third) if fmt == "DD/MM/YY" else int(third)
-            return date(year, month, int(first))
-        except ValueError:  # 31/02: the next format may still read it
-            continue
-    return None
-
-
-def parse_amount_cell(text: str, currency: str, symbol: str | None) -> int:
-    """A printed amount as signed integer minor units. Raises ``CellError``.
-
-    Accepts an optional leading sign and the profile's ``symbol`` in either order (``-$5.00``,
-    ``$-5.00``), brackets for negative, and thousands commas. More decimal places than the
-    currency has is ``too_many_decimals``: never rounded, even if the extra places are zeros. An
-    amount beyond what Money holds (signed 64-bit minor units) is ``amount_too_large``."""
-    rest, negatives = text.strip(), 0
-    if rest.startswith("(") and rest.endswith(")"):
-        rest, negatives = rest[1:-1].strip(), 1
-    while True:
-        before = rest
-        if rest[:1] in ("-", "+"):
-            negatives += rest[0] == "-"
-            rest = rest[1:].lstrip()
-        if symbol and rest.startswith(symbol):
-            rest = rest[len(symbol) :].lstrip()
-        if rest == before:
-            break
-    match = _NUMBER.fullmatch(rest)
-    if match is None or negatives > 1:
-        raise CellError(BAD_AMOUNT)
-    places = exponent(currency)
-    fraction = match.group(1) or ""
-    if len(fraction) > places:
-        raise CellError(TOO_MANY_DECIMALS)
-    whole = rest.partition(".")[0].replace(",", "")
-    digits = (whole + fraction.ljust(places, "0")).lstrip("0") or "0"
-    # checked on length first, so a cell of thousands of digits never reaches int()
-    if len(digits) > len(str(INT64_MAX)) or int(digits) > INT64_MAX:
-        raise CellError(AMOUNT_TOO_LARGE)
-    minor = int(digits)
-    return -minor if negatives else minor
-
-
 # --- the file --------------------------------------------------------------------------------
-
-
-def records(content: bytes) -> list[list[str]]:
-    """The file's records. UTF-8 (with or without a byte order mark), else Windows-1252-ish text."""
-    try:
-        text = content.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        text = content.decode("latin-1")
-    try:
-        return [list(r) for r in csv.reader(io.StringIO(text, newline=""))]
-    except csv.Error:
-        raise ImporterError("The file is not a readable CSV.") from None
 
 
 def _blank(record: list[str]) -> bool:
@@ -180,20 +90,7 @@ def claiming(content: bytes, profiles: list[ImportProfile]) -> list[ImportProfil
     return [p for p in profiles if {norm(h) for h in p.recognise} <= present]
 
 
-@dataclass(frozen=True)
-class Reading:
-    """What one profile made of one file."""
-
-    #: Read rows, ``unrecognised`` rows included, ordered by date then file order.
-    rows: tuple[CanonicalRow, ...]
-    #: Skip reason -> rows.
-    skipped: dict[str, int]
-    #: ``(row_no, reason)`` for each errored row, in file order.
-    errors: tuple[tuple[int, str], ...]
-    #: Earliest and latest date of every dated row, skipped rows included; ``None`` if none.
-    coverage: tuple[date, date] | None
-    #: Rows that are read and mapped to a kind (not ``unrecognised``).
-    read: int
+Reading = ProfileReading
 
 
 def _columns(header: list[str], profile: ImportProfile) -> dict[str, int]:
@@ -236,6 +133,7 @@ def read(content: bytes, profile: ImportProfile) -> Reading:
     skipped: Counter[str] = Counter()
     errors: list[tuple[int, str]] = []
     dates: list[date] = []
+    wordings: set[str] = set()
     mapped = 0
 
     for row_no, record in enumerate(rows[start + 1 :], start=start + 2):
@@ -247,12 +145,14 @@ def read(content: bytes, profile: ImportProfile) -> Reading:
             continue
         date_text = cell(record, profile.date.header)
         if not date_text:
+            wordings.add(cell(record, profile.type_header))
             if rules.undated:
                 skipped[UNDATED] += 1
             else:
                 errors.append((row_no, BAD_DATE))
             continue
         wording = cell(record, profile.type_header)
+        wordings.add(wording)
         when = parse_date(date_text, profile.date.formats)
         if norm(wording) in rules.types:
             skipped[SKIPPED_TYPE] += 1
@@ -287,7 +187,15 @@ def read(content: bytes, profile: ImportProfile) -> Reading:
 
     read_rows.sort(key=lambda r: (r.occurred_on, r.row_no))
     coverage = (min(dates), max(dates)) if dates else None
-    return Reading(tuple(read_rows), dict(skipped), tuple(errors), coverage, mapped)
+    return Reading(
+        tuple(read_rows),
+        dict(skipped),
+        tuple(errors),
+        coverage,
+        mapped,
+        tuple(sorted(w for w in wordings if w)),
+        len(dates),
+    )
 
 
 def _amount_of(

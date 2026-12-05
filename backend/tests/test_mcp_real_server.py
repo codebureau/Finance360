@@ -75,12 +75,17 @@ async def list_targets(url: str, token: str) -> list[dict[str, Any]]:
     async with http, Client(streamable_http_client(url, http_client=http)) as client:
         tools = await client.list_tools()
         assert sorted(t.name for t in tools.tools) == [
+            "get_import_profile_schema",
             "get_profile_schema",
             "list_fill_targets",
+            "list_import_targets",
             "list_library_documents",
             "list_profiles",
+            "propose_import_profile",
             "propose_profile",
             "read_document_words",
+            "read_file_rows",
+            "test_import_profile",
             "test_profile",
         ]
         result = await client.call_tool("list_fill_targets", {})
@@ -206,3 +211,83 @@ def test_an_sdk_client_proposes_a_profile_and_only_the_owners_session_activates_
 
     trail = http.get("/api/audit/auth-events", params={"kind": "mcp_call"}).json()["items"]
     assert sorted(e["detail"]["tool"] for e in trail).count("propose_profile") == 2
+
+
+LAYOUT_C = DOCUMENTS / "sample_super_export_layout_c.csv"
+LAYOUT_C_DRAFT = json.loads(
+    (DOCUMENTS / "sample_super_export_layout_c_draft_profile.json").read_text("utf-8")
+)
+
+
+async def read_test_and_propose_import(url: str, token: str, document_id: int) -> dict[str, Any]:
+    """The round trip an MCP client makes for a column file: read the masked rows, test the draft,
+    propose it, and see it listed as Proposed (never active)."""
+    http = httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"})
+    args = {"profile": LAYOUT_C_DRAFT, "document_id": document_id}
+    async with http, Client(streamable_http_client(url, http_client=http)) as client:
+        rows = await client.call_tool("read_file_rows", {"document_id": document_id})
+        tested = await client.call_tool("test_import_profile", args)
+        proposed = await client.call_tool("propose_import_profile", args)
+        listed = await client.call_tool("list_profiles", {"kind": "import"})
+        assert not (rows.is_error or tested.is_error or proposed.is_error or listed.is_error)
+        return {
+            "rows": rows.structured_content,
+            "tested": tested.structured_content,
+            "proposed": proposed.structured_content,
+            "listed": listed.structured_content,
+        }
+
+
+def test_an_sdk_client_proposes_an_import_profile_and_only_the_owners_session_activates_it(
+    signed_in: httpx.Client,  # noqa: F811
+) -> None:
+    http = signed_in
+    base = str(http.base_url).rstrip("/")
+    added = http.post(
+        "/api/library/documents",
+        params={"file_name": LAYOUT_C.name},
+        content=LAYOUT_C.read_bytes(),
+        headers={"Content-Type": "text/csv"},
+    )
+    assert added.status_code == 201, added.text
+    document_id = added.json()["document"]["id"]
+    token = http.post("/api/access-tokens", json={"label": "Sample laptop"}).json()["token"]
+
+    out = asyncio.run(read_test_and_propose_import(f"{base}/mcp", token, document_id))
+
+    assert out["rows"]["columns"] == ["date", "hidden", "text", "amount"]
+    assert "Sample" not in json.dumps(out["rows"]["rows"])  # the reference text never left
+    assert (out["tested"]["acceptable"], out["tested"]["counts"]["read"]) == (True, 12)
+    proposed = out["proposed"]
+    assert (proposed["proposed"], proposed["active"]) == (True, False)
+    mine = [p for p in out["listed"]["profiles"] if p["id"] is not None]
+    assert [(p["key"], p["status"]) for p in mine] == [("sample_super_export_c", "proposed")]
+
+    # the token cannot activate it; the signed-in owner can, and it is live at once
+    pid = proposed["profile_id"]
+    with httpx.Client(base_url=base) as bare:
+        bearer = {"Authorization": f"Bearer {token}", "Origin": base}
+        assert bare.post(f"/api/import-profiles/{pid}/activate", headers=bearer).status_code == 401
+    assert http.get(f"/api/import-profiles/{pid}").json()["status"] == "proposed"
+    activated = http.post(f"/api/import-profiles/{pid}/activate")
+    assert activated.status_code == 200, activated.text
+    assert activated.json()["profile"]["status"] == "active"
+    imports = http.post(
+        "/api/imports/detect",
+        content=LAYOUT_C.read_bytes(),
+        params={"file_name": LAYOUT_C.name},
+        headers={"Content-Type": "text/csv"},
+    )
+    assert imports.status_code == 200, imports.text  # the column-file Importer now reads it
+    assert imports.json()["importer_key"] == "column_file"
+    retired = http.post(f"/api/import-profiles/{pid}/retire")
+    assert retired.status_code == 200, retired.text
+    refused = http.post(
+        "/api/imports/detect",
+        content=LAYOUT_C.read_bytes(),
+        params={"file_name": LAYOUT_C.name},
+        headers={"Content-Type": "text/csv"},
+    )
+    assert refused.status_code == 422  # nothing recognises it again
+    trail = http.get("/api/audit", params={"entity_type": "document_profile"}).json()["items"]
+    assert sorted(e["action"] for e in trail) == ["close", "create", "update"]

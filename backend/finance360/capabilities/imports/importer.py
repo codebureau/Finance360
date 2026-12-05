@@ -16,7 +16,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Any, Protocol
+from typing import Any, Protocol, runtime_checkable
 
 from finance360.core.money import Money
 
@@ -144,6 +144,28 @@ class ParsedFile:
                 raise ValueError(f"{row.kind!r} is not a {self.stream} Stream kind")
 
 
+@dataclass(frozen=True)
+class ProfileReading:
+    """What one Import profile made of one file (ADR-0036 section 6): every row ends read, skipped
+    for a stated reason or errored. Used to test a profile before it is proposed or activated."""
+
+    #: Read rows, ``unrecognised`` rows included, ordered by date then file order.
+    rows: tuple[CanonicalRow, ...]
+    #: Skip reason -> rows.
+    skipped: dict[str, int]
+    #: ``(row_no, reason)`` for each errored row, in file order.
+    errors: tuple[tuple[int, str], ...]
+    #: Earliest and latest date of every dated row, skipped rows included; ``None`` if none.
+    coverage: tuple[date, date] | None
+    #: Rows that are read and mapped to a kind (not ``unrecognised``).
+    read: int
+    #: Every distinct Type cell of the file (trimmed, never blank), sorted. Only for the rule that
+    #: decides whether a Type's wording may be shown (``core.masking.text_column_shown``).
+    type_wordings: tuple[str, ...] = ()
+    #: How many rows had a date that read (skipped rows included): the rows Coverage is drawn from.
+    dated_rows: int = 0
+
+
 class Importer(Protocol):
     """A deterministic plug-in that interprets one source format."""
 
@@ -163,4 +185,19 @@ class Importer(Protocol):
         """Parse a file this Importer claims, or raise ``ImporterError``. ``file_name`` is the
         uploaded name (possibly empty); it may carry what the content lacks, such as an account
         reference or the stated period."""
+        ...
+
+
+@runtime_checkable
+class ProfileReader(Protocol):
+    """An Importer that reads through Import profiles (the column-file Importer): the service uses
+    it to test a draft profile on a file, with no database and no side effect."""
+
+    def read_with_profile(self, content: bytes, profile: Any) -> ProfileReading:
+        """Read every row of ``content`` through ``profile`` (an ``ImportProfile``), or raise
+        ``ImporterError`` when the file's header is not the profile's."""
+        ...
+
+    def claiming(self, content: bytes, profiles: list[Any]) -> list[Any]:
+        """The profiles (of ``profiles``) that recognise the file's header."""
         ...

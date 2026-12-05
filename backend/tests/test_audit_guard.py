@@ -54,9 +54,17 @@ from finance360.capabilities.documents import store as document_store
 from finance360.capabilities.documents.reading import OK, Found, Reading
 from finance360.capabilities.due import service as due
 from finance360.capabilities.household import service as household
-from finance360.capabilities.imports import account_identifiers, commit, opening
+from finance360.capabilities.imports import (
+    account_identifiers,
+    commit,
+    opening,
+    profile_report,
+    profile_store,
+)
+from finance360.capabilities.imports import profile_registry as import_profile_registry
 from finance360.capabilities.imports import registry as importers
 from finance360.capabilities.imports import service as import_service
+from finance360.capabilities.imports.importer import CanonicalRow, ProfileReading
 from finance360.capabilities.library import profile_lifecycle as library_lifecycle
 from finance360.capabilities.library import profiles as library_profiles
 from finance360.capabilities.library import registry as link_kinds
@@ -80,10 +88,13 @@ from finance360.core import audit, rulepack_store
 from finance360.core.audit import AuditContext
 from finance360.core.catalogue import seed_catalogue
 from finance360.core.exposure_vocab import seed_exposure_vocab
+from finance360.core.masking import Masker
 from finance360.core.models.audit import AuditEvent
 from finance360.core.models.auth import AuthEvent
 from finance360.core.models.price import Price
+from finance360.core.money import Money
 from finance360.main import register_due_rules
+from finance360.plugins.importers.column_file import SHIPPED_PROFILES, ColumnFileImporter
 from finance360.plugins.importers.vanguard_pi import IMPORTER
 from support import FakeFxProvider, FakePriceProvider, register_income_statement_target
 
@@ -712,6 +723,16 @@ MUTATORS: dict[str, tuple[dict[str, bool | str], Exerciser]] = {
         {},
         lambda s, e, i: document_store.retire(s, CTX, _store_propose(s)),
     ),
+    "imports.profile_store.propose": ({}, lambda s, e, i: _import_store_propose(s)),
+    "imports.profile_store.activate": (
+        {},
+        lambda s, e, i: profile_store.activate(s, CTX, _import_store_propose(s)),
+    ),
+    "imports.profile_store.retire": (
+        {},
+        lambda s, e, i: profile_store.retire(s, CTX, _import_store_propose(s)),
+    ),
+    "imports.service.propose_profile": ({}, lambda s, e, i: _import_service_propose(s, e)),
 }
 
 #: Fixture loaders audit through their own system AuditContext rather than taking one, so they
@@ -869,6 +890,10 @@ EXPECTED: dict[str, tuple[str, str]] = {
     "documents.store.propose": ("document_profile", "create"),
     "documents.store.activate": ("document_profile", "update"),
     "documents.store.retire": ("document_profile", "close"),
+    "imports.profile_store.propose": ("document_profile", "create"),
+    "imports.profile_store.activate": ("document_profile", "update"),
+    "imports.profile_store.retire": ("document_profile", "close"),
+    "imports.service.propose_profile": ("document_profile", "create"),
     "library.profile_lifecycle.load_fixture_document_profiles": ("document_profile", "create"),
     "tax.service.load_fixture_tax_records": ("tax_record", "create"),
     "library.service.load_fixture_documents": ("library_document", "create"),
@@ -1089,6 +1114,51 @@ def _store_propose(s: Session) -> Any:
         document_sha256="0" * 64,
         reading=Reading(OK, profile.key, 1, (Found("gross", "x", 1, "Gross"),), (), ()),
     )
+
+
+def _import_draft(key: str = "audit-guard-import") -> dict[str, Any]:
+    """A shipped synthetic Import profile under a key the database does not hold."""
+    shipped = next(p for p in SHIPPED_PROFILES if p.key == "example_super_transactions")
+    return {**shipped.raw, "key": key}
+
+
+def _import_store_propose(s: Session) -> Any:
+    """A Proposed Import profile written straight through the store (no Library file needed)."""
+    draft = _import_draft()
+    profile, raw = profile_store.parse_profile(json.dumps(draft))
+    row = CanonicalRow(2, date(2026, 7, 1), "fee", amount=Money(-100, "AUD"))
+    reading = ProfileReading((row,), {}, (), (date(2026, 7, 1), date(2026, 7, 1)), 1, ("Fee",), 1)
+    return profile_store.propose(
+        s,
+        CTX,
+        profile=profile,
+        raw=raw,
+        source="pasted",
+        document_id=1,
+        document_sha256="0" * 64,
+        report=profile_report.build(profile, reading, Masker()),
+    )
+
+
+def _import_service_propose(s: Session, env: Env) -> None:
+    """The synthetic super export added to the Library and a profile tested on it and saved."""
+    content = (FIXTURE.parent / "imports" / "sample-super-export-layout-a.csv").read_bytes()
+    added = library.add_document(
+        s, CTX, env.data_dir, file_name="export.csv", media_type="text/csv", content=content
+    )
+    importers.register(ColumnFileImporter(import_profile_registry.active))
+    try:
+        import_service.propose_profile(
+            s,
+            CTX,
+            json.dumps(_import_draft("audit-guard-service")),
+            content,
+            document_id=added.document.id,
+            document_sha256=added.document.sha256,
+            masker=Masker(),
+        )
+    finally:
+        importers.unregister("column_file")
 
 
 def _propose_profile(s: Session, env: Env) -> int:
@@ -1325,6 +1395,17 @@ NOT_AUDITED: dict[str, str] = {
     ),
     "library.profiles.test_profile_on_document": "read (a test run; stores nothing)",
     "library.profiles.read_for_test": "read (a test run on a loaded document; stores nothing)",
+    "imports.profile_store.get": "read",
+    "imports.profile_store.list_rows": "read",
+    "imports.profile_store.active_row": "read",
+    "imports.profile_store.target_of": "read (the target a saved or shipped profile reads into)",
+    "imports.profile_store.load_active": (
+        "start-up: registers the owner's already-active rows in the process; writes nothing"
+    ),
+    "imports.service.is_balance_source": "read (from the Import's recorded profile and version)",
+    "imports.service.list_profiles": "read",
+    "library.service.csv_file": "read (a Library CSV's bytes)",
+    "library.service.document_id_by_sha256": "read",
     "documents.store.get": "read",
     "documents.store.list_rows": "read",
     "documents.store.active_row": "read",
@@ -1394,6 +1475,7 @@ def _exercise(name: str, factory: sessionmaker[Session], data_dir: Path) -> None
         _exercise_one(name, factory, data_dir)
     finally:
         document_registry.clear_saved()  # an activation registers in the process-wide registry
+        import_profile_registry.clear_saved()
 
 
 def _exercise_one(name: str, factory: sessionmaker[Session], data_dir: Path) -> None:

@@ -17,9 +17,10 @@ AMOUNT = (
     r"|\d+(?:,\d{3})*(?:\.\d+)?\s?(?:AUD|USD|NZD|dollars?)\b"
     r"|\b\d+(?:\.\d+)?[km]\b"
 )
-#: Six or more digits, in one run or split by single spaces, dashes or slashes (an account number,
-#: ``123/456/789``). ``.`` and ``,`` never join digits: they make money.
-DIGITS = r"\d(?:[ /-]?\d){5,}"
+#: Six or more digits, in one run or split by whitespace (a space, a tab, a line break, a
+#: non-breaking space), a slash, an underscore or a dash of any kind (an account number,
+#: ``123/456/789``, ``12 3456``). ``.`` and ``,`` never join digits: they make money.
+DIGITS = r"\d(?:(?:\s+|[/_\u2010-\u2015\u2212-])?\d){5,}"
 #: A date (2026-11-06) or financial year (2026-27) is not a number worth hiding.
 ISO_DATE = r"\d{4}-\d{2}(?:-\d{2})?"
 #: Nor is a slash date: a one or two digit day and month and a two or four digit year
@@ -32,8 +33,9 @@ _DIGITS = re.compile(DIGITS)
 
 
 def has_digit_run(text: str) -> bool:
-    """Whether ``text`` holds a run of six or more digits (one run, or split by single spaces,
-    dashes or slashes: ``123/456/789``), leaving out a date or financial year (``31/12/2025``)."""
+    """Whether ``text`` holds a run of six or more digits (one run, or split by whitespace, dashes,
+    slashes or underscores: ``123/456/789``), leaving out a date or financial year
+    (``31/12/2025``)."""
     return any(not DATE_LIKE.fullmatch(m.group(0)) for m in _DIGITS.finditer(text))
 
 

@@ -281,3 +281,14 @@ def test_digits_over_a_line_break_that_do_not_make_a_run_stay(lines: list[list[s
 
 def test_a_date_after_a_line_break_is_never_joined_to_a_trailing_number() -> None:
     assert MASKER.mask_lines([["Page", "12"], ["31/12/2025"]]) == [["Page", "12"], ["31/12/2025"]]
+
+
+@pytest.mark.parametrize("separator", ["\n", "\t", " ", "  ", "‐", "‑", "–", "—", "−", "_"])
+def test_a_digit_run_split_by_any_whitespace_dash_or_underscore_is_hidden(separator: str) -> None:
+    # Invented number. A cell of a column file can hold a line break or a tab, and a statement a
+    # non-breaking space or a typographic dash, inside one number (#154).
+    assert Masker([], []).mask(f"12{separator}3456") == f"##{separator}####"
+
+
+def test_a_digit_run_split_over_a_line_break_at_a_cells_end_is_hidden() -> None:
+    assert Masker([], []).mask_lines([["12\n", "3456"]]) == [["##\n", "####"]]

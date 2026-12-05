@@ -539,7 +539,7 @@ def _plan(session: Session, imp: Import) -> Plan:
             # Account's balance, so a "missing Opening position" warning would be false.
             *(
                 _opening_warnings(session, imp, account, rows, diff, lo)
-                if service.is_balance_source(imp)
+                if service.is_balance_source(session, imp)
                 else []
             ),
             *price_warnings,
