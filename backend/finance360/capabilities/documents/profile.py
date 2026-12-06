@@ -313,6 +313,8 @@ def load_profile(raw: object) -> Profile:
 
 def _check(profile: Profile) -> None:
     phrases = [
+        profile.key,  # the key and title are shown in Settings too: no value in them either
+        profile.title,
         *profile.claim,
         *(s.start for s in profile.sections),
         *(s.end for s in profile.sections if s.end),

@@ -444,6 +444,22 @@ test("Division 293 names Income statements as the source of contributions, with 
   expect(await screen.findByText(/by period worked, not by date received/)).toBeInTheDocument();
 });
 
+test("Division 293 names imported super transactions, year to date, as the source of contributions", async () => {
+  fakeBackend({
+    result: () =>
+      json(
+        withDiv293({
+          contributions_source: "imported_transactions",
+          notes: ["This is the year to date as the Imports cover it, to 5 Oct 2026, not a full-year figure."],
+        }),
+      ),
+  });
+  await renderAppAt("/tax?fy=2097");
+  fireEvent.click(await screen.findByRole("button", { name: "Calculate" }));
+  expect(await screen.findByTestId("div293-cap")).toHaveTextContent("(Imported super transactions, year to date)");
+  expect(await screen.findByText(/not a full-year figure/)).toBeInTheDocument();
+});
+
 test("Division 293 says what it is waiting for when the Rule pack lacks a figure", async () => {
   fakeBackend({
     result: () =>

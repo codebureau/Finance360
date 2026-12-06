@@ -69,4 +69,4 @@ Not built yet: Finance360 itself proposing a mapping with AI, and a screen for m
 
 ## Where it fits
 - [Accounts and imports](/guide/accounts-and-imports) covers the Imports screen, Coverage and replacing an earlier export.
-- The year-to-date contributions a super export holds are what a later change will use for the [Division 293](/guide/division-293) estimate; that change is **coming later**, and today the estimate still reads the Super statement and your Income statements.
+- The year-to-date contributions a super export holds are what the [Division 293](/guide/division-293) estimate reads, once the Import is committed: after a Super statement that states them for the year, and before your Income statements. The estimate names the Import and its Coverage, and says it is the year to date, not a full year.

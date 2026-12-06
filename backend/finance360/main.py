@@ -74,6 +74,7 @@ from finance360.capabilities.household.service import (
 )
 from finance360.capabilities.imports import account_identifiers as import_account_identifiers
 from finance360.capabilities.imports import commit as import_commit
+from finance360.capabilities.imports import fixture_imports as import_fixture_imports
 from finance360.capabilities.imports import profile_registry as import_profiles
 from finance360.capabilities.imports import profile_store as import_profile_store
 from finance360.capabilities.imports import registry as importers
@@ -298,6 +299,7 @@ def create_app(
                 )
                 position_valuations.load_fixture_valuations(session, settings.data_dir)
                 position_super_statements.load_fixture_super_statements(session, settings.data_dir)
+                import_fixture_imports.load_fixture_imports(session, settings.data_dir)
                 seed_assumptions(session)  # idempotent; never overwrites an edited Assumption
                 projection_scenarios.load_fixture_assumptions(session, settings.data_dir)
                 projection_income_streams.load_fixture_income_streams(session, settings.data_dir)

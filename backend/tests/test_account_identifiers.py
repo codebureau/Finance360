@@ -4,6 +4,7 @@ temporary SQLite; the API cases drive the real app."""
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Iterator
 from datetime import datetime
@@ -313,4 +314,7 @@ def test_identifier_changes_appear_in_the_accounts_audit_trail_without_the_value
     trail = sample.get("/api/audit", params={"account_id": everyday}).json()
     summaries = [i["summary"] for i in trail["items"]]
     assert any(s.startswith("Added last4") for s in summaries)
-    assert "7788" not in sample.get("/api/audit", params={"account_id": everyday}).text
+    # Not the whole response text: a timestamp or an id can contain "7788" by chance. The value
+    # must not be in anything an event says about the change.
+    said = [json.dumps([i.get("summary"), i.get("before"), i.get("after")]) for i in trail["items"]]
+    assert said and not any("7788" in text for text in said)

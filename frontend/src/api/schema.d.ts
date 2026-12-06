@@ -9139,7 +9139,7 @@ export interface components {
             cap_warning: string | null;
             /**
              * Contributions Source
-             * @description Where the concessional contributions came from: 'statement' (a Super statement), 'income_stream' or 'none'.
+             * @description Where the concessional contributions came from: 'statement' (a Super statement), 'imported_transactions' (committed Imports of super transactions, year to date), 'income_statement', 'income_stream' or 'none'.
              */
             contributions_source: string;
             /** Div293 Income */

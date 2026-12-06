@@ -8,6 +8,7 @@ import { financialYearLabel, type TaxDiv293, type TaxDiv293Member } from "@/lib/
 
 const SOURCE_NAME: Record<string, string> = {
   statement: "Super statement",
+  imported_transactions: "Imported super transactions, year to date",
   income_statement: "Income statements",
   income_stream: "Income stream",
   none: "no source",
