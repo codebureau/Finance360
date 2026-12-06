@@ -129,5 +129,5 @@ def correct_valuation(
 )
 def remove_valuation(valuation_id: int, session: SessionDep, ctx: ContextDep) -> Response:
     """Remove a current Valuation: it stays in the history, marked removed."""
-    service.remove_valuation(session, ctx, valuation_id)
+    notices.remove_valuation(session, ctx, valuation_id)
     return Response(status_code=204)

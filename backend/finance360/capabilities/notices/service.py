@@ -14,6 +14,7 @@ from datetime import UTC, date, datetime, timedelta
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from finance360.capabilities.imports import commit as import_commit
 from finance360.capabilities.position import service as position
 from finance360.capabilities.position import super_statements, valuations
 from finance360.capabilities.questions import service as questions
@@ -21,6 +22,7 @@ from finance360.core import notices as core
 from finance360.core.audit import AuditContext
 from finance360.core.errors import NotFoundError
 from finance360.core.models.account import Account
+from finance360.core.models.imports import Import, ImportSource
 from finance360.core.models.notice import Notice
 from finance360.core.models.super_statement import SuperStatement
 from finance360.core.models.valuation import Valuation
@@ -125,6 +127,37 @@ def correct_valuation(
     session.flush()
     notice = _record(session, before, core.VALUATION_CORRECTED, result.account_id, _now())
     return result, notice
+
+
+def remove_valuation(
+    session: Session, context: AuditContext, valuation_id: int
+) -> tuple[Valuation, Notice | None]:
+    """Remove a current Valuation with its Notice, in one transaction."""
+    before = _capture_safely(session)
+    removed = valuations.remove_valuation(session, context, valuation_id)
+    session.flush()
+    return removed, _record(session, before, core.VALUATION_REMOVED, removed.account_id, _now())
+
+
+def commit_import(
+    session: Session, context: AuditContext, import_id: int
+) -> tuple[import_commit.CommitResult, Notice | None]:
+    """Commit a staged Import with its Notice, in one transaction. A Notice only when the net
+    Position or a Question's Readiness moved (an Import that is not a balance source usually
+    moves neither)."""
+    before = _capture_safely(session)
+    result = import_commit.commit(session, context, import_id)
+    session.flush()
+    account_id = _import_account_id(session, import_id)
+    return result, _record(session, before, core.IMPORT_COMMITTED, account_id, _now())
+
+
+def _import_account_id(session: Session, import_id: int) -> int:
+    imp = session.get(Import, import_id)
+    source = session.get(ImportSource, imp.import_source_id) if imp else None
+    if source is None:
+        raise NotFoundError(f"Import {import_id} does not exist.")
+    return source.account_id
 
 
 def create_super_statement(

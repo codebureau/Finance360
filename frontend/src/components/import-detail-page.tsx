@@ -36,6 +36,8 @@ import { Money } from "@/components/ui/money";
 import { PageHeader } from "@/components/ui/page-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { fetchInstruments, KINDS, schemeLabel } from "@/lib/instruments";
+import { NOTICES_KEY } from "@/lib/notices";
+import { QUESTIONS_KEY } from "@/lib/questions";
 import { Pager, TransactionsTable } from "@/components/transactions-table";
 import {
   commitImport,
@@ -566,6 +568,9 @@ function CommitDialog({
       void queryClient.invalidateQueries({ queryKey: ["imports"] });
       void queryClient.invalidateQueries({ queryKey: ["transactions"] });
       void queryClient.invalidateQueries({ queryKey: ["holdings"] });
+      // The commit may have made a Notice and moved a Question's Readiness (ADR-0033).
+      void queryClient.invalidateQueries({ queryKey: NOTICES_KEY });
+      void queryClient.invalidateQueries({ queryKey: QUESTIONS_KEY });
     },
   });
   return (
