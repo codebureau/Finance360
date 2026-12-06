@@ -25,6 +25,8 @@ HOME_LIMIT = 10
 VALUATION_ADDED = "valuation.added"
 VALUATION_CORRECTED = "valuation.corrected"
 SUPER_STATEMENT_SAVED = "super_statement.saved"
+VALUATION_REMOVED = "valuation.removed"
+IMPORT_COMMITTED = "import.committed"
 
 #: The fixed set of routes a Notice may link to (Question screens come from the registry).
 POSITION_PATH = "/position"
@@ -112,5 +114,11 @@ def headline(kind: str, account_name: str) -> str:
     """The sentence, from the kind and the Account's display name only."""
     if kind == SUPER_STATEMENT_SAVED:
         return f"You saved a Super statement for {account_name}."
-    verbs = {VALUATION_ADDED: "added", VALUATION_CORRECTED: "corrected"}
+    if kind == IMPORT_COMMITTED:
+        return f"You committed an Import for {account_name}."
+    verbs = {
+        VALUATION_ADDED: "added",
+        VALUATION_CORRECTED: "corrected",
+        VALUATION_REMOVED: "removed",
+    }
     return f"You {verbs[kind]} a Valuation for {account_name}."

@@ -13,16 +13,22 @@ import pytest
 from sqlalchemy import func, inspect, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from finance360.behaviours.holdings_based import derive_value
 from finance360.capabilities.household import service as household
 from finance360.capabilities.imports import account_identifiers
+from finance360.capabilities.imports import commit as import_commit
+from finance360.capabilities.imports import service as import_service
 from finance360.capabilities.notices import service as notices
-from finance360.capabilities.position import accounts, super_statements, valuations
+from finance360.capabilities.position import accounts, derived, super_statements, valuations
+from finance360.capabilities.reference import instruments as reference
 from finance360.config import Settings
 from finance360.core import due as core_due
 from finance360.core import questions as core_questions
 from finance360.core.audit import AuditContext
 from finance360.core.catalogue import seed_catalogue
 from finance360.core.errors import NotFoundError, ValidationError
+from finance360.core.models.account import Account
+from finance360.core.models.imports import Import
 from finance360.core.models.notice import Notice
 from finance360.core.models.super_statement import SuperStatement
 from finance360.core.models.valuation import Valuation
@@ -504,3 +510,145 @@ def test_a_super_statement_notice_holds_no_identifier_or_document_content(db: Db
         for text in (notice.kind, notice.headline, notice.effect, notice.link_path):
             assert number not in (text or "") and provider not in (text or "")
             assert number[-4:] not in (text or "")
+
+
+# --- the Valuation removal and Import commit producers (#131) ---------------------------------
+
+
+def test_removing_a_valuation_makes_one_notice_with_the_exact_net_change(db: Db) -> None:
+    _, valuation_id = db.valued("1500.00")
+    before = len(db.notices())
+    with db.factory.begin() as s:
+        removed, notice = notices.remove_valuation(s, CTX, valuation_id)
+        assert notice is not None and removed.superseded_at is not None
+    stored = db.notices()[before:]
+    assert [(n.kind, n.headline) for n in stored] == [
+        ("valuation.removed", "You removed a Valuation for Sample Savings.")
+    ]
+    assert (stored[0].delta_minor, stored[0].delta_currency) == (-150_000, "AUD")
+    assert stored[0].effect is not None and "(down)" in stored[0].effect
+    assert stored[0].link_path == "/position"
+
+
+def test_removing_a_valuation_that_moves_nothing_makes_no_notice(db: Db) -> None:
+    """A back-dated Valuation that a later one already covers does not change today's net."""
+    account_id, _ = db.valued("1500.00")  # as at RECENT
+    with db.factory.begin() as s:
+        old = valuations.add_valuation(
+            s, CTX, account_id, _input("900.00", RECENT - timedelta(days=30))
+        )
+        old_id = old.id
+    before = len(db.notices())
+    with db.factory.begin() as s:
+        _, notice = notices.remove_valuation(s, CTX, old_id)
+        assert notice is None
+    assert len(db.notices()) == before
+
+
+def test_a_refused_removal_leaves_no_notice_and_the_valuation_current(db: Db) -> None:
+    _, valuation_id = db.valued("1500.00")
+    with db.factory.begin() as s:
+        notices.remove_valuation(s, CTX, valuation_id)
+    before = len(db.notices())
+    with pytest.raises(ValidationError), db.factory.begin() as s:
+        notices.remove_valuation(s, CTX, valuation_id)  # already removed
+    assert len(db.notices()) == before
+
+
+def test_a_removal_notice_holds_no_identifier(db: Db) -> None:
+    account_id, valuation_id = db.valued("1500.00")
+    number, provider = "00998877665544", "Invented Provider Pty Ltd"
+    ident = account_identifiers.IdentifierInput("vendor_account_id", number, provider)
+    with db.factory.begin() as s:
+        account_identifiers.add_identifier(s, CTX, account_id, ident)
+    with db.factory.begin() as s:
+        notices.remove_valuation(s, CTX, valuation_id)
+    for notice in db.notices():
+        for text in (notice.kind, notice.headline, notice.effect, notice.link_path):
+            assert number not in (text or "") and provider not in (text or "")
+
+
+IMPORT_FILES = Path(__file__).resolve().parents[2] / "fixtures" / "sample_household" / "imports"
+
+
+def _stage_file(s: Session, name: str, account_name: str) -> int:
+    account = s.scalars(select(Account).where(Account.name == account_name)).one()
+    staged = import_service.stage(s, CTX, (IMPORT_FILES / name).read_bytes(), name, account.id)
+    return staged.import_.id
+
+
+TRADES = "investment_transactions_accSAMPLE-PI-0001_03-Aug-2026_30-Sep-2026.csv"
+CASH = "cash_transactions_accSAMPLE-PI-0001_01-Jul-2026_30-Sep-2026.csv"
+BROKERAGE = "Sample Brokerage account"
+HOLDINGS = "Joint investment account (Sample Brokerage)"  # a holdings-based Account
+
+
+def _recent_files(end: date) -> tuple[tuple[str, bytes], tuple[str, bytes]]:
+    """Synthetic trade and cash exports ending on the Household's today, so Stream Coverage is
+    fresh and the holdings-based Account derives a value. Invented: 100 units at 2.00 each."""
+    start = end - timedelta(days=30)
+    day, first, last = (d.strftime("%d-%b-%Y") for d in (end, start, end))
+    trades = (
+        "Account number,Investment,Product ID,Product Type,Trade Date,Type,"
+        "Unit Price,Quantity,Value,Brokerage\n"
+        f"SAMPLE-KIDS-0001,Sample Kids Growth Fund,SKGF,Managed Fund,{day},DRP,2.0000,100,200,\n"
+    )
+    cash = (
+        "Date,Type,Product Type,Product Name,Product ID,Units,Total\n"
+        f"{day},Interest,Cash account,Interest paid,CASH,,0.05\n"
+    )
+    return (
+        (f"investment_transactions_accSAMPLE-KIDS-0001_{first}_{last}.csv", trades.encode()),
+        (f"cash_transactions_accSAMPLE-KIDS-0001_{first}_{last}.csv", cash.encode()),
+    )
+
+
+def test_committing_an_import_that_moves_the_net_makes_one_notice(
+    sample_factory: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(derived._HOOKS, "holdings_based", derive_value)
+    with sample_factory.begin() as s:
+        (trade_name, trade_bytes), (cash_name, cash_bytes) = _recent_files(
+            household.household_today(s)
+        )
+        account = s.scalars(select(Account).where(Account.name == HOLDINGS)).one()
+        cash = import_service.stage(s, CTX, cash_bytes, cash_name, account.id).import_
+        import_commit.commit(s, CTX, cash.id)  # the cash Stream alone derives nothing
+        trades = import_service.stage(s, CTX, trade_bytes, trade_name, account.id).import_
+        fund = reference.InstrumentInput("Sample Kids Growth Fund", "fund", "AUD")
+        import_service.create_for_reference(s, CTX, trades.id, "ticker", "SKGF", fund)
+        result, notice = notices.commit_import(s, CTX, trades.id)
+        assert notice is not None and result.added == 1
+    with sample_factory() as s:
+        [stored] = list(s.scalars(select(Notice)))
+    assert stored.kind == "import.committed"
+    assert stored.headline == f"You committed an Import for {HOLDINGS}."
+    assert (stored.delta_minor, stored.delta_currency) == (20_005, "AUD")  # 100 x 2.00 + 0.05 cash
+    assert stored.effect is not None and "(up)" in stored.effect
+    assert stored.link_path == "/position"
+    for text in (stored.headline, stored.effect, stored.link_path):
+        assert trade_name not in text and "SAMPLE-KIDS-0001" not in text and "SKGF" not in text
+
+
+def test_committing_an_import_that_moves_nothing_makes_no_notice(
+    sample_factory: sessionmaker[Session],
+) -> None:
+    """A cash export is not a balance source: Transactions are written, Position is unchanged."""
+    with sample_factory.begin() as s:
+        import_id = _stage_file(s, CASH, BROKERAGE)
+        result, notice = notices.commit_import(s, CTX, import_id)
+        assert notice is None and result.added > 0
+    with sample_factory() as s:
+        assert s.scalar(select(func.count()).select_from(Notice)) == 0
+
+
+def test_a_refused_import_commit_leaves_no_notice_and_the_import_staged(
+    sample_factory: sessionmaker[Session],
+) -> None:
+    with sample_factory.begin() as s:
+        import_id = _stage_file(s, TRADES, BROKERAGE)  # SNHX not matched: commit is refused
+    with pytest.raises(ValidationError), sample_factory.begin() as s:
+        notices.commit_import(s, CTX, import_id)
+    with sample_factory() as s:
+        assert s.scalar(select(func.count()).select_from(Notice)) == 0
+        assert s.get(Import, import_id).status == "staged"  # type: ignore[union-attr]

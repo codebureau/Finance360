@@ -42,7 +42,9 @@ longer run back to back. Work proceeds in this order:
    targets), #106 (the table construct), #135 (the Super statement Fill target), then the MCP half
    (#17, #134, #18), then #136 (the Exposure profile Fill target, with #90); #9 follows #135.
 9. #88 concentration and target gap, #6 the glide path, #89 asset-class returns (M4); V7 and V8.
-10. M5 Super import (#7, which keeps #8 and #10).
+10. M5 Super import (#7 and #8; closed 2026-12-06, v0.15.0 and v0.15.1). #10 left M5 for the backlog
+    under #1, with no milestone. The committed sequence is now complete: the "after M5, from the
+    candidates" rule of the milestone selection rule applies.
 
 **Visual layer** ([#94](https://github.com/codebureau/Finance360/issues/94), milestone 6): Position,
 Projection, Compare Scenarios, the Tax estimate and Income reconciliation lead with a Designed view
@@ -111,7 +113,7 @@ document, checks run, the owner confirming; a new provider's layout needs no cod
 | M4 | Look-through analytics ([#5](https://github.com/codebureau/Finance360/issues/5)) | Exposure of investment-platform and super Accounts by asset class, region, sector and currency, with fund-of-funds resolved |
 | V | Visual layer ([#94](https://github.com/codebureau/Finance360/issues/94); interleaved with M4 from 2026-11-23) | The main screens lead with a Designed view (headline card, chart or stat tile, figures one disclosure away); Home shows net Position and Question readiness; a write shows what it changed |
 | D | Document intake ([#95](https://github.com/codebureau/Finance360/issues/95)) | A PDF the household already receives fills the Super statement or Exposure profile form through a Document profile, checked and owner-confirmed, with no code per provider |
-| M5 | Super import ([#7](https://github.com/codebureau/Finance360/issues/7)) | Super fund statements and exports replace manual super Valuations and option mix |
+| M5 | Super import (closed 2026-12-06; v0.15.0, v0.15.1) ([#7](https://github.com/codebureau/Finance360/issues/7)) | Super fund statements and exports replace manual super Valuations and option mix |
 
 ## Candidate milestones (unordered)
 

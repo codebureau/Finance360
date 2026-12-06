@@ -428,6 +428,14 @@ MUTATORS: dict[str, tuple[dict[str, bool | str], Exerciser]] = {
             s, CTX, i["valuation"], _valuation("250.00"), today=TODAY
         ),
     ),
+    "notices.service.remove_valuation": (
+        {"accounts": True},
+        lambda s, e, i: notices.remove_valuation(s, CTX, i["valuation"]),
+    ),
+    "notices.service.commit_import": (
+        {"accounts": True, "import_file": "deposit"},
+        lambda s, e, i: notices.commit_import(s, CTX, i["import"]),
+    ),
     "position.valuations.remove_valuation": (
         {"accounts": True},
         lambda s, e, i: valuations.remove_valuation(s, CTX, i["valuation"]),
@@ -816,6 +824,8 @@ EXPECTED: dict[str, tuple[str, str]] = {
     "position.valuations.correct_valuation": ("valuation", "supersede"),
     "notices.service.add_valuation": ("valuation", "create"),
     "notices.service.correct_valuation": ("valuation", "supersede"),
+    "notices.service.remove_valuation": ("valuation", "supersede"),
+    "notices.service.commit_import": ("import", "update"),
     "position.valuations.remove_valuation": ("valuation", "supersede"),
     "position.valuations.write_closing_valuation": ("valuation", "create"),
     "reference.fx_rates.add_fx_rate": ("fx_rate", "create"),

@@ -90,6 +90,12 @@ def test_the_headline_uses_the_kind_and_the_account_name_only() -> None:
     assert headline("super_statement.saved", "Sample Super") == (
         "You saved a Super statement for Sample Super."
     )
+    assert headline("valuation.removed", "Sample Savings") == (
+        "You removed a Valuation for Sample Savings."
+    )
+    assert headline("import.committed", "Sample Brokerage account") == (
+        "You committed an Import for Sample Brokerage account."
+    )
 
 
 def test_direction_comes_from_the_sign() -> None:

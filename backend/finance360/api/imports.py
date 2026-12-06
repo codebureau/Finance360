@@ -19,6 +19,7 @@ from finance360.api.household import ERRORS, ContextDep, SessionDep
 from finance360.api.transactions import MoneyOut, TransactionsOut, transaction_out
 from finance360.capabilities.imports import commit, service, transactions
 from finance360.capabilities.imports.importer import IGNORED
+from finance360.capabilities.notices import service as notices
 from finance360.capabilities.reference import fetch as reference_fetch
 from finance360.capabilities.reference import instruments as reference
 from finance360.core.account_identifier import mask_value
@@ -527,5 +528,5 @@ def commit_import(
     """Commit a staged Import: its rows become Transactions, rows it replaces are superseded, one
     audit event. Refused while any reference is unmatched or any transaction type unmapped, or if
     it is already committed."""
-    commit.commit(session, ctx, import_id)
+    notices.commit_import(session, ctx, import_id)
     return _detail(session, service.get_import(session, import_id), provider)
