@@ -553,6 +553,17 @@ def test_with_no_config_it_refuses_a_file_two_profiles_claim_and_names_both() ->
     assert importer.claims(content, "")
 
 
+def test_with_no_config_a_saved_profile_reads_a_file_a_shipped_one_also_claims() -> None:
+    twin = _profile(key="example_twin")
+    shipped = _shipped("example_super_transactions")
+    importer = ColumnFileImporter(lambda: [shipped, twin], lambda: {"example_twin"})
+    content = (IMPORTS / "sample-super-export-layout-a.csv").read_bytes()
+    assert importer.parse(content, {}, "").profile_key == "example_twin"
+    both_saved = ColumnFileImporter(lambda: [shipped, twin], lambda: {"example_twin", shipped.key})
+    with pytest.raises(ImporterError, match="More than one"):
+        both_saved.parse(content, {}, "")
+
+
 def test_with_no_active_profile_nothing_is_claimed() -> None:
     importer = ColumnFileImporter(lambda: [])
     content = (IMPORTS / "sample-super-export-layout-a.csv").read_bytes()

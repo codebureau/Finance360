@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from finance360.capabilities.documents import store as document_store
 from finance360.capabilities.imports import commit, profile_registry, service
+from finance360.capabilities.imports.profile import load_profile
 from finance360.core import transaction as core_transaction
 from finance360.core.audit import AuditContext
 from finance360.core.errors import NotFoundError, ValidationError
@@ -461,3 +462,24 @@ def test_the_import_records_no_profile_for_an_importer_that_has_none(
         assert (imp.profile_key, imp.profile_version) == (None, None)
         assert service.is_balance_source(s, imp) is True
         assert imp.stream == "cash" and s.scalars(select(StagedRow)).first() is not None
+
+
+def test_a_saved_profile_with_the_examples_header_reads_the_file_until_it_is_retired(
+    sample_factory: sessionmaker[Session],
+) -> None:
+    """#160: the owner's active profile and the shipped example both recognise layout A; the
+    owner's reads it. Retired, the shipped example reads it again."""
+    shipped = profile_registry.shipped_profile("example_super_transactions")
+    assert shipped is not None
+    own = load_profile({**shipped.raw, "key": "owner_super_export", "title": "Owner export"})
+    profile_registry.register_saved(own)
+    try:
+        with sample_factory.begin() as s:
+            imp = _stage(s)
+            assert imp.profile_key == "owner_super_export"
+            assert service.row_count(s, imp.id) == 8
+    finally:
+        profile_registry.unregister_saved(own.key)
+    with sample_factory.begin() as s:
+        again = _stage(s, LAYOUT_A, OLD_SUPER)
+        assert again.profile_key == "example_super_transactions"

@@ -133,7 +133,7 @@ from finance360.plugins.providers import rba, yfinance
 from finance360.rulepacks.au import PACK as AU_RULE_PACK
 
 #: The one column-file Importer, reading with whatever Import profiles are active (ADR-0036).
-COLUMN_FILE = ColumnFileImporter(import_profiles.active)
+COLUMN_FILE = ColumnFileImporter(import_profiles.active, import_profiles.saved_keys)
 
 #: Loggers that could carry a request line or an error mentioning a credential (ADR-0010).
 _REDACTED_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access", "finance360")

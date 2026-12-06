@@ -937,7 +937,14 @@ def read_profile(
     else:
         report = profile_report.build(profile, reader.read_with_profile(content, profile), masker)
     others = [p for p in profile_registry.active() if p.key != profile.key]
-    claiming = tuple(sorted(p.key for p in reader.claiming(content, others)))
+    claiming = tuple(
+        sorted(
+            p.key
+            for p in profile_registry.clashing(
+                reader.claiming(content, others), profile_registry.saved_keys()
+            )
+        )
+    )
     if claiming:
         report = profile_report.with_warning(report, profile_report.ALSO_CLAIMED)
     return TestedProfile(profile, raw, report, claiming)

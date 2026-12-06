@@ -252,3 +252,35 @@ def test_a_saved_profile_with_a_new_key_is_added_and_a_failed_row_is_recorded(
     assert profile_registry.get("broken") is None  # never used
     profile_registry.clear_failed(7)
     assert profile_registry.failed() == {}
+
+
+# --- the claimant choice (#160) ----------------------------------------------------------------
+
+
+def _keys(profiles: Any) -> list[str]:
+    return [p.key for p in profiles]
+
+
+def test_a_saved_claimant_beats_a_shipped_one() -> None:
+    claimants = [profile(key="shipped_a"), profile(key="own")]
+    assert _keys(profile_registry.prefer_saved(claimants, {"own"})) == ["own"]
+
+
+def test_two_saved_claimants_or_two_shipped_ones_are_both_kept_so_the_file_is_refused() -> None:
+    both = [profile(key="a"), profile(key="b")]
+    assert _keys(profile_registry.prefer_saved(both, {"a", "b"})) == ["a", "b"]
+    assert _keys(profile_registry.prefer_saved(both, set())) == ["a", "b"]
+    assert _keys(profile_registry.prefer_saved([*both, profile(key="c")], {"a", "b"})) == ["a", "b"]
+
+
+def test_a_lone_claimant_is_kept_whether_saved_or_shipped_and_none_stays_none() -> None:
+    one = [profile(key="a")]
+    assert _keys(profile_registry.prefer_saved(one, {"a"})) == ["a"]
+    assert _keys(profile_registry.prefer_saved(one, set())) == ["a"]
+    assert profile_registry.prefer_saved([], {"a"}) == []
+
+
+def test_a_shipped_example_that_also_claims_is_overridden_not_a_clash() -> None:
+    others = [profile(key="shipped_a"), profile(key="own")]
+    assert _keys(profile_registry.clashing(others, {"own"})) == ["own"]
+    assert profile_registry.clashing(others, set()) == []
