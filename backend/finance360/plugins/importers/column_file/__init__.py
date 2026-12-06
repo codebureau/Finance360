@@ -16,12 +16,13 @@ package is imported, so a bad edit fails the start-up loudly. Adding a layout is
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from finance360.capabilities.imports.importer import ImporterError, ParsedFile, ProfileReading
 from finance360.capabilities.imports.profile import ImportProfile, load_profile
+from finance360.capabilities.imports.profile_registry import prefer_saved
 from finance360.plugins.importers.column_file import reader
 
 KEY = "column_file"
@@ -43,8 +44,13 @@ class ColumnFileImporter:
     name = NAME
     config_schema: Mapping[str, Any] = CONFIG_SCHEMA
 
-    def __init__(self, profiles: Callable[[], Sequence[ImportProfile]]) -> None:
+    def __init__(
+        self,
+        profiles: Callable[[], Sequence[ImportProfile]],
+        saved_keys: Callable[[], Collection[str]] = lambda: (),
+    ) -> None:
         self._profiles = profiles
+        self._saved_keys = saved_keys
 
     def claims(self, content: bytes, file_name: str) -> bool:
         return bool(reader.claiming(content, list(self._profiles())))
@@ -57,7 +63,7 @@ class ColumnFileImporter:
             if chosen is None:
                 raise ImporterError(f"There is no active Import profile {key!r}.")
             return reader.parsed_file(content, chosen)
-        claiming = reader.claiming(content, profiles)
+        claiming = prefer_saved(reader.claiming(content, profiles), self._saved_keys())
         if len(claiming) != 1:
             names = ", ".join(repr(p.key) for p in claiming)
             raise ImporterError(

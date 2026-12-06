@@ -14,6 +14,8 @@ failed; it is never used.
 
 from __future__ import annotations
 
+from collections.abc import Collection, Sequence
+
 from finance360.capabilities.imports.profile import ImportProfile
 
 _SHIPPED: dict[str, ImportProfile] = {}
@@ -88,3 +90,25 @@ def active() -> list[ImportProfile]:
 
 def get(key: str) -> ImportProfile | None:
     return _SAVED.get(key) or _SHIPPED.get(key)
+
+
+def saved_keys() -> set[str]:
+    """The keys of the active saved profiles (a saved profile also replaces a shipped one under
+    its key, so a saved key names the owner's profile)."""
+    return set(_SAVED)
+
+
+def prefer_saved(claimants: Sequence[ImportProfile], saved: Collection[str]) -> list[ImportProfile]:
+    """The profiles that count as recognising a file (#160): if any saved profile claims it, only
+    the saved claimants; otherwise every claimant. A caller reads the file only when exactly one
+    is left, so two saved or two shipped claimants still clash, and the owner's own profile beats
+    a shipped example with the same headers."""
+    owned = [p for p in claimants if p.key in saved]
+    return owned or list(claimants)
+
+
+def clashing(others: Sequence[ImportProfile], saved: Collection[str]) -> list[ImportProfile]:
+    """The other claimants a profile under test really clashes with. A profile under test is the
+    owner's (it will be saved), so a shipped example that also recognises the file is overridden,
+    not a clash: only saved claimants are."""
+    return [p for p in others if p.key in saved]
