@@ -719,6 +719,16 @@ def _seed_investment_option_links(session: Session, data_dir: Path) -> None:
     assert option_links.load_fixture_option_links(session, data_dir) == 3
 
 
+def _seed_target_allocation(session: Session, data_dir: Path) -> None:
+    """Revision 0042 created ``target_allocation`` (and ``household.concentration_threshold_ppm``).
+
+    Set the fixture's invented target through the real service, so a populated database holds one.
+    """
+    from finance360.capabilities.lookthrough import target
+
+    assert target.load_fixture_target(session, data_dir) == 7
+
+
 def _seed_access_token(session: Session, data_dir: Path) -> None:
     """Revision 0040 created ``access_token``: one token for the owner Login (invented; only its
     hash is stored). The row is written directly, not through ``tokens.create``, because that also
@@ -779,6 +789,7 @@ SEEDERS: dict[str, Callable[[Session, Path], None]] = {
     "0036": _seed_exposure_references,
     "0037": _seed_investment_option_links,
     "0040": _seed_access_token,
+    "0042": _seed_target_allocation,
 }
 
 
@@ -1086,12 +1097,24 @@ def head_as_of_0027(data_dir: Path) -> Snapshot:
     return Snapshot(tables, head.triggers, head.indexes)
 
 
+def head_as_of_0041(data_dir: Path) -> Snapshot:
+    """The head snapshot as 0041 held it, for the downgrade tests that pass back through 0042: no
+    ``target_allocation`` table, and ``household`` has no ``concentration_threshold_ppm`` (its last
+    column)."""
+    head = snapshot(data_dir)
+    tables = {name: t for name, t in head.tables.items() if name != "target_allocation"}
+    household = head.tables["household"]
+    assert household.columns[-1][0] == "concentration_threshold_ppm"
+    tables["household"] = Table(household.columns[:-1], tuple(r[:-1] for r in household.rows))
+    return Snapshot(tables, head.triggers, head.indexes)
+
+
 def head_as_of_0040(data_dir: Path) -> Snapshot:
     """The head snapshot as 0040 held it, for the downgrade tests that pass back through 0041:
     ``document_profile`` has no ``kind`` (and no trigger or wider index for it), ``import`` has no
     ``profile_key`` or ``profile_version``. (No import-kind profile or new-kind Transaction exists
     in the populated database, so no row is lost by passing back.)"""
-    head = snapshot(data_dir)
+    head = head_as_of_0041(data_dir)
     tables = dict(head.tables)
     for name, extra in (("document_profile", 1), ("import", 2)):
         table = head.tables[name]
@@ -2388,3 +2411,54 @@ def test_downgrading_0041_keeps_every_older_row_and_drops_only_what_has_no_place
     )
     command.upgrade(config, "head")
     command.check(config)
+
+
+# --- 0042: target allocation and the concentration threshold -----------------------------
+
+
+def test_downgrading_0042_drops_the_target_and_the_threshold_and_keeps_every_other_row(
+    tmp_path: Path,
+) -> None:
+    upgrade_populated(tmp_path)
+    conn = sqlite3.connect(db_path(tmp_path))
+    try:
+        conn.execute("UPDATE household SET concentration_threshold_ppm = 200000")
+        conn.commit()
+    finally:
+        conn.close()
+    before = snapshot(tmp_path)
+    assert len(before.tables["target_allocation"].rows) == 7
+    config = alembic_config(tmp_path, MIGRATIONS_DIR)
+    command.downgrade(config, "0041")
+    after = snapshot(tmp_path)
+    assert "target_allocation" not in after.tables
+    assert "concentration_threshold_ppm" not in [c[0] for c in after.tables["household"].columns]
+    for name, table in after.tables.items():
+        width = len(table.columns)
+        assert table.rows == tuple(r[:width] for r in before.tables[name].rows), name
+    assert after.triggers == before.triggers
+    command.upgrade(config, "head")
+    command.check(config)
+    again = snapshot(tmp_path)
+    assert again.tables["household"].rows[0][-1] is None  # the threshold is not carried back
+    assert again.tables["target_allocation"].rows == ()
+
+
+def test_a_target_weight_outside_one_ppm_to_100_percent_is_refused_by_the_database(
+    tmp_path: Path,
+) -> None:
+    upgrade_populated(tmp_path)
+    conn = sqlite3.connect(db_path(tmp_path))
+    try:
+        conn.execute("PRAGMA foreign_keys=ON")
+        for ppm in (0, 1_000_001):
+            with pytest.raises(sqlite3.IntegrityError, match="weight_range"):
+                conn.execute(
+                    "INSERT INTO target_allocation (dimension_key, label_key, weight_ppm) "
+                    "VALUES ('region', 'australia', ?)",
+                    (ppm,),
+                )
+        with pytest.raises(sqlite3.IntegrityError, match="concentration_threshold_range"):
+            conn.execute("UPDATE household SET concentration_threshold_ppm = 0")
+    finally:
+        conn.close()

@@ -2,9 +2,11 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useId, useMemo } from "react";
 
+import { ConcentrationCard } from "@/components/concentration-card";
 import { DimensionSwitcher } from "@/components/look-through-panel";
 import { FORM_OPTIONS, ShareBody, ShareChart } from "@/components/share-chart";
 import { StreamIssues } from "@/components/stream-issues";
+import { TargetAllocationCard } from "@/components/target-allocation-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -408,7 +410,11 @@ export function ExposurePage({
       ) : (
         <>
           {level === "household" ? (
-            <HouseholdView rollup={rollup.data} vocab={vocab.data} dimension={dimension} />
+            <>
+              <HouseholdView rollup={rollup.data} vocab={vocab.data} dimension={dimension} />
+              <ConcentrationCard rollup={rollup.data} vocab={vocab.data} />
+              <TargetAllocationCard asAt={search.asat} vocab={vocab.data} />
+            </>
           ) : (
             <SmallMultiples rollup={rollup.data} level={level} vocab={vocab.data} dimension={dimension} />
           )}

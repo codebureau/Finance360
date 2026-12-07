@@ -212,9 +212,11 @@ Account's value in the Position.
 - **Asset class only in M4.** The service rejects other Dimensions; the column keeps the door open.
 - **Not a Scenario Assumption and not per Scenario:** it describes the household's intent, not a
   projection input. Nothing in the projection reads it in M4.
-- **Gap, exactly in Money:** target money is `allocate(analysed total, target weights)`, and gap =
+- **Gap, exactly in Money:** target money is `allocate(compared value, target weights)`, where the
+  compared value is the label lines' total (the analysed value that has an asset class), and gap =
   actual minus target per label. No profile, Not classified and Unallocated are shown as rows with no
-  target, so the table reconciles.
+  target, so the table reconciles to the analysed total. *(Amended in #88, 2026-12-07, by the
+  maintainer: over the analysed total, value with no profile pulled every class below its target.)*
 - **The concentration threshold** is a nullable Household column with a visible default.
 
 ### 10. Asset-class returns in the projection (#89)

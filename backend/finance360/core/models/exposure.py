@@ -157,3 +157,27 @@ class InvestmentOptionLink(Base):
     #: ``normalise_option_name(option_name)``: what uniqueness and lookup compare.
     option_name_norm: Mapped[str] = mapped_column(String(100))
     instrument_id: Mapped[int] = mapped_column(ForeignKey("instrument.id"), index=True)
+
+
+class TargetAllocation(Base):
+    """The Household's target allocation (ADR-0030 section 9): one current set, replaced as a whole
+    by ``capabilities.lookthrough.target`` and audited (the audit trail is its history). Weights are
+    exact parts per million and the set totals exactly 100%. Only the asset class Dimension is
+    accepted in M4; the column keeps the door open."""
+
+    __tablename__ = "target_allocation"
+    __table_args__ = (
+        CheckConstraint("weight_ppm > 0 AND weight_ppm <= 1000000", name="weight_range"),
+        ForeignKeyConstraint(
+            ["dimension_key", "label_key"],
+            ["exposure_label.dimension_key", "exposure_label.key"],
+            name="fk_target_allocation_label",
+        ),
+        UniqueConstraint("dimension_key", "label_key", name="uq_target_allocation_label"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    dimension_key: Mapped[str] = mapped_column(String(30))
+    label_key: Mapped[str] = mapped_column(String(50))
+    #: Exact parts per million of 1 (a ``Weight``).
+    weight_ppm: Mapped[int] = mapped_column(Integer)

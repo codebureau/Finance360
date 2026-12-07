@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from sqlalchemy import Boolean, CheckConstraint, Date, ForeignKey, String
+from sqlalchemy import Boolean, CheckConstraint, Date, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from finance360.core.db import Base
@@ -29,6 +29,11 @@ class Household(Base):
         CheckConstraint(
             f"effort_level IN ({', '.join(repr(v) for v in LEVELS)})", name="effort_level_known"
         ),
+        CheckConstraint(
+            "concentration_threshold_ppm IS NULL OR "
+            "(concentration_threshold_ppm > 0 AND concentration_threshold_ppm <= 1000000)",
+            name="concentration_threshold_range",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -44,6 +49,9 @@ class Household(Base):
     couple_status: Mapped[str | None] = mapped_column(String(10))
     homeowner: Mapped[bool | None] = mapped_column(Boolean)
     principal_home_account_id: Mapped[int | None] = mapped_column(ForeignKey("account.id"))
+    #: The share of the analysed value above which one exposure is highlighted (ADR-0030 section 9),
+    #: in parts per million. Null means "not entered": the service shows the labelled default.
+    concentration_threshold_ppm: Mapped[int | None] = mapped_column(Integer)
 
 
 class Member(Base):

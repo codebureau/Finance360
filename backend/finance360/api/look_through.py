@@ -14,11 +14,12 @@ from pydantic import BaseModel, Field
 
 from finance360.api.household import ERRORS, ContextDep, SessionDep
 from finance360.api.transactions import MoneyOut, money_out
-from finance360.capabilities.lookthrough import option_links, rollup, service
+from finance360.capabilities.lookthrough import gap, option_links, rollup, service, target
 from finance360.capabilities.lookthrough.apportion import Rolled
 from finance360.capabilities.lookthrough.lines import Composition
 from finance360.core.exposure import ASSET_CLASS, percent_string
 from finance360.core.models.instrument import Instrument
+from finance360.core.rate import Rate
 
 router = APIRouter(prefix="/api", tags=["look-through"])
 
@@ -341,11 +342,35 @@ class NotAnalysedOut(BaseModel):
     )
 
 
+class ExposureOut(BaseModel):
+    key: str
+    name: str
+    amount: MoneyOut
+    percent: str | None = Field(
+        description="Of the analysed value, two decimal places; display only."
+    )
+    above: bool = Field(
+        description="Strictly above the concentration threshold (decided in integers)."
+    )
+
+
+class ConcentrationOut(BaseModel):
+    threshold_percent: str = Field(
+        description="The share of the analysed value that is highlighted above."
+    )
+    threshold_is_default: bool = Field(description="The Household has not set its own threshold.")
+    top: list[ExposureOut] = Field(
+        description="The Household's largest exposures in this Dimension, largest first. Labels "
+        "only: No profile, Not classified and Unallocated are not exposures."
+    )
+
+
 class RollupOut(BaseModel):
     as_at: date
     dimension_key: str
     dimension_name: str
     household: RolledOut
+    concentration: ConcentrationOut
     position_net: MoneyOut = Field(description="The Position's net figure on the date.")
     members: list[RollupMemberOut]
     categories: list[RollupCategoryOut]
@@ -392,11 +417,26 @@ def get_look_through_rollup(
     settings = request.app.state.settings
     found = rollup.exposure_rollup(session, on, dimension, settings.price_stale_days)
     r = found.rollup
+    threshold = target.concentration_threshold(session)
     return RollupOut(
         as_at=found.on,
         dimension_key=found.dimension_key,
         dimension_name=found.dimension_name,
         household=_rolled(r.household),
+        concentration=ConcentrationOut(
+            threshold_percent=Rate(threshold.ppm).to_percent(),
+            threshold_is_default=threshold.is_default,
+            top=[
+                ExposureOut(
+                    key=x.key,
+                    name=x.name,
+                    amount=money_out(x.amount),  # type: ignore[arg-type]
+                    percent=x.percent,
+                    above=x.above,
+                )
+                for x in gap.top_exposures(r.household.lines, r.household.analysed, threshold.ppm)
+            ],
+        ),
         position_net=money_out(found.position_net),  # type: ignore[arg-type]
         members=[
             RollupMemberOut(member_id=m.member_id, name=m.name, figures=_rolled(m.rolled))
