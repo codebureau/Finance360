@@ -41,13 +41,17 @@ longer run back to back. Work proceeds in this order:
 8. Document intake (approved order, 2026-11-28): #133 ADR-0034 (the table construct and row-bearing Fill
    targets), #106 (the table construct), #135 (the Super statement Fill target), then the MCP half
    (#17, #134, #18), then #136 (the Exposure profile Fill target, with #90); #9 follows #135.
-9. #88 concentration and target gap, #6 the glide path, #89 asset-class returns (M4); V7 and V8.
+9. #88 concentration and target gap (done), #6 the glide path, #89 asset-class returns (M4); V7 and
+   V8.
 10. M5 Super import (#7 and #8; closed 2026-12-06, v0.15.0 and v0.15.1). #10 left M5 for the backlog
     under #1, with no milestone. The committed sequence is now complete: the "after M5, from the
     candidates" rule of the milestone selection rule applies.
+11. **Next milestone (approved 2026-12-07): Salary packaging.** Once M4 closes: the novated lease split
+    out of #26 for an ADR, then #32 and #14, then the projection's Superannuation Guarantee on the gross
+    before packaging. Issues are drafted for the maintainer's approval first.
 
-**Visual layer** ([#94](https://github.com/codebureau/Finance360/issues/94), milestone 6): Position,
-Projection, Compare Scenarios, the Tax estimate and Income reconciliation lead with a Designed view
+**Visual layer** ([#94](https://github.com/codebureau/Finance360/issues/94), milestone 6; closed
+2026-12-07): Position, Projection, Compare Scenarios, the Tax estimate and Income reconciliation lead with a Designed view
 (a headline card and a chart or stat tile, the tables one disclosure away); Home shows net Position
 and how ready each Question is; after a Valuation or Import the household sees what changed.
 - **Definition of Done:** each sub-issue's designed view holds on the synthetic household, light and
@@ -57,8 +61,8 @@ and how ready each Question is; after a Valuation or Import the household sees w
 - **Sub-issues of #94:** #96 ADR (ADR-0031) and #103 ADR (Questions); #97 V1, #98 V2, #99 V3, #100
   V5 (#117); V6 Home (#119: #120, #101, #104, #121, #102; done); #105 (delivered); V7 and V8 once scoped.
 
-**Document intake** ([#95](https://github.com/codebureau/Finance360/issues/95), milestone 7): a PDF
-the household already receives is read by a Document profile into the form it belongs to, beside the
+**Document intake** ([#95](https://github.com/codebureau/Finance360/issues/95), milestone 7; closed
+2026-12-07): a PDF the household already receives is read by a Document profile into the form it belongs to, beside the
 document, checks run, the owner confirming; a new provider's layout needs no code or release
 (ADR-0024, ADR-0027). Shown for two Fill targets: the Super statement and the Exposure profile.
 - **Definition of Done:** the epic's acceptance criteria hold: a table construct for repeated rows; a
@@ -111,8 +115,8 @@ document, checks run, the owner confirming; a new provider's layout needs no cod
 | T1 | Tax planning (closed 2026-11-20) ([#11](https://github.com/codebureau/Finance360/issues/11)) | Records for a financial year produce a Tax estimate that matches a lodged return to the cent; Tax what-ifs can be saved, compared and break-even searched |
 | T2 | Tax in the plan (done; delivered under #11) | The tax engine supplies take-home pay to the projection, and Division 293 is predicted with its lag |
 | M4 | Look-through analytics ([#5](https://github.com/codebureau/Finance360/issues/5)) | Exposure of investment-platform and super Accounts by asset class, region, sector and currency, with fund-of-funds resolved |
-| V | Visual layer ([#94](https://github.com/codebureau/Finance360/issues/94); interleaved with M4 from 2026-11-23) | The main screens lead with a Designed view (headline card, chart or stat tile, figures one disclosure away); Home shows net Position and Question readiness; a write shows what it changed |
-| D | Document intake ([#95](https://github.com/codebureau/Finance360/issues/95)) | A PDF the household already receives fills the Super statement or Exposure profile form through a Document profile, checked and owner-confirmed, with no code per provider |
+| V | Visual layer ([#94](https://github.com/codebureau/Finance360/issues/94); interleaved with M4 from 2026-11-23; closed 2026-12-07) | The main screens lead with a Designed view (headline card, chart or stat tile, figures one disclosure away); Home shows net Position and Question readiness; a write shows what it changed |
+| D | Document intake ([#95](https://github.com/codebureau/Finance360/issues/95); closed 2026-12-07) | A PDF the household already receives fills the Super statement or Exposure profile form through a Document profile, checked and owner-confirmed, with no code per provider |
 | M5 | Super import (closed 2026-12-06; v0.15.0, v0.15.1) ([#7](https://github.com/codebureau/Finance360/issues/7)) | Super fund statements and exports replace manual super Valuations and option mix |
 
 ## Candidate milestones (unordered)

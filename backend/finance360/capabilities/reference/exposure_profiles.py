@@ -10,7 +10,12 @@ weight) is applied when the profile is read (``core.exposure.effective_weights``
 normalised on write. A profile may also hold fund-of-funds references (ADR-0030 section 5):
 weighted pointers to other Instruments. A write that would make a loop of references, or nest them
 deeper than ``MAX_DEPTH``, is rejected with a message naming it; a reference to an Instrument that
-has no profile is allowed (it shows as No profile in a look-through). Every write is audited in
+has no profile is allowed (it shows as No profile in a look-through).
+
+A glide path (ADR-0030 section 7, ``record_glide_path``) is a set of profiles at one ``as_at``,
+each with an ``age_from``, written and superseded as a whole: every band of the set is replaced
+together, and a banded and an unbanded profile never coexist at one ``as_at``. The bands'
+``age_from`` values are whole years, distinct and ascending. Every write is audited in
 the caller's session (the caller owns the transaction); seeding the vocabulary is not.
 """
 
@@ -96,6 +101,29 @@ class ProfileInput:
 
 
 @dataclass(frozen=True)
+class BandInput:
+    """One band of a glide path: the weights that apply from ``age_from`` (whole years)."""
+
+    age_from: int
+    weights: tuple[WeightInput, ...]
+
+
+@dataclass(frozen=True)
+class GlidePathInput:
+    """An Instrument's whole glide path at one ``as_at``: bands in ascending ``age_from`` order."""
+
+    as_at: date
+    bands: tuple[BandInput, ...]
+    provenance_note: str | None
+    retrieved_on: date
+    source: str = MANUAL
+
+
+#: A glide path's ages are whole years in this range (a Member's age at a look-through date).
+AGE_FROM_MAX = 120
+
+
+@dataclass(frozen=True)
 class LabelView:
     key: str
     name: str
@@ -156,6 +184,7 @@ def list_profiles(session: Session, instrument_id: int) -> list[ExposureProfile]
         .order_by(
             ExposureProfile.as_at.desc(),
             ExposureProfile.superseded_at.is_not(None),
+            ExposureProfile.age_from,
             ExposureProfile.recorded_at.desc(),
             ExposureProfile.id.desc(),
         )
@@ -482,6 +511,22 @@ def _current_at(session: Session, instrument_id: int, as_at: date) -> ExposurePr
     )
 
 
+def _current_banded_at(session: Session, instrument_id: int, as_at: date) -> list[ExposureProfile]:
+    """The current glide-path bands at ``(Instrument, as_at)``, by ``age_from``."""
+    return list(
+        session.scalars(
+            select(ExposureProfile)
+            .where(
+                ExposureProfile.instrument_id == instrument_id,
+                ExposureProfile.as_at == as_at,
+                ExposureProfile.age_from.is_not(None),
+                ExposureProfile.superseded_at.is_(None),
+            )
+            .order_by(ExposureProfile.age_from)
+        )
+    )
+
+
 def provider_may_supersede(session: Session, instrument_id: int, as_at: date) -> bool:
     """Whether a Provider's profile may replace the current one at ``(Instrument, as_at)``: not
     when the owner entered it (``manual``) or confirmed a read of a document (``document``). The
@@ -490,11 +535,13 @@ def provider_may_supersede(session: Session, instrument_id: int, as_at: date) ->
     return current is None or current.source not in OWNER_SOURCES
 
 
-def _insert(session: Session, instrument: Instrument, checked: _Checked) -> ExposureProfile:
+def _insert(
+    session: Session, instrument: Instrument, checked: _Checked, age_from: int | None = None
+) -> ExposureProfile:
     profile = ExposureProfile(
         instrument_id=instrument.id,
         as_at=checked.as_at,
-        age_from=None,
+        age_from=age_from,
         source=checked.source,
         retrieved_on=checked.retrieved_on,
         provenance_note=checked.note,
@@ -527,6 +574,16 @@ def record_profile(
     history, linked to its replacement.
     """
     instrument = get_instrument(session, instrument_id)
+    if _current_banded_at(session, instrument.id, data.as_at):
+        raise ValidationError(
+            [
+                FieldError(
+                    "as_at",
+                    "This Instrument has a glide path at this date, and a profile cannot sit "
+                    "beside one. Correct the glide path, or use another date.",
+                )
+            ]
+        )
     old = _current_at(session, instrument.id, data.as_at)
     checked = _check(session, instrument, data, old.id if old else None)
     if old is None:
@@ -570,6 +627,131 @@ def record_profile(
     return new
 
 
+def _check_glide_path(
+    session: Session, instrument: Instrument, data: GlidePathInput
+) -> tuple[_Checked, list[tuple[int, _Checked]]]:
+    """Judge a whole glide path: each band's weights as an ordinary profile's, and the bands'
+    ``age_from`` values as whole years, distinct and ascending. Returns the common facts and the
+    ``(age_from, checked)`` bands, or raises one ``ValidationError`` for the whole set."""
+    errors: list[FieldError] = []
+    if not data.bands:
+        errors.append(FieldError("bands", "Enter at least one age band."))
+    if _current_at(session, instrument.id, data.as_at) is not None:
+        errors.append(
+            FieldError(
+                "as_at",
+                "This Instrument has a profile without age bands at this date, and a glide path "
+                "cannot sit beside one. Use another date.",
+            )
+        )
+    checked: list[tuple[int, _Checked]] = []
+    previous: int | None = None
+    for index, band in enumerate(data.bands):
+        where = f"bands.{index}"
+        if not 0 <= band.age_from <= AGE_FROM_MAX:
+            errors.append(
+                FieldError(
+                    f"{where}.age_from", f"Enter a whole number of years, 0 to {AGE_FROM_MAX}."
+                )
+            )
+        elif previous is not None and band.age_from <= previous:
+            errors.append(
+                FieldError(
+                    f"{where}.age_from",
+                    "Ages must be distinct and ascending: this band starts at or before the "
+                    "one above it.",
+                )
+            )
+        else:
+            previous = band.age_from
+        try:
+            one = _check(
+                session,
+                instrument,
+                ProfileInput(
+                    as_at=data.as_at,
+                    weights=band.weights,
+                    provenance_note=data.provenance_note,
+                    retrieved_on=data.retrieved_on,
+                    source=data.source,
+                ),
+            )
+        except ValidationError as invalid:
+            for error in invalid.errors:
+                # the note and source are the set's: say them once, on the first band
+                if error.field.startswith("weights"):
+                    errors.append(FieldError(f"{where}.{error.field}", error.message))
+                elif index == 0:
+                    errors.append(error)
+            continue
+        checked.append((band.age_from, one))
+    if errors:
+        raise ValidationError(errors)
+    return checked[0][1], checked
+
+
+def record_glide_path(
+    session: Session, context: AuditContext, instrument_id: int, data: GlidePathInput
+) -> list[ExposureProfile]:
+    """Record an Instrument's whole glide path at an ``as_at``; one already current there is
+    superseded **as a whole** (every band is replaced, a band no longer in the set included).
+
+    Returns the current bands by ``age_from``. Writing exactly what is already current changes
+    nothing and writes no audit event. Each band is audited as a profile is: a band that
+    replaces an earlier one at the same ``age_from`` as ``supersede``, a new one as ``create``,
+    and a dropped one as a ``supersede`` with nothing after it.
+    """
+    instrument = get_instrument(session, instrument_id)
+    common, bands = _check_glide_path(session, instrument, data)
+    old = _current_banded_at(session, instrument.id, data.as_at)
+    same = [
+        (p.age_from, sorted((w.dimension_key, w.label_key, w.weight_ppm) for w in p.weights))
+        for p in old
+    ] == [(age, sorted(c.weights)) for age, c in bands]
+    if (
+        old
+        and same
+        and all(p.provenance_note == common.note and p.source == common.source for p in old)
+    ):
+        return old
+    before = {p.age_from: _snapshot(p) for p in old}
+    now = _now()
+    for p in old:
+        p.superseded_at = now  # frees the unique slots first; linked once the new rows exist
+    session.flush()
+    new = [_insert(session, instrument, c, age) for age, c in bands]
+    by_age = {p.age_from: p for p in new}
+    for p in old:
+        p.superseded_by_id = (by_age.get(p.age_from) or new[0]).id
+    session.flush()
+    for p in new:
+        earlier = before.get(p.age_from)
+        audit.record(
+            session,
+            context,
+            entity_type="exposure_profile",
+            entity_id=p.id,
+            action="create" if earlier is None else "supersede",
+            before=earlier,
+            after=_snapshot(p),
+            summary=f"{'Added' if earlier is None else 'Corrected'} {_describe(instrument, p)}"
+            f" from age {p.age_from}",
+        )
+    for p in old:
+        if p.age_from not in by_age:
+            audit.record(
+                session,
+                context,
+                entity_type="exposure_profile",
+                entity_id=p.id,
+                action="supersede",
+                before=before[p.age_from],
+                summary=f"Dropped the band from age {p.age_from} of the glide path of "
+                f"{instrument.name} as at {p.as_at}",
+            )
+    return new
+
+
 # --- First run -----------------------------------------------------------------------------
 
 
@@ -579,7 +761,8 @@ def load_fixture_exposure_profiles(session: Session, data_dir: Path) -> int:
     Reads ``exposure_profiles`` from each Instrument entry in ``<data_dir>/household.json``
     (matched by name): rows of ``as_at``, ``note`` and ``weights``, a map of Dimension key to a
     map of label key to a percent string. An optional ``references`` map of Instrument name to a
-    percent string makes the profile a fund-of-funds (the Instruments are the fixture's own).
+    percent string makes the profile a fund-of-funds (the Instruments are the fixture's own). A row
+    with ``bands`` (each an ``age_from`` and ``weights``) is a glide path, written as a whole.
     """
     path = data_dir / FIXTURE_FILENAME
     if not path.is_file() or session.scalar(select(func.count()).select_from(ExposureProfile)):
@@ -592,6 +775,30 @@ def load_fixture_exposure_profiles(session: Session, data_dir: Path) -> int:
             continue
         for item in entry.get("exposure_profiles", []):
             as_at = date.fromisoformat(item["as_at"])
+            if "bands" in item:  # a glide path: bands of weights by age
+                record_glide_path(
+                    session,
+                    FIXTURE_CONTEXT,
+                    ids[entry["name"]],
+                    GlidePathInput(
+                        as_at=as_at,
+                        retrieved_on=as_at,
+                        provenance_note=item["note"],
+                        bands=tuple(
+                            BandInput(
+                                int(band["age_from"]),
+                                tuple(
+                                    WeightInput(dimension, label, str(percent))
+                                    for dimension, labels in band["weights"].items()
+                                    for label, percent in labels.items()
+                                ),
+                            )
+                            for band in item["bands"]
+                        ),
+                    ),
+                )
+                created += 1
+                continue
             record_profile(
                 session,
                 FIXTURE_CONTEXT,

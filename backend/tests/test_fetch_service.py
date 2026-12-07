@@ -499,6 +499,7 @@ def test_stale_instruments_are_those_with_no_price_or_one_older_than_the_limit(e
         "Sample Super Growth Option": None,  # super options have no Price at all
         "Sample Super Balanced Option": None,
         "Sample Super High Growth Option": None,
+        "Sample Lifecycle Option": None,
     }
 
 

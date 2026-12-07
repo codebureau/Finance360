@@ -140,13 +140,13 @@ def test_the_review_fixture_is_loaded_on_first_start(tmp_path: Path) -> None:
         assert all(m["name"].endswith("Sample") for m in body["members"])
         audit = _audit(c)
         assert (
-            audit[:15]
-            == [("member", "create", "fixture")] * 2 + [("account", "create", "fixture")] * 13
+            audit[:17]
+            == [("member", "create", "fixture")] * 2 + [("account", "create", "fixture")] * 15
         )
-        assert audit[15] == ("household", "update", "fixture")  # the principal home
+        assert audit[17] == ("household", "update", "fixture")  # the principal home
         # the two investment Accounts' identifiers (the sample PI Account, the joint one)
-        assert audit[16:18] == [("account_identifier", "create", "fixture")] * 2
-        assert {a for a in audit[18:]} == {
+        assert audit[18:20] == [("account_identifier", "create", "fixture")] * 2
+        assert {a for a in audit[20:]} == {
             ("valuation", "create", "fixture"),
             ("fx_rate", "create", "fixture"),
             ("instrument", "create", "fixture"),

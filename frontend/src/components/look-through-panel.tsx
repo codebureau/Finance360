@@ -14,11 +14,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatDate } from "@/lib/ask";
 import { headline, lookThroughRows } from "@/lib/exposure-chart";
 import {
+  bandText,
   DEFAULT_DIMENSION,
   fetchExposureVocabulary,
   fetchLookThrough,
   type LookThrough,
   type LookThroughLine,
+  type LookThroughPart,
 } from "@/lib/exposure";
 
 type Account = { id: number; name: string; currency: string };
@@ -48,7 +50,7 @@ function LineRow({
     <Fragment>
       <TableRow data-kind={line.kind} className={muted ? "text-muted-foreground" : undefined}>
         <TableCell className="break-words">
-          {line.kind === "no_profile" && line.instrument_id !== null ? (
+          {line.kind === "no_profile" && line.instrument_id !== null && line.reason !== "needs_member" ? (
             <>
               {line.name}{" "}
               <Link
@@ -115,6 +117,7 @@ function LineRow({
 }
 
 type ProfileNotes = {
+  band: LookThroughPart["band"];
   omitted: boolean;
   dated_after: boolean;
   profile_as_at: string | null;
@@ -126,6 +129,7 @@ function notes(data: LookThrough): string[] {
   const out: string[] = [];
   const dimension = data.dimension_name.toLowerCase();
   const about = (name: string, n: ProfileNotes) => {
+    if (n.band) out.push(`${name}: ${bandText(n.band)} of its glide path.`);
     if (n.omitted)
       out.push(`${name}: its profile gives no ${dimension} weights, so all of it shows as Not classified.`);
     if (n.dated_after)

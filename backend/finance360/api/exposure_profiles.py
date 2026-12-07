@@ -75,6 +75,10 @@ class ProfileOut(BaseModel):
     id: int
     instrument_id: int
     as_at: date
+    age_from: int | None = Field(
+        description="A glide-path band: the Member's age in whole years it starts at; null for an "
+        "ordinary profile."
+    )
     source: str
     retrieved_on: date
     provenance_note: str | None
@@ -115,6 +119,20 @@ class ProfileIn(BaseModel):
     )
 
 
+class BandIn(BaseModel):
+    age_from: int = Field(description="Whole years: the band runs to the next band's start.")
+    weights: list[WeightIn] = []
+
+
+class GlidePathIn(BaseModel):
+    as_at: date
+    provenance_note: str | None = None
+    source: Literal["manual", "document"] = "manual"
+    bands: list[BandIn] = Field(
+        default=[], description="In ascending age order; the last band is open-ended."
+    )
+
+
 def _out(session: Session, profile: ExposureProfile) -> ProfileOut:
     resolutions = service.resolutions(session, profile)
     names = service.instrument_names(
@@ -126,6 +144,7 @@ def _out(session: Session, profile: ExposureProfile) -> ProfileOut:
         id=profile.id,
         instrument_id=profile.instrument_id,
         as_at=profile.as_at,
+        age_from=profile.age_from,
         source=profile.source,
         retrieved_on=profile.retrieved_on,
         provenance_note=profile.provenance_note,
@@ -227,3 +246,35 @@ def record_profile(
         ),
     )
     return _out(session, service.record_profile(session, ctx, instrument_id, data))
+
+
+@router.post(
+    "/api/instruments/{instrument_id}/glide-path",
+    status_code=201,
+    response_model=list[ProfileOut],
+    operation_id="recordGlidePath",
+    responses=ERRORS,  # type: ignore[arg-type]
+)
+def record_glide_path(
+    instrument_id: int, body: GlidePathIn, session: SessionDep, ctx: ContextDep
+) -> list[ProfileOut]:
+    """Record an Instrument's whole glide path at an ``as_at``: age bands, each with its weights.
+    One already current there is superseded as a whole. A look-through resolves the band by the
+    owning Member's age. Ages must be whole years, distinct and ascending; a glide path cannot sit
+    beside an ordinary profile at the same date (422)."""
+    data = service.GlidePathInput(
+        as_at=body.as_at,
+        provenance_note=body.provenance_note,
+        retrieved_on=household_today(session),
+        source=body.source,
+        bands=tuple(
+            service.BandInput(
+                b.age_from,
+                tuple(
+                    service.WeightInput(w.dimension_key, w.label_key, w.percent) for w in b.weights
+                ),
+            )
+            for b in body.bands
+        ),
+    )
+    return [_out(session, p) for p in service.record_glide_path(session, ctx, instrument_id, data)]

@@ -9,7 +9,8 @@ Serialisation is canonical JSON: money as ``{"minor", "ccy"}``, rates as percent
 ISO text, keys sorted. A float anywhere in a payload is rejected.
 
 Leap days. A date on 29 February falls on 28 February in a year that has none. This one rule
-serves both the anniversary of ``as_at`` (where each year starts) and a birthday (``age_on``).
+serves both the anniversary of ``as_at`` (where each year starts) and a birthday (``age_on``;
+both now live in ``core.age``).
 """
 
 from __future__ import annotations
@@ -25,6 +26,8 @@ from finance360.capabilities.projection.age_pension import (
     RATE_FIELDS,
     AgePensionParams,
 )
+from finance360.core.age import age_on as age_on
+from finance360.core.age import anniversary as anniversary
 from finance360.core.money import Money, MoneyError, exponent, opaque
 from finance360.core.rate import Rate, RateError
 
@@ -41,22 +44,6 @@ REF_MAX = 40
 
 class InputError(ValueError):
     """The Projection input (or a payload for one) is invalid."""
-
-
-# --- dates and ages -----------------------------------------------------------------------
-
-
-def anniversary(day: date, year: int) -> date:
-    """``day`` moved to ``year``; 29 February becomes 28 February in a year without one."""
-    try:
-        return day.replace(year=year)
-    except ValueError:
-        return date(year, 2, 28)
-
-
-def age_on(born_on: date, on: date) -> int:
-    """Whole years from ``born_on`` to ``on`` (a birthday counts from the day it falls)."""
-    return on.year - born_on.year - (1 if on < anniversary(born_on, on.year) else 0)
 
 
 # --- the input ----------------------------------------------------------------------------

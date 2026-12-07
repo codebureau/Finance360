@@ -182,11 +182,13 @@ def test_remapping_is_edited_in_place_and_audited_and_names_fold_case_and_spacin
         "instrument_name": "Sample Super Balanced Option",
     }
     with client.app.state.session_factory() as s:  # type: ignore[attr-defined]
-        assert len(s.scalars(select(InvestmentOptionLink)).all()) == 3  # re-pointed, not added
+        # the fixture maps five options (three on this Account, one on each lifecycle Account);
+        # the remap re-points one, it adds none
+        assert len(s.scalars(select(InvestmentOptionLink)).all()) == 5
         trail = s.scalars(
             select(AuditEvent).where(AuditEvent.entity_type == "investment_option_link")
         ).all()
-        assert sorted(e.action for e in trail) == ["create", "create", "create", "update"]
+        assert sorted(e.action for e in trail) == ["create"] * 5 + ["update"]
         update = next(e for e in trail if e.action == "update")
         assert update.before["instrument_name"] == "Sample Super Growth Option"  # type: ignore[index]
         assert update.after["instrument_name"] == "Sample Super Balanced Option"  # type: ignore[index]

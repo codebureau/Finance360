@@ -17,6 +17,7 @@ from finance360.api.transactions import MoneyOut, money_out
 from finance360.capabilities.lookthrough import gap, option_links, rollup, service, target
 from finance360.capabilities.lookthrough.apportion import Rolled
 from finance360.capabilities.lookthrough.lines import Composition
+from finance360.capabilities.lookthrough.resolve import Band
 from finance360.core.exposure import ASSET_CLASS, percent_string
 from finance360.core.models.instrument import Instrument
 from finance360.core.rate import Rate
@@ -46,8 +47,9 @@ class LookThroughLineOut(BaseModel):
     contributions: list[ContributionOut] = Field(
         description="Each route through the funds that gave to this line, summing to its amount."
     )
-    reason: Literal["cycle", "too_deep"] | None = Field(
-        description="A No profile line behind a loop of funds, or nested beyond the cap."
+    reason: Literal["cycle", "too_deep", "needs_member"] | None = Field(
+        description="A No profile line behind a loop of funds, nested beyond the cap, or a glide "
+        "path on an Account with no single owning Member."
     )
     option_name: str | None = Field(
         description="A No profile line for an Investment option not mapped to a fund yet."
@@ -59,6 +61,15 @@ class TrimmedOut(BaseModel):
     percent: str
 
 
+class BandOut(BaseModel):
+    age: int = Field(description="The owning Member's age in whole years on the date.")
+    age_from: int
+    age_to: int | None = Field(description="The band's last age; null for the open-ended last.")
+    below_first: bool = Field(
+        description="The age is below the first band, so the first band is used."
+    )
+
+
 class UnderlyingOut(BaseModel):
     path: list[str] = Field(description="Instrument names from the held fund down to this one.")
     amount: MoneyOut
@@ -67,6 +78,7 @@ class UnderlyingOut(BaseModel):
     shortfall_percent: str
     trimmed: list[TrimmedOut]
     omitted: bool
+    band: BandOut | None
 
 
 class LookThroughPartOut(BaseModel):
@@ -88,6 +100,10 @@ class LookThroughPartOut(BaseModel):
     )
     instrument_name: str | None = Field(
         description="The Instrument an Investment option is mapped to; null while unmapped."
+    )
+    band: BandOut | None = Field(
+        description="The glide-path band used, by the owning Member's age; null for an ordinary "
+        "profile."
     )
 
 
@@ -155,6 +171,19 @@ def _lines(c: Composition) -> list[LookThroughLineOut]:
     ]
 
 
+def _band(band: Band | None) -> BandOut | None:
+    return (
+        BandOut(
+            age=band.age,
+            age_from=band.age_from,
+            age_to=band.age_to,
+            below_first=band.below_first,
+        )
+        if band
+        else None
+    )
+
+
 def _parts(c: Composition) -> list[LookThroughPartOut]:
     return [
         LookThroughPartOut(
@@ -177,11 +206,13 @@ def _parts(c: Composition) -> list[LookThroughPartOut]:
                         TrimmedOut(label_key=k, percent=percent_string(w)) for k, w in u.trimmed
                     ],
                     omitted=u.omitted,
+                    band=_band(u.band),
                 )
                 for u in p.underlying
             ],
             option_name=p.option,
             instrument_name=p.instrument_name,
+            band=_band(p.band),
         )
         for p in c.parts
     ]

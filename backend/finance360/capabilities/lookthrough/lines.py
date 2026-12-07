@@ -23,7 +23,7 @@ from finance360.capabilities.lookthrough.reconcile import (
     reconcile_tolerance,
     stale_tolerance,
 )
-from finance360.capabilities.lookthrough.resolve import NoProfileReason, resolve
+from finance360.capabilities.lookthrough.resolve import Band, NoProfileReason, resolve
 from finance360.core.exposure import ASSET_CLASS, CASH, EXPOSURE_CURRENCY, ProfileFacts
 from finance360.core.money import Money, allocate, round_div
 
@@ -66,6 +66,8 @@ class PartResult:
     option: str | None = None
     #: The mapped Instrument's name, for an option part.
     instrument_name: str | None = None
+    #: The glide-path band used, when the profile is a glide path (ADR-0030 section 7).
+    band: Band | None = None
 
 
 @dataclass(frozen=True)
@@ -81,6 +83,7 @@ class Underlying:
     shortfall_ppm: int
     trimmed: tuple[tuple[str, int], ...]
     omitted: bool
+    band: Band | None = None
 
 
 @dataclass(frozen=True)
@@ -157,6 +160,7 @@ def compose(
     profiles: Mapping[int, Sequence[ProfileFacts]],
     names_of: Mapping[int, str] | None = None,
     change_since: date | None = None,
+    age: int | None = None,
 ) -> Composition:
     """The Account's look-through in one Dimension.
 
@@ -165,7 +169,8 @@ def compose(
     seed order and ``names_of`` the Instruments' names (including underlying funds). The returned
     lines sum exactly to ``position_value``. ``change_since`` is set when a super Account's
     Valuation is dated after its Super statement: Unallocated is then judged against the stale
-    tolerance (ADR-0030 section 6).
+    tolerance (ADR-0030 section 6). ``age`` is the owning Member's age in whole years on ``on``,
+    for a glide path; ``None`` when the Account has no single owning Member.
     """
     names = dict(labels)
     order = [key for key, _ in labels]
@@ -213,7 +218,7 @@ def compose(
                 not_classified += amount
             results.append(PartResult(None, part.name, amount, None, False, 0, ()))
             continue
-        resolved = resolve(amount, part.instrument_id, dimension, on, profiles, order)
+        resolved = resolve(amount, part.instrument_id, dimension, on, profiles, order, age)
         for line in resolved.lines:
             if line.kind == "label" and line.label_key is not None:
                 by_label[line.label_key] = by_label.get(line.label_key, zero) + line.amount
@@ -253,11 +258,13 @@ def compose(
                             *((called(i), ppm) for i, ppm in visit.trimmed_references),
                         ),
                         visit.omitted,
+                        visit.band,
                     )
                     for visit in resolved.visits
                 ),
                 part.option,
                 called(part.instrument_id) if part.option is not None else None,
+                resolved.band,
             )
         )
 
@@ -289,9 +296,11 @@ def compose(
                 )
             )
     for (instrument_id, reason), amount in no_profile.items():
-        note = {"cycle": " (a loop of funds)", "too_deep": " (nested too deep)"}.get(
-            reason or "", ""
-        )
+        note = {
+            "cycle": " (a loop of funds)",
+            "too_deep": " (nested too deep)",
+            "needs_member": " (a glide path needs one owning Member)",
+        }.get(reason or "", "")
         lines.append(
             Line(
                 "no_profile",

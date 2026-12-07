@@ -517,7 +517,7 @@ def _seed_super_statements(session: Session, data_dir: Path) -> None:
     recording its 30 June Valuation beside the Valuations that were already there."""
     from finance360.capabilities.position import super_statements
 
-    assert super_statements.load_fixture_super_statements(session, data_dir) == 2
+    assert super_statements.load_fixture_super_statements(session, data_dir) == 4
 
 
 def _seed_library(session: Session, data_dir: Path) -> None:
@@ -644,7 +644,7 @@ def _seed_exposure_profiles(session: Session, data_dir: Path) -> None:
                 p for p in instrument.get("exposure_profiles", []) if "references" not in p
             ]
         (Path(plain) / "household.json").write_text(json.dumps(household), encoding="utf-8")
-        assert profiles.load_fixture_exposure_profiles(session, Path(plain)) == 6
+        assert profiles.load_fixture_exposure_profiles(session, Path(plain)) == 7
     etf = session.scalars(
         select(Instrument).where(Instrument.name == "Sample Broad Market ETF")
     ).one()
@@ -716,7 +716,7 @@ def _seed_investment_option_links(session: Session, data_dir: Path) -> None:
     options through the real service, so a populated database holds mappings."""
     from finance360.capabilities.lookthrough import option_links
 
-    assert option_links.load_fixture_option_links(session, data_dir) == 3
+    assert option_links.load_fixture_option_links(session, data_dir) == 5
 
 
 def _seed_target_allocation(session: Session, data_dir: Path) -> None:
@@ -1182,9 +1182,9 @@ def test_upgrading_a_populated_database_changes_no_existing_row(tmp_path: Path) 
         if name not in ("audit_event", "meta", "login", "auth_event"):
             width = len(table.columns)  # 0023 appended a column to ``household``
             rows = [r[:width] for r in final.tables[name].rows]
-            if name == "valuation":  # 0027's two statements each recorded their 30 June Valuation
+            if name == "valuation":  # 0027's four statements each recorded their 30 June Valuation
                 assert rows[: len(table.rows)] == list(table.rows), name
-                assert len(rows) == len(table.rows) + 2, name
+                assert len(rows) == len(table.rows) + 4, name
             else:
                 assert rows == list(table.rows), name
     # The seeders add their own version keys to ``meta`` (``assumption_seed_version``); the
@@ -1231,8 +1231,8 @@ def test_upgrading_a_populated_database_changes_no_existing_row(tmp_path: Path) 
     assert len(final.tables["tax_whatif"].rows) == 2, "the Tax estimate step's seeder ran"
     assert len(final.tables["tax_estimate"].rows) == 1
     assert len(final.tables["document_profile"].rows) == 1, "the profile step's seeder ran"
-    assert len(final.tables["super_statement"].rows) == 2, "the Super statement step's seeder ran"
-    assert len(final.tables["super_statement_option"].rows) == 3
+    assert len(final.tables["super_statement"].rows) == 4, "the Super statement step's seeder ran"
+    assert len(final.tables["super_statement_option"].rows) == 5
     valuation_columns = [c[0] for c in final.tables["valuation"].columns]
     statement_columns = [c[0] for c in final.tables["super_statement"].columns]
     valuations_by_id = {r[0]: r for r in final.tables["valuation"].rows}
@@ -1302,9 +1302,14 @@ GOLDEN_BEFORE_PHASES = {
 def _without_streams(data_dir: Path) -> None:
     """The conversion goldens are of the household before salaries and before the Age Pension: drop
     the 0020 seeder's two salaries, and state a couple status that does not fit the two Members, so
-    the projection runs with no Age Pension (ADR-0029: not modelled, never a failed run)."""
+    the projection runs with no Age Pension (ADR-0029: not modelled, never a failed run). The two
+    lifecycle super Accounts (#6) are closed before the golden date, so they hold nothing the
+    goldens were captured without."""
     conn = sqlite3.connect(db_path(data_dir))
     try:
+        conn.execute(
+            "UPDATE account SET closed_on = '2020-01-01' WHERE name LIKE 'Sample Lifecycle Super%'"
+        )
         conn.execute("DELETE FROM income_stream_owner")
         conn.execute("DELETE FROM income_stream")
         conn.execute("UPDATE household SET couple_status = 'single'")
@@ -1609,11 +1614,11 @@ def test_the_upgraded_database_keeps_both_lodged_results_and_still_refuses_to_ch
 def test_downgrading_0034_drops_only_the_exposure_tables(tmp_path: Path) -> None:
     upgrade_populated(tmp_path)
     before = head_as_of_0040(tmp_path)
-    # six, a corrected ETF, and 0036's fund-of-funds
-    assert len(before.tables["exposure_profile"].rows) == 8
+    # six, a corrected ETF, 0036's fund-of-funds, and the six bands of the lifecycle glide path
+    assert len(before.tables["exposure_profile"].rows) == 14
     # 19 + 5 + 17 + 26 weights across four Dimensions, 13 + 13 for the two super options, 1 more,
-    # and the fund-of-funds' own 3
-    assert len(before.tables["exposure_weight"].rows) == 97
+    # the fund-of-funds' own 3, and 6 x 7 asset-class weights for the glide path's six bands
+    assert len(before.tables["exposure_weight"].rows) == 139
     config = alembic_config(tmp_path, MIGRATIONS_DIR)
     command.downgrade(config, "0033")
     after = snapshot(tmp_path)
@@ -1657,7 +1662,7 @@ def test_downgrading_0036_drops_only_the_exposure_reference_table(tmp_path: Path
     }
     for name, table in after.tables.items():
         assert table.rows == before.tables[name].rows, name  # every profile and weight stays
-    assert len(after.tables["exposure_profile"].rows) == 8
+    assert len(after.tables["exposure_profile"].rows) == 14
     command.upgrade(config, "head")
     command.check(config)
 
@@ -1872,7 +1877,7 @@ def test_downgrading_0030_makes_a_carried_capture_typed_and_keeps_everything_els
 def test_downgrading_0027_drops_only_the_super_statement_tables(tmp_path: Path) -> None:
     upgrade_populated(tmp_path)
     before = head_as_of_0027(tmp_path)
-    assert len(before.tables["super_statement"].rows) == 2
+    assert len(before.tables["super_statement"].rows) == 4
     config = alembic_config(tmp_path, MIGRATIONS_DIR)
     command.downgrade(config, "0026")
     after = snapshot(tmp_path)
@@ -2172,6 +2177,8 @@ def test_downgrading_0037_drops_only_the_investment_option_link_table(tmp_path: 
         "Balanced",
         "Growth",
         "High Growth",
+        "Lifecycle",
+        "Lifecycle",
     ]
     config = alembic_config(tmp_path, MIGRATIONS_DIR)
     command.downgrade(config, "0036")
@@ -2191,7 +2198,7 @@ def test_downgrading_0037_drops_only_the_investment_option_link_table(tmp_path: 
 def test_the_upgraded_database_keeps_its_option_mappings_and_one_per_normalised_name(
     tmp_path: Path,
 ) -> None:
-    """0037 adds the mapping: after the whole chain the fixture's three options are mapped to
+    """0037 adds the mapping: after the whole chain the fixture's five options are mapped to
     their Instruments, and the database itself refuses a second mapping of the same name."""
     upgrade_populated(tmp_path)
     conn = sqlite3.connect(db_path(tmp_path))
@@ -2205,6 +2212,8 @@ def test_the_upgraded_database_keeps_its_option_mappings_and_one_per_normalised_
             ("Growth", "growth", "Sample Super Growth Option"),
             ("Balanced", "balanced", "Sample Super Balanced Option"),
             ("High Growth", "high growth", "Sample Super High Growth Option"),
+            ("Lifecycle", "lifecycle", "Sample Lifecycle Option"),
+            ("Lifecycle", "lifecycle", "Sample Lifecycle Option"),
         ]
         account, instrument = conn.execute(
             "SELECT account_id, instrument_id FROM investment_option_link LIMIT 1"
