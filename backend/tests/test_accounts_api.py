@@ -185,14 +185,14 @@ def test_deleting_a_member_who_owns_an_account_is_blocked_with_409(
     assert client.delete(f"/api/household/members/{jordan}").status_code == 204
 
 
-def test_the_review_fixture_loads_thirteen_accounts_once(tmp_path: Path) -> None:
+def test_the_review_fixture_loads_fifteen_accounts_once(tmp_path: Path) -> None:
     data = tmp_path / "data"
     data.mkdir()
     fixture = REPO / "fixtures" / "sample_household" / household.FIXTURE_FILENAME
     (data / household.FIXTURE_FILENAME).write_text(fixture.read_text(encoding="utf-8"))
     with owner_client(create_app(_settings(data))) as c:
         accounts = c.get("/api/accounts").json()
-        assert len(accounts) == 13
+        assert len(accounts) == 15
         assert {a["category_key"] for a in accounts} == {
             "cash", "investments", "superannuation", "overseas_pensions", "property",
             "vehicles", "loans_credit",
@@ -203,7 +203,7 @@ def test_the_review_fixture_loads_thirteen_accounts_once(tmp_path: Path) -> None
         assert [a["currency"] for a in accounts if a["currency"] != "AUD"] == ["GBP"]
         assert c.get("/api/tags").json() == ["emergency fund", "everyday", "growth", "retirement"]
     with owner_client(create_app(_settings(data))) as c:  # a restart does not duplicate
-        assert len(c.get("/api/accounts").json()) == 13
+        assert len(c.get("/api/accounts").json()) == 15
 
 
 def test_a_failed_commit_is_an_error_response_not_a_2xx(

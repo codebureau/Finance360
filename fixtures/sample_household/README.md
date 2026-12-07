@@ -83,6 +83,17 @@ them through the service layer on first run, so audit and validation apply:
   (2026-09-30), so the look-through shows Unallocated as "change since 30 June 2026", 3,728.06
   (1.73%): beyond the 1% reconcile tolerance but within the 15% stale tolerance, so quiet. A fixture
   that changes this needs `review --reset`, as the review slot loads the fixture only once.
+  **Glide path (ADR-0030 section 7, #6).** `Sample Lifecycle Option` (kind fund, AUD) carries an invented glide path:
+  one `exposure_profiles` entry with `bands` (each an `age_from` and `weights`) instead of `weights`, read through
+  `record_glide_path`. Six asset-class bands step shares down and fixed income up every two years, from age 36, the last
+  (46+) open-ended. Two Accounts hold it, each as the one Investment option "Lifecycle" on its FY2026 Super statement and
+  both mapped to that one Instrument: `Sample Lifecycle Super (Alex)` (A$30,000.00) and `Sample Lifecycle Super (Jordan)`
+  (A$22,000.00). Alex (born 1984-03-12) is 42 and Jordan (born 1986-09-30) is 40 on 2026-09-30, so the same date resolves to the
+  "42 to 43" band for Alex and the "40 to 41" band for Jordan: different mixes. The Members' dates of birth are fixed, so ages
+  move with the date, but Alex is always two or three whole years older, and the bands are two years wide, so the two fall in
+  different bands on every date until Jordan turns 46 (2032-09-30), when both are in the last band. Each Account also has a Valuation on 2024-10-01 and a recent one
+  (`as_at_offset_days` -2, at the statement's closing amount), so the Position history has no flagged months and the sample
+  questions stay Ready.
   The last Account, `Joint investment account (Sample Brokerage)` (#87; investments, type `brokerage_holdings`,
   owned 50/50 by Alex and Jordan, opened 2026-07-02, identifier `SAMPLE-PI-0002`), exercises the Exposure
   screen's Member split of a joint Account. Its one Valuation (0.00 on 2026-07-02) says it opened empty, so

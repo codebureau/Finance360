@@ -229,7 +229,7 @@ def test_the_sample_household_has_about_two_years_of_valuations_with_gaps_per_ac
     sample: TestClient,
 ) -> None:
     accounts = sample.get("/api/accounts").json()
-    assert len(accounts) == 13
+    assert len(accounts) == 15
     for account in accounts:
         history = sample.get(f"/api/accounts/{account['id']}/valuations").json()
         dates = sorted(date.fromisoformat(v["as_at"]) for v in history)
@@ -247,6 +247,12 @@ def test_the_sample_household_has_about_two_years_of_valuations_with_gaps_per_ac
             if account["name"].startswith("Dormant super"):
                 wanted.append("2025-06-30")
             assert [d.isoformat() for d in dates] == wanted
+            continue
+        if account["name"].startswith("Sample Lifecycle Super"):
+            # Two Valuations of its own and the 30 June one its Super statement makes (#6); the
+            # recent one is dated from the load date (ADR-0032 section 8).
+            assert [d.isoformat() for d in dates][:2] == ["2024-10-01", "2026-06-30"]
+            assert len(dates) == 3 and dates[2] > dates[1]
             continue
         if account["name"].startswith("Joint investment account"):
             # Opened empty (#87): one opening 0.00; its value comes from imports, not Valuations.

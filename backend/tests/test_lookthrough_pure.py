@@ -19,7 +19,7 @@ from finance360.capabilities.lookthrough.reconcile import (
     reconcile_tolerance,
     stale_tolerance,
 )
-from finance360.capabilities.lookthrough.resolve import resolve, select_profile
+from finance360.capabilities.lookthrough.resolve import Selected, resolve, select_profile
 from finance360.core.exposure import (
     ASSET_CLASS,
     EXPOSURE_CURRENCY,
@@ -92,15 +92,16 @@ def test_golden_the_latest_profile_on_or_before_the_date_is_used() -> None:
     new = profile(1, date(2026, 6, 30), {"property": PPM})
     later = profile(1, date(2026, 12, 31), {"fixed_income": PPM})
     got = select_profile([old, later, new], ON)
-    assert got is not None and got.profile == new and not got.dated_after
-    assert select_profile([old, new], date(2026, 6, 30)).profile == new  # type: ignore[union-attr]
+    assert isinstance(got, Selected) and got.profile == new and not got.dated_after
+    on_the_day = select_profile([old, new], date(2026, 6, 30))
+    assert isinstance(on_the_day, Selected) and on_the_day.profile == new
 
 
 def test_golden_with_none_on_or_before_the_earliest_later_one_is_used_and_marked() -> None:
     a = profile(1, date(2026, 12, 31), {"cash": PPM})
     b = profile(1, date(2027, 6, 30), {"property": PPM})
     got = select_profile([b, a], ON)
-    assert got is not None and got.profile == a and got.dated_after
+    assert isinstance(got, Selected) and got.profile == a and got.dated_after
 
 
 def test_no_profile_at_all_selects_nothing() -> None:

@@ -1591,6 +1591,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/instruments/{instrument_id}/glide-path": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Glide Path
+         * @description Record an Instrument's whole glide path at an ``as_at``: age bands, each with its weights.
+         *     One already current there is superseded as a whole. A look-through resolves the band by the
+         *     owning Member's age. Ages must be whole years, distinct and ascending; a glide path cannot sit
+         *     beside an ordinary profile at the same date (422).
+         */
+        post: operations["recordGlidePath"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/instruments/{instrument_id}/identifiers": {
         parameters: {
             query?: never;
@@ -3702,6 +3725,39 @@ export interface components {
             /** Stale After Hours */
             stale_after_hours: number;
         };
+        /** BandIn */
+        BandIn: {
+            /**
+             * Age From
+             * @description Whole years: the band runs to the next band's start.
+             */
+            age_from: number;
+            /**
+             * Weights
+             * @default []
+             */
+            weights: components["schemas"]["WeightIn"][];
+        };
+        /** BandOut */
+        BandOut: {
+            /**
+             * Age
+             * @description The owning Member's age in whole years on the date.
+             */
+            age: number;
+            /** Age From */
+            age_from: number;
+            /**
+             * Age To
+             * @description The band's last age; null for the open-ended last.
+             */
+            age_to: number | null;
+            /**
+             * Below First
+             * @description The age is below the first band, so the first band is used.
+             */
+            below_first: boolean;
+        };
         /** CaptureIn */
         CaptureIn: {
             /**
@@ -4930,6 +4986,28 @@ export interface components {
              * @description Null on a line that has no target.
              */
             target_percent: string | null;
+        };
+        /** GlidePathIn */
+        GlidePathIn: {
+            /**
+             * As At
+             * Format: date
+             */
+            as_at: string;
+            /**
+             * Bands
+             * @description In ascending age order; the last band is open-ended.
+             * @default []
+             */
+            bands: components["schemas"]["BandIn"][];
+            /** Provenance Note */
+            provenance_note?: string | null;
+            /**
+             * Source
+             * @default manual
+             * @enum {string}
+             */
+            source: "manual" | "document";
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -6208,9 +6286,9 @@ export interface components {
             percent: string | null;
             /**
              * Reason
-             * @description A No profile line behind a loop of funds, or nested beyond the cap.
+             * @description A No profile line behind a loop of funds, nested beyond the cap, or a glide path on an Account with no single owning Member.
              */
-            reason: ("cycle" | "too_deep") | null;
+            reason: ("cycle" | "too_deep" | "needs_member") | null;
             /**
              * Through Fund
              * @description An underlying fund of a fund-of-funds gave to this line (see contributions).
@@ -6281,6 +6359,8 @@ export interface components {
         /** LookThroughPartOut */
         LookThroughPartOut: {
             amount: components["schemas"]["MoneyOut"];
+            /** @description The glide-path band used, by the owning Member's age; null for an ordinary profile. */
+            band: components["schemas"]["BandOut"] | null;
             /**
              * Dated After
              * @description The profile used is dated after the as-at date.
@@ -7126,6 +7206,11 @@ export interface components {
         };
         /** ProfileOut */
         ProfileOut: {
+            /**
+             * Age From
+             * @description A glide-path band: the Member's age in whole years it starts at; null for an ordinary profile.
+             */
+            age_from: number | null;
             /**
              * As At
              * Format: date
@@ -10895,6 +10980,7 @@ export interface components {
         /** UnderlyingOut */
         UnderlyingOut: {
             amount: components["schemas"]["MoneyOut"];
+            band: components["schemas"]["BandOut"] | null;
             /** Dated After */
             dated_after: boolean;
             /** Omitted */
@@ -15790,6 +15876,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProfileOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    recordGlidePath: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instrument_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GlidePathIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileOut"][];
                 };
             };
             /** @description Not Found */

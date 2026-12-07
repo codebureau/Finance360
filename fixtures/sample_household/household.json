@@ -327,6 +327,32 @@
       "valuations": [
         { "as_at": "2026-07-02", "amount": "0.00", "source": "manual", "note": "Invented: opened empty, funded by the imports" }
       ]
+    },
+    {
+      "name": "Sample Lifecycle Super (Alex)",
+      "category": "superannuation",
+      "account_type": "super_fund_account",
+      "owners": [
+        "Alex Sample"
+      ],
+      "notes": "Invented super account in a lifecycle option: the mix steps down every two years from age 36, so the two Members' accounts resolve to different mixes. Valuations: one on 2024-10-01, the one its Super statement makes on 30 June 2026, and a recent one (two days before the load) at the statement's closing amount.",
+      "valuations": [
+        { "as_at": "2024-10-01", "amount": "24000.00", "source": "statement", "note": "Invented Sample Lifecycle Super member statement" },
+        { "as_at_offset_days": -2, "amount": "30000.00", "source": "statement", "note": "Invented Sample Lifecycle Super member statement (recent)" }
+      ]
+    },
+    {
+      "name": "Sample Lifecycle Super (Jordan)",
+      "category": "superannuation",
+      "account_type": "super_fund_account",
+      "owners": [
+        "Jordan Sample"
+      ],
+      "notes": "Invented super account in a lifecycle option: the mix steps down every two years from age 36, so the two Members' accounts resolve to different mixes. Valuations: one on 2024-10-01, the one its Super statement makes on 30 June 2026, and a recent one (two days before the load) at the statement's closing amount.",
+      "valuations": [
+        { "as_at": "2024-10-01", "amount": "17000.00", "source": "statement", "note": "Invented Sample Lifecycle Super member statement" },
+        { "as_at_offset_days": -2, "amount": "22000.00", "source": "statement", "note": "Invented Sample Lifecycle Super member statement (recent)" }
+      ]
     }
   ],
   "super_statements": [
@@ -360,6 +386,30 @@
       "investment_returns": "410.00",
       "withdrawals": "72950.00",
       "closing": "0.00"
+    },
+    {
+      "account": "Sample Lifecycle Super (Alex)",
+      "financial_year": 2026,
+      "opening": "25000.00",
+      "contributions_in": "3000.00",
+      "investment_returns": "2000.00",
+      "withdrawals": "0.00",
+      "closing": "30000.00",
+      "options": [
+        { "name": "Lifecycle", "units": "15000.000000", "unit_price": "2.000000", "value": "30000.00" }
+      ]
+    },
+    {
+      "account": "Sample Lifecycle Super (Jordan)",
+      "financial_year": 2026,
+      "opening": "18000.00",
+      "contributions_in": "2500.00",
+      "investment_returns": "1500.00",
+      "withdrawals": "0.00",
+      "closing": "22000.00",
+      "options": [
+        { "name": "Lifecycle", "units": "11000.000000", "unit_price": "2.000000", "value": "22000.00" }
+      ]
     }
   ],
   "fx_rates": [
@@ -723,12 +773,115 @@
       "identifiers": [
         { "scheme": "name", "value": "Sample Super High Growth Option" }
       ]
+    },
+    {
+      "name": "Sample Lifecycle Option",
+      "kind": "fund",
+      "currency": "AUD",
+      "notes": "Invented super lifecycle option, held as a fund so it carries an Exposure profile. Both Sample Lifecycle Super accounts hold it, so they share one glide path.",
+      "identifiers": [
+        { "scheme": "name", "value": "Sample Lifecycle Option" }
+      ],
+      "exposure_profiles": [
+        {
+          "as_at": "2026-06-30",
+          "note": "Invented lifecycle option fact sheet, as at 30 June 2026. Shares step down and fixed income steps up every two years from age 36; the last band, from age 46, continues.",
+          "bands": [
+            {
+              "age_from": 36,
+              "weights": {
+                "asset_class": {
+                  "australian_shares": "30",
+                  "international_shares": "40",
+                  "property": "8",
+                  "infrastructure": "5",
+                  "fixed_income": "8",
+                  "cash": "4",
+                  "alternatives": "5"
+                }
+              }
+            },
+            {
+              "age_from": 38,
+              "weights": {
+                "asset_class": {
+                  "australian_shares": "29",
+                  "international_shares": "38",
+                  "property": "8",
+                  "infrastructure": "5",
+                  "fixed_income": "11",
+                  "cash": "4",
+                  "alternatives": "5"
+                }
+              }
+            },
+            {
+              "age_from": 40,
+              "weights": {
+                "asset_class": {
+                  "australian_shares": "27",
+                  "international_shares": "37",
+                  "property": "8",
+                  "infrastructure": "4",
+                  "fixed_income": "14",
+                  "cash": "5",
+                  "alternatives": "5"
+                }
+              }
+            },
+            {
+              "age_from": 42,
+              "weights": {
+                "asset_class": {
+                  "australian_shares": "26",
+                  "international_shares": "35",
+                  "property": "8",
+                  "infrastructure": "4",
+                  "fixed_income": "17",
+                  "cash": "5",
+                  "alternatives": "5"
+                }
+              }
+            },
+            {
+              "age_from": 44,
+              "weights": {
+                "asset_class": {
+                  "australian_shares": "24",
+                  "international_shares": "34",
+                  "property": "8",
+                  "infrastructure": "4",
+                  "fixed_income": "20",
+                  "cash": "6",
+                  "alternatives": "4"
+                }
+              }
+            },
+            {
+              "age_from": 46,
+              "weights": {
+                "asset_class": {
+                  "australian_shares": "23",
+                  "international_shares": "32",
+                  "property": "7",
+                  "infrastructure": "4",
+                  "fixed_income": "23",
+                  "cash": "7",
+                  "alternatives": "4"
+                }
+              }
+            }
+          ]
+        }
+      ]
     }
   ],
   "investment_option_links": [
     { "account": "Sample Super Fund", "option": "Growth", "instrument": "Sample Super Growth Option" },
     { "account": "Sample Super Fund", "option": "Balanced", "instrument": "Sample Super Balanced Option" },
-    { "account": "Sample Super Fund", "option": "High Growth", "instrument": "Sample Super High Growth Option" }
+    { "account": "Sample Super Fund", "option": "High Growth", "instrument": "Sample Super High Growth Option" },
+    { "account": "Sample Lifecycle Super (Alex)", "option": "Lifecycle", "instrument": "Sample Lifecycle Option" },
+    { "account": "Sample Lifecycle Super (Jordan)", "option": "Lifecycle", "instrument": "Sample Lifecycle Option" }
   ],
   "income_streams": [
     {

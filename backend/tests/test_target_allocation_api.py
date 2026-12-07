@@ -106,7 +106,12 @@ def test_the_roll_up_lists_the_top_exposures_and_the_threshold_decides_the_highl
     assert first["threshold_percent"] == "25" and first["threshold_is_default"] is True
     top = first["top"]
     assert [x["key"] for x in top][:2] == ["international_shares", "australian_shares"]
-    assert not any(x["above"] for x in top)  # 23.97% and 22.50% are below 25%
+    # International shares 26.28% is above the default 25%, Australian shares 23.27% is not: the
+    # two lifecycle accounts add shares to the analysed value (the roll-up's own denominator).
+    assert [(x["key"], x["percent"], x["above"]) for x in top][:2] == [
+        ("international_shares", "26.28", True),
+        ("australian_shares", "23.27", False),
+    ]
     res = client.put("/api/concentration-threshold", json={"percent": "20"})
     assert res.json() == {"percent": "20", "is_default": False}
     second = client.get("/api/look-through").json()["concentration"]

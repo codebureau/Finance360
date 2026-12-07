@@ -19,11 +19,14 @@ import { SHARE_FORMS, shareChartLabel, type ShareForm } from "@/lib/charts/share
 import { useDisplayPreference } from "@/lib/display-preferences";
 import {
   fetchExposureProfiles,
+  bandRange,
   fetchExposureVocabulary,
+  glideBands,
   judgeTotal,
   percentToPpm,
   ppmToPercent,
   recordExposureProfile,
+  recordGlidePath,
   sumPpm,
   WEIGHT_TOLERANCE_PPM,
   type ExposureDimension,
@@ -115,6 +118,7 @@ function DimensionFields({
   opened,
   note,
   onChange,
+  errorPrefix = "weights",
 }: {
   dimension: ExposureDimension;
   entered: Record<string, string>;
@@ -127,6 +131,8 @@ function DimensionFields({
   /** The note under a weight filled from a factsheet (`null` for any other). */
   note: (label: string) => ReactNode;
   onChange: (label: string, value: string) => void;
+  /** Where this form's weight errors are keyed: a glide-path band's are under `bands.<n>.weights`. */
+  errorPrefix?: string;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
   useEffect(() => {
@@ -134,7 +140,7 @@ function DimensionFields({
   }, [opened]);
   // a rejected weight is never hidden in a closed Dimension
   const failed =
-    error instanceof ApiError && Object.keys(error.fields).some((f) => f.startsWith(`weights.${dimension.key}.`));
+    error instanceof ApiError && Object.keys(error.fields).some((f) => f.startsWith(`${errorPrefix}.${dimension.key}.`));
   const state = judgeTotal(
     dimension.labels.map((l) => entered[`${dimension.key}.${l.key}`] ?? ""),
     referencesPpm,
@@ -167,7 +173,7 @@ function DimensionFields({
                   onChange={(e) => onChange(label.key, e.target.value)}
                 />
                 {note(label.key)}
-                <FieldMessage error={error} field={`weights.${key}`} />
+                <FieldMessage error={error} field={`${errorPrefix}.${key}`} />
               </label>
             );
           })}
@@ -463,6 +469,154 @@ function ProfileForm({
   return <PrefillLayout form={form} document={reader.documentPane} jump={reader.jump} />;
 }
 
+type BandEntry = { ageFrom: string; entered: Record<string, string> };
+
+/**
+ * An Instrument's glide path (ADR-0030 section 7): age bands, each from an age with its own weights,
+ * written and corrected as a whole. A look-through picks the band by the owning Member's age; the
+ * last band is open-ended. Each band's Dimensions work as an ordinary profile's, with the same
+ * running totals.
+ */
+function GlidePathForm({
+  instrument,
+  vocab,
+  today,
+  initial,
+  onDone,
+  onCancel,
+}: {
+  instrument: Instrument;
+  vocab: ExposureDimension[];
+  today: string;
+  /** The current bands, when correcting. */
+  initial?: ExposureProfile[];
+  onDone: () => void;
+  onCancel: () => void;
+}) {
+  const first = initial?.[0];
+  const [asAt, setAsAt] = useState(first?.as_at ?? today);
+  const [note, setNote] = useState(first?.provenance_note ?? "");
+  const [bands, setBands] = useState<BandEntry[]>(() =>
+    initial && initial.length > 0
+      ? glideBands(initial).map(({ profile }) => ({
+          ageFrom: String(profile.age_from),
+          entered: Object.fromEntries(profile.weights.map((w) => [`${w.dimension_key}.${w.label_key}`, w.percent])),
+        }))
+      : [{ ageFrom: "", entered: {} }],
+  );
+  const change = (index: number, next: Partial<BandEntry>) =>
+    setBands((was) => was.map((b, i) => (i === index ? { ...b, ...next } : b)));
+  const save = useMutation({
+    mutationFn: () =>
+      recordGlidePath(instrument.id, {
+        as_at: asAt,
+        provenance_note: note,
+        source: "manual",
+        bands: bands.map((b) => ({
+          // a blank or non-numeric age is sent as -1, which the server rejects with its own message
+          age_from: /^\d+$/.test(b.ageFrom.trim()) ? Number(b.ageFrom.trim()) : -1,
+          weights: vocab.flatMap((d) =>
+            d.labels
+              .filter((l) => (b.entered[`${d.key}.${l.key}`] ?? "").trim() !== "")
+              .map((l) => ({
+                dimension_key: d.key,
+                label_key: l.key,
+                percent: b.entered[`${d.key}.${l.key}`].trim(),
+              })),
+          ),
+        })),
+      }),
+    onSuccess: onDone,
+  });
+  return (
+    <form
+      aria-label={initial ? `Correct glide path of ${instrument.name}` : `Enter glide path of ${instrument.name}`}
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate();
+      }}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="flex flex-col gap-1 text-sm">
+          As at
+          <input className={inputClass} type="date" value={asAt} onChange={(e) => setAsAt(e.target.value)} />
+          <FieldMessage error={save.error} field="as_at" />
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          Source note
+          <input
+            className={inputClass}
+            placeholder="Where did these figures come from?"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+          <FieldMessage error={save.error} field="provenance_note" />
+        </label>
+      </div>
+      {bands.map((band, index) => (
+        <fieldset key={index} className="flex flex-col gap-2 rounded-md border border-border p-3">
+          <legend className="px-1 text-sm font-medium">Band {index + 1}</legend>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="flex w-32 flex-col gap-1 text-sm">
+              From age
+              <input
+                className={inputClass}
+                inputMode="numeric"
+                aria-label={`Band ${index + 1} from age`}
+                value={band.ageFrom}
+                onChange={(e) => change(index, { ageFrom: e.target.value })}
+              />
+              <FieldMessage error={save.error} field={`bands.${index}.age_from`} />
+            </label>
+            {bands.length > 1 && (
+              <Button
+                type="button"
+                variant="ghost"
+                aria-label={`Remove band ${index + 1}`}
+                onClick={() => setBands((was) => was.filter((_, i) => i !== index))}
+              >
+                <X size={16} />
+              </Button>
+            )}
+          </div>
+          {vocab.map((dimension, d) => (
+            <DimensionFields
+              key={dimension.key}
+              dimension={dimension}
+              entered={band.entered}
+              error={save.error}
+              errorPrefix={`bands.${index}.weights`}
+              referencesPpm={0}
+              initiallyOpen={d === 0 || dimension.labels.some((l) => (band.entered[`${dimension.key}.${l.key}`] ?? "") !== "")}
+              opened={false}
+              note={() => null}
+              onChange={(label, value) => change(index, { entered: { ...band.entered, [`${dimension.key}.${label}`]: value } })}
+            />
+          ))}
+          <FieldMessage error={save.error} field={`bands.${index}.weights`} />
+        </fieldset>
+      ))}
+      <div>
+        <Button type="button" variant="outline" onClick={() => setBands((was) => [...was, { ageFrom: "", entered: {} }])}>
+          <Plus size={16} />
+          Add age band
+        </Button>
+      </div>
+      <FieldMessage error={save.error} field="bands" />
+      <GeneralError error={save.error} />
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={save.isPending}>
+          {initial ? "Save correction" : "Save glide path"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 /** What the stored total means: a shortfall goes to Not classified, an excess is trimmed. */
 function resolutionNotes(profile: ExposureProfile, vocab: ExposureDimension[]): string[] {
   return profile.resolutions.flatMap((r) => {
@@ -486,12 +640,15 @@ function CurrentProfile({
   vocab,
   today,
   onChange,
+  band,
 }: {
   instrument: Instrument;
   profile: ExposureProfile;
   vocab: ExposureDimension[];
   today: string;
   onChange: () => void;
+  /** One band of a glide path, as its age range ("40 to 49"): it is corrected with the whole path. */
+  band?: string;
 }) {
   const [correcting, setCorrecting] = useState(false);
   const groupId = useId();
@@ -508,9 +665,12 @@ function CurrentProfile({
   const headline = profileHeadline(profile, vocab);
   const labelOf = (what: string) => `${shareChartLabel(pref.form, headline)} ${what}`;
   return (
-    <Card aria-label={`Exposure profile as at ${profile.as_at}`} role="region">
+    <Card
+      aria-label={band ? `Glide path band, age ${band}` : `Exposure profile as at ${profile.as_at}`}
+      role="region"
+    >
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
-        <CardTitle>As at {profile.as_at}</CardTitle>
+        <CardTitle>{band ? `Age ${band}` : `As at ${profile.as_at}`}</CardTitle>
         <div className="flex flex-wrap items-center gap-2">
           <SegmentedControl
             label="Chart type"
@@ -524,6 +684,7 @@ function CurrentProfile({
               Use as my default
             </Button>
           )}
+          {!band && (
           <Sheet open={correcting} onOpenChange={setCorrecting}>
             <SheetTrigger asChild>
               <Button variant="outline" aria-label={`Correct the profile as at ${profile.as_at}`}>
@@ -548,6 +709,7 @@ function CurrentProfile({
               />
             </SheetContent>
           </Sheet>
+          )}
         </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
@@ -574,6 +736,7 @@ function CurrentProfile({
             )}
             {vocab.map((d) => {
               const dimensionRows = rowsOf(d);
+              if (band && dimensionRows.length === 0) return null; // a band shows only what it gives
               return (
                 <section key={d.key} aria-label={`${d.name} split`} className="flex min-w-0 flex-col gap-1">
                   <h3 className="text-sm font-medium">{d.name}</h3>
@@ -664,6 +827,82 @@ function CurrentProfile({
   );
 }
 
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+/**
+ * An Instrument's current glide path: a headline of how the mix moves with age, then each band as a
+ * card of its own (the existing share charts). The whole path is corrected together.
+ */
+function GlidePath({
+  instrument,
+  profiles,
+  vocab,
+  today,
+  onChange,
+}: {
+  instrument: Instrument;
+  profiles: ExposureProfile[];
+  vocab: ExposureDimension[];
+  today: string;
+  onChange: () => void;
+}) {
+  const [correcting, setCorrecting] = useState(false);
+  const bands = glideBands(profiles);
+  const first = bands[0];
+  const last = bands[bands.length - 1];
+  return (
+    <section aria-label={`Glide path as at ${first.profile.as_at}`} className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-base font-semibold">Glide path as at {first.profile.as_at}</h3>
+        <Sheet open={correcting} onOpenChange={setCorrecting}>
+          <SheetTrigger asChild>
+            <Button variant="outline" aria-label={`Correct the glide path as at ${first.profile.as_at}`}>
+              Correct
+            </Button>
+          </SheetTrigger>
+          <SheetContent expandable className="sm:max-w-md">
+            <SheetTitle className="text-lg font-semibold">Correct the glide path as at {first.profile.as_at}</SheetTitle>
+            <SheetDescription className="text-sm text-muted-foreground">
+              Every band is replaced together. The originals stay in the history as superseded.
+            </SheetDescription>
+            <GlidePathForm
+              instrument={instrument}
+              vocab={vocab}
+              today={today}
+              initial={profiles}
+              onCancel={() => setCorrecting(false)}
+              onDone={() => {
+                setCorrecting(false);
+                onChange();
+              }}
+            />
+          </SheetContent>
+        </Sheet>
+      </div>
+      <p className="text-base font-medium break-words">
+        {bands.length === 1
+          ? `One band, from age ${first.profile.age_from}: ${profileHeadline(first.profile, vocab)}`
+          : `From age ${first.profile.age_from}: ${lowerFirst(profileHeadline(first.profile, vocab))}. From age ${last.profile.age_from}: ${lowerFirst(profileHeadline(last.profile, vocab))}.`}
+      </p>
+      <p className="text-sm text-muted-foreground">
+        A look-through picks the band by the owning Member&rsquo;s age in whole years on its date. An age below the
+        first band uses the first band, and says so.
+      </p>
+      {bands.map(({ profile, to }) => (
+        <CurrentProfile
+          key={profile.id}
+          instrument={instrument}
+          profile={profile}
+          vocab={vocab}
+          today={today}
+          onChange={onChange}
+          band={bandRange(profile.age_from as number, to)}
+        />
+      ))}
+    </section>
+  );
+}
+
 /** The most weights a header summary lists before "and more". */
 const SUMMARY_SHOWN = 3;
 
@@ -679,9 +918,15 @@ export function ExposureCurrencySummary({ instrument }: { instrument: Instrument
     queryFn: () => fetchExposureProfiles(instrument.id),
   });
   if (!profiles.data || !vocab.data) return null;
-  const current = profiles.data
-    .filter((p) => p.status === "current")
-    .sort((a, b) => b.as_at.localeCompare(a.as_at))[0];
+  const all = profiles.data.filter((p) => p.status === "current").sort((a, b) => b.as_at.localeCompare(a.as_at));
+  // a glide path's mix depends on a Member's age: say so rather than pick a band
+  if (all[0]?.age_from != null)
+    return (
+      <span className="text-muted-foreground">
+        Exposure currency: <span className="text-foreground">by age (glide path)</span>
+      </span>
+    );
+  const current = all[0];
   const weights = (current?.weights ?? [])
     .filter((w) => w.dimension_key === "exposure_currency")
     .sort((a, b) => (percentToPpm(b.percent) ?? 0) - (percentToPpm(a.percent) ?? 0));
@@ -709,7 +954,8 @@ export function ExposureCurrencySummary({ instrument }: { instrument: Instrument
 }
 
 function summary(profile: ExposureProfile, vocab: ExposureDimension[]): string {
-  return byDimension(profile)
+  const from = profile.age_from === null ? "" : `From age ${profile.age_from}. `;
+  return from + byDimension(profile)
     .map(
       ([key, weights]) =>
         `${dimensionName(vocab, key)}: ${weights.map((w) => `${labelName(vocab, key, w.label_key)} ${w.percent}%`).join(", ")}`,
@@ -732,6 +978,7 @@ export function ExposureProfilePanel({ instrument }: { instrument: Instrument })
   });
   const household = useQuery({ queryKey: ["household"], queryFn: fetchHousehold });
   const [adding, setAdding] = useState(false);
+  const [gliding, setGliding] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const today = todayIn(household.data?.time_zone ?? DEFAULT_TIME_ZONE);
   const refresh = () => {
@@ -739,7 +986,8 @@ export function ExposureProfilePanel({ instrument }: { instrument: Instrument })
     void queryClient.invalidateQueries({ queryKey: ["look-through"] });
   };
   const all = profiles.data ?? [];
-  const current = all.filter((p) => p.status === "current");
+  const current = all.filter((p) => p.status === "current" && p.age_from === null);
+  const glide = all.filter((p) => p.status === "current" && p.age_from !== null);
   const earlier = all.filter((p) => p.status !== "current");
   const visible = showAll ? earlier : earlier.slice(0, SHOWN);
   const dimensions = vocab.data ?? [];
@@ -764,19 +1012,46 @@ export function ExposureProfilePanel({ instrument }: { instrument: Instrument })
                 Enter exposure profile
               </Button>
             </SheetTrigger>
+            <Sheet open={gliding} onOpenChange={setGliding}>
+              <SheetTrigger asChild>
+                <Button variant="outline" disabled={!vocab.data}>
+                  <Plus size={16} />
+                  Enter glide path
+                </Button>
+              </SheetTrigger>
+              <SheetContent expandable className="sm:max-w-md">
+                <SheetTitle className="text-lg font-semibold">Enter a glide path</SheetTitle>
+                <SheetDescription className="text-sm text-muted-foreground">
+                  For a lifecycle option whose mix changes with the Member&apos;s age: each band runs from its age to the
+                  next band&apos;s, and the last has no end. Enter the whole path at one date.
+                </SheetDescription>
+                <GlidePathForm
+                  instrument={instrument}
+                  vocab={dimensions}
+                  today={today}
+                  onCancel={() => setGliding(false)}
+                  onDone={() => {
+                    setGliding(false);
+                    refresh();
+                  }}
+                />
+              </SheetContent>
+            </Sheet>
           </div>
         </div>
         <p className="text-sm text-muted-foreground">
           How {instrument.name} splits across asset class, region, sector and exposure currency, typed in from a
           published figure. Leave a Dimension blank if the figure is not published. A look-through on a
           date uses the latest profile on or before it. Weights within one point of 100% are accepted as printed.
-          A fund of funds lists the funds it holds under Underlying funds instead of repeating their weights.
+          A fund of funds lists the funds it holds under Underlying funds instead of repeating their weights. A
+          lifecycle option whose mix changes with age is entered as a glide path instead: age bands, each with its
+          weights.
         </p>
         {profiles.isPending && <p className="text-muted-foreground">Loading…</p>}
         {profiles.error && (
           <p className="text-destructive">Could not load the exposure profile: {profiles.error.message}</p>
         )}
-        {profiles.data && current.length === 0 && (
+        {profiles.data && current.length === 0 && glide.length === 0 && (
           <p className="text-sm text-muted-foreground">
             No exposure profile yet. A Holding of this Instrument shows as No profile in an Account&rsquo;s
             look-through.
@@ -795,6 +1070,9 @@ export function ExposureProfilePanel({ instrument }: { instrument: Instrument })
             <LinkedDocuments kind={EXPOSURE_PROFILE_KIND} id={p.id} />
           </div>
         ))}
+        {glide.length > 0 && (
+          <GlidePath instrument={instrument} profiles={glide} vocab={dimensions} today={today} onChange={refresh} />
+        )}
         {earlier.length > 0 && (
           <div className="flex flex-col gap-2">
             <h3 className="text-sm font-medium">Earlier versions</h3>

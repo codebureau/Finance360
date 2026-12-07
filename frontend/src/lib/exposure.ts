@@ -6,6 +6,8 @@ import { toApiError } from "@/lib/household";
 export type ExposureDimension = components["schemas"]["DimensionOut"];
 export type ExposureProfile = components["schemas"]["ProfileOut"];
 export type ExposureProfileInput = components["schemas"]["ProfileIn"];
+export type GlidePathInput = components["schemas"]["GlidePathIn"];
+export type GlideBand = components["schemas"]["BandOut"];
 export type ExposureResolution = components["schemas"]["ResolutionOut"];
 export type LookThrough = components["schemas"]["LookThroughOut"];
 export type LookThroughLine = components["schemas"]["LookThroughLineOut"];
@@ -53,6 +55,40 @@ export async function recordExposureProfile(
   );
   if (!data) throw toApiError(error, response.status);
   return data;
+}
+
+/** Record an Instrument's whole glide path (ADR-0030 section 7): age bands, each with its weights. */
+export async function recordGlidePath(instrumentId: number, input: GlidePathInput): Promise<ExposureProfile[]> {
+  const { data, error, response } = await client.POST("/api/instruments/{instrument_id}/glide-path", {
+    params: { path: { instrument_id: instrumentId } },
+    body: input,
+  });
+  if (!data) throw toApiError(error, response.status);
+  return data;
+}
+
+/** A band's age range in words: "50 to 59", or "60+" for the open-ended last band. */
+export function bandRange(from: number, to: number | null): string {
+  return to === null ? `${from}+` : `${from} to ${to}`;
+}
+
+/** The line that says which band a look-through used (ADR-0030 section 7). */
+export function bandText(band: GlideBand): string {
+  const used = `the ${bandRange(band.age_from, band.age_to)} band`;
+  return band.below_first
+    ? `Age ${band.age} is below the first band, so ${used} is used`
+    : `Age ${band.age}: ${used}`;
+}
+
+/** The current glide-path bands (those with an age) by age, each with the age its band ends at. */
+export function glideBands(profiles: ExposureProfile[]): { profile: ExposureProfile; to: number | null }[] {
+  const bands = profiles
+    .filter((p) => p.age_from !== null)
+    .sort((a, b) => (a.age_from as number) - (b.age_from as number));
+  return bands.map((profile, i) => ({
+    profile,
+    to: i + 1 < bands.length ? (bands[i + 1].age_from as number) - 1 : null,
+  }));
 }
 
 /** The Dimension the Account panel opens on when the URL names none. */

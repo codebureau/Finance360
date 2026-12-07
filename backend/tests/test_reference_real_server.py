@@ -162,3 +162,50 @@ def test_an_exposure_profile_over_a_real_server_supersedes_and_is_read_back_at_o
     rejected = http.post(f"/api/instruments/{etf}/exposure-profiles", json=far_off)
     assert rejected.status_code == 422
     assert rejected.json()["errors"][0]["field"] == "weights"
+
+
+def test_a_glide_path_over_a_real_server_is_written_whole_and_read_back_at_once(
+    signed_in: httpx.Client,
+) -> None:
+    http = signed_in
+    [option] = [
+        i for i in http.get("/api/instruments").json() if i["name"] == "Sample Lifecycle Option"
+    ]
+
+    def band(age_from: int, shares: str, cash: str) -> dict[str, object]:
+        return {
+            "age_from": age_from,
+            "weights": [
+                {
+                    "dimension_key": "asset_class",
+                    "label_key": "australian_shares",
+                    "percent": shares,
+                },
+                {"dimension_key": "asset_class", "label_key": "cash", "percent": cash},
+            ],
+        }
+
+    path = f"/api/instruments/{option['id']}/glide-path"
+    fixture_bands = [
+        p
+        for p in http.get(f"/api/instruments/{option['id']}/exposure-profiles").json()
+        if p["status"] == "current"
+    ]
+    assert [p["age_from"] for p in fixture_bands] == [36, 38, 40, 42, 44, 46]
+
+    # at the fixture's own date: the six current bands are replaced together by two
+    body = {
+        "as_at": fixture_bands[0]["as_at"],
+        "provenance_note": "Corrected over a real server",
+        "bands": [band(30, "70", "30"), band(55, "40", "60")],
+    }
+    posted = http.post(path, json=body)
+    assert posted.status_code == 201, posted.text
+    history = http.get(f"/api/instruments/{option['id']}/exposure-profiles").json()
+    current = [p for p in history if p["status"] == "current"]
+    assert sorted(p["age_from"] for p in current) == [30, 55]  # read back at once
+    assert sum(1 for p in history if p["status"] == "corrected") == 6  # nothing was lost
+
+    rejected = http.post(path, json={**body, "bands": [band(55, "40", "60"), band(30, "70", "30")]})
+    assert rejected.status_code == 422
+    assert rejected.json()["errors"][0]["field"] == "bands.1.age_from"

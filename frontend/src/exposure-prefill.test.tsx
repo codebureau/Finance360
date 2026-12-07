@@ -66,6 +66,7 @@ function backend(reading: unknown = golden) {
             id: 9,
             instrument_id: 1,
             as_at: call.body.as_at,
+            age_from: null,
             source: call.body.source,
             retrieved_on: "2026-11-30",
             provenance_note: call.body.provenance_note,

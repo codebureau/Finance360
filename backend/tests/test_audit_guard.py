@@ -517,6 +517,24 @@ MUTATORS: dict[str, tuple[dict[str, bool | str], Exerciser]] = {
             ),
         ),
     ),
+    "reference.exposure_profiles.record_glide_path": (
+        {"instruments": True},
+        lambda s, e, i: exposure_profiles.record_glide_path(
+            s,
+            CTX,
+            i["instrument"],
+            exposure_profiles.GlidePathInput(
+                as_at=date(2026, 6, 30),
+                retrieved_on=date(2026, 11, 22),
+                provenance_note="Checked",
+                bands=(
+                    exposure_profiles.BandInput(
+                        40, (exposure_profiles.WeightInput("asset_class", "cash", "100"),)
+                    ),
+                ),
+            ),
+        ),
+    ),
     "reference.prices.add_price": (
         {"instruments": True},
         lambda s, e, i: prices.add_price(s, CTX, i["instrument"], _price()),
@@ -847,6 +865,7 @@ EXPECTED: dict[str, tuple[str, str]] = {
     "reference.instruments.remove_identifier": ("instrument", "update"),
     "reference.instruments.load_fixture_instruments": ("instrument", "create"),
     "reference.exposure_profiles.record_profile": ("exposure_profile", "create"),
+    "reference.exposure_profiles.record_glide_path": ("exposure_profile", "create"),
     "reference.exposure_profiles.load_fixture_exposure_profiles": ("exposure_profile", "create"),
     "reference.prices.add_price": ("price", "create"),
     "reference.prices.correct_price": ("price", "supersede"),

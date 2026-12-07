@@ -74,12 +74,25 @@ def test_golden_the_joint_account_is_split_between_its_members_and_the_levels_ma
     assert (joint["ownership"], _minor(joint["figures"]["total"])) == ("joint", 995101)
     alex, jordan = rolled["members"][0], rolled["members"][1]
     assert (alex["name"], jordan["name"]) == ("Alex Sample", "Jordan Sample")
-    # Jordan holds no analysed Account but this one: half of 9,951.01 (the odd cent to Alex, the
-    # first owner, as the Position allocates it).
-    assert _minor(jordan["figures"]["analysed"]) == 497550
-    # Alex has the other 4,975.51 plus the Super Account, which is analysed from its statement
+    # Each Member's own lifecycle Super Account is analysed from its statement (#6)
+    lifecycle = {
+        who: _minor(
+            next(a for a in rolled["accounts"] if a["name"] == f"Sample Lifecycle Super ({who})")[
+                "figures"
+            ]["total"]
+        )
+        for who in ("Alex", "Jordan")
+    }
+    assert lifecycle == {"Alex": 3_000_000, "Jordan": 2_200_000}
+    # Jordan has half of 9,951.01 (the odd cent to Alex, the first owner, as the Position
+    # allocates it) and the lifecycle Account
+    assert _minor(jordan["figures"]["analysed"]) == 497550 + lifecycle["Jordan"]
+    # Alex has the other 4,975.51, the lifecycle Account and the Super Account, which is analysed
+    # from its statement
     super_ = next(a for a in rolled["accounts"] if a["name"] == SUPER)
-    assert _minor(alex["figures"]["analysed"]) == 497551 + _minor(super_["figures"]["total"])
+    assert _minor(alex["figures"]["analysed"]) == (
+        497551 + lifecycle["Alex"] + _minor(super_["figures"]["total"])
+    )
     # the roll-up is built on the Position's own figures
     position = client.get("/api/position", params={"on": ON}).json()
     assert rolled["position_net"]["amount"] == position["net"]["household"]

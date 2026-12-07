@@ -93,6 +93,13 @@ A super fund Account's page has the same **Look-through** panel, built from its 
 
 Today the option names come from Super statements, typed in by hand or filled from the fund's PDF, and an option's profile from the fund's fact sheet, typed by hand. Reading the fact sheets, authoring profiles through an AI client (MCP) and importing a fund's option allocations are **coming later**.
 
+### Lifecycle options: a glide path by age
+A **lifecycle option** shifts its mix as the member gets older, so one fixed profile would be wrong. Enter it as a **glide path** on the option's fund (its Instrument page, Enter glide path): the date it is as at, where it came from, and age bands. Each band is a **From age** and its weights, entered as for any profile, and runs to the next band's age; the last band has no end. The whole path is entered and corrected together, and a glide path and an ordinary profile cannot share a date.
+- **The age is the owning Member's, in whole years on the look-through date** (a birthday counts from the day it falls). The panel says which band it used: "Age 52: the 50 to 59 band". Two Members in the same lifecycle option, at different ages, see different mixes from the same glide path.
+- **An age below the first band** uses the first band, and the panel says so.
+- **A joint Account** has no single owning Member, so a glide path on it is not resolved: it shows as No profile, "a glide path needs one owning Member". Put the option on a single-owner Account.
+- How the mix changes the projection is **coming later**.
+
 ## Prices and FX rates
 A brokerage Account's value needs a Price for each Instrument and, for a foreign currency, an FX rate. See [What to provide, when](/guide/what-to-provide): they are fetched daily if a provider is set up, and can always be entered by hand. A figure you enter yourself wins over a fetched one for the same date. The Account page flags a Price that is stale.
 

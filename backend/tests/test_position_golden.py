@@ -63,6 +63,8 @@ def test_golden_2026_09_30(sample: TestClient) -> None:
     #                                                           Alex, so 1315190 / 1315189)
     #   Sample Brokerage account (A)   2026-09-04   59689.22
     #   Sample Super Fund (Alex)       2026-09-30  215228.07
+    #   Lifecycle Super (Alex)         2026-06-30   30000.00  (its statement's Valuation)
+    #   Lifecycle Super (Jordan)       2026-06-30   22000.00  (likewise)
     #   Sample UK Pension (Jordan)     2026-09-08  GBP 68827.92 x 2.0497 (rate of 2026-08-03)
     #                                  = 141076.587624 -> 141076.59
     #   Family Home (Jordan)           2026-09-26  822091.58
@@ -70,23 +72,23 @@ def test_golden_2026_09_30(sample: TestClient) -> None:
     #   Sample Home Loan (Alex)        2026-09-30  497000.00 owed -> -497000.00
     #
     # Assets = 4264.24 + 10620.50 + 26303.79 + 59689.22 + 215228.07 + 141076.59 + 822091.58
-    #          + 26089.07 = 1305363.06
-    # Liabilities = -497000.00         Net = 1305363.06 - 497000.00 = 808363.06
-    # Alex sole = 4264.24 + 59689.22 + 215228.07 - 497000.00 = -217818.47
-    # Jordan sole = 10620.50 + 141076.59 + 822091.58 + 26089.07 = 999877.74
+    #          + 26089.07 + 30000.00 + 22000.00 = 1357363.06
+    # Liabilities = -497000.00         Net = 1357363.06 - 497000.00 = 860363.06
+    # Alex sole = 4264.24 + 59689.22 + 215228.07 + 30000.00 - 497000.00 = -187818.47
+    # Jordan sole = 10620.50 + 141076.59 + 822091.58 + 26089.07 + 22000.00 = 1021877.74
     # Joint = 26303.79
-    #   check: -217818.47 + 999877.74 + 26303.79 = 808363.06
-    # Member totals (sole + share of joint): Alex -217818.47 + 13151.90 = -204666.57
-    #                                        Jordan 999877.74 + 13151.89 = 1013029.63
-    #   check: -204666.57 + 1013029.63 = 808363.06
+    #   check: -187818.47 + 1021877.74 + 26303.79 = 860363.06
+    # Member totals (sole + share of joint): Alex -187818.47 + 13151.90 = -174666.57
+    #                                        Jordan 1021877.74 + 13151.89 = 1035029.63
+    #   check: -174666.57 + 1035029.63 = 860363.06
     p = get(sample, "2026-09-30")
     assert summary(p) == {
-        "assets": "1305363.06",
+        "assets": "1357363.06",
         "liabilities": "-497000.00",
-        "net": "808363.06",
+        "net": "860363.06",
         "joint": "26303.79",
-        "sole": {"Alex": "-217818.47", "Jordan": "999877.74"},
-        "member": {"Alex": "-204666.57", "Jordan": "1013029.63"},
+        "sole": {"Alex": "-187818.47", "Jordan": "1021877.74"},
+        "member": {"Alex": "-174666.57", "Jordan": "1035029.63"},
         "flagged": 0,
     }
     by = accounts(p)
@@ -120,22 +122,24 @@ def test_golden_2025_09_30(sample: TestClient) -> None:
     #                                              -> 825194.33
     #   Family Car (Jordan)            2025-09-04   28745.01
     #   Sample Home Loan (Alex)        2025-09-30  509650.00 owed -> -509650.00
+    #   Lifecycle Super (Alex)         2024-10-01   24000.00
+    #   Lifecycle Super (Jordan)       2024-10-01   17000.00
     #
     # Assets = 3205.76 + 10150.00 + 23155.16 + 49041.49 + 193404.28 + 130887.79 + 825194.33
-    #          + 28745.01 = 1263783.82
-    # Net = 1263783.82 - 509650.00 = 754133.82
-    # Alex sole = 3205.76 + 49041.49 + 193404.28 - 509650.00 = -263998.47
-    # Jordan sole = 10150.00 + 130887.79 + 825194.33 + 28745.01 = 994977.13
+    #          + 28745.01 + 24000.00 + 17000.00 = 1304783.82
+    # Net = 1304783.82 - 509650.00 = 795133.82
+    # Alex sole = 3205.76 + 49041.49 + 193404.28 + 24000.00 - 509650.00 = -239998.47
+    # Jordan sole = 10150.00 + 130887.79 + 825194.33 + 28745.01 + 17000.00 = 1011977.13
     # Joint = 23155.16
-    #   check: -263998.47 + 994977.13 + 23155.16 = 754133.82
-    # Member totals: Alex -263998.47 + 11577.58 = -252420.89
-    #                Jordan 994977.13 + 11577.58 = 1006554.71
-    #   check: -252420.89 + 1006554.71 = 754133.82
+    #   check: -239998.47 + 1011977.13 + 23155.16 = 795133.82
+    # Member totals: Alex -239998.47 + 11577.58 = -228420.89
+    #                Jordan 1011977.13 + 11577.58 = 1023554.71
+    #   check: -228420.89 + 1023554.71 = 795133.82
     p = get(sample, "2025-09-30")
     assert summary(p, splits=False) == {
-        "assets": "1263783.82",
+        "assets": "1304783.82",
         "liabilities": "-509650.00",
-        "net": "754133.82",
+        "net": "795133.82",
         "flagged": 0,
     }
     assert accounts(p)["Family Home"]["source"] == "manual"
@@ -151,16 +155,19 @@ def test_golden_2024_10_20_flags_accounts_with_no_valuation_yet(sample: TestClie
     #                                  = 121814.916608 -> 121814.92
     #   Family Home (Jordan)           2024-10-18  779136.76
     #   Family Car (Jordan)            2024-10-05   32164.14
+    #   Lifecycle Super (Alex)         2024-10-01   24000.00
+    #   Lifecycle Super (Jordan)       2024-10-01   17000.00
     #
-    # Assets = 39659.02 + 121814.92 + 779136.76 + 32164.14 = 972774.84
-    # Liabilities = 0.00 (the loan is flagged, not zero)   Net = 972774.84
-    # Alex sole = 39659.02;  Jordan sole = 121814.92 + 779136.76 + 32164.14 = 933115.82
-    # Joint = 0.00 (the joint account is flagged);  check: 39659.02 + 933115.82 = 972774.84
+    # Assets = 39659.02 + 121814.92 + 779136.76 + 32164.14 + 24000.00 + 17000.00 = 1013774.84
+    # Liabilities = 0.00 (the loan is flagged, not zero)   Net = 1013774.84
+    # Alex sole = 39659.02 + 24000.00 = 63659.02
+    # Jordan sole = 121814.92 + 779136.76 + 32164.14 + 17000.00 = 950115.82
+    # Joint = 0.00 (the joint account is flagged);  check: 63659.02 + 950115.82 = 1013774.84
     p = get(sample, "2024-10-20")
     assert summary(p, splits=False) == {
-        "assets": "972774.84",
+        "assets": "1013774.84",
         "liabilities": "0.00",
-        "net": "972774.84",
+        "net": "1013774.84",
         "flagged": 4,
     }
     by = accounts(p)

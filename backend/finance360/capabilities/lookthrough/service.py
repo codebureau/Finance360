@@ -31,6 +31,7 @@ from finance360.capabilities.position import service as position_service
 from finance360.capabilities.position.calculation import AccountLine, Position
 from finance360.capabilities.position.super_statements import SUPER_ACCOUNT_TYPE
 from finance360.capabilities.reference import exposure_profiles
+from finance360.core.age import age_on
 from finance360.core.derived import DEFAULT_STALE_DAYS, NoDerivedValue, StreamIssue
 from finance360.core.errors import FieldError, ValidationError
 from finance360.core.exposure import ASSET_CLASS, normalise_option_name
@@ -214,6 +215,8 @@ def account_look_through(
         and line.valuation_as_at > statement.period_end
         else None
     )
+    # A glide path is resolved by the owning Member's age; a joint Account has no single owner.
+    age = age_on(account.owners[0].member.date_of_birth, on) if len(account.owners) == 1 else None
     composition = compose(
         position_value=line.value,
         parts_value=parts_value,
@@ -224,5 +227,6 @@ def account_look_through(
         profiles=profiles,
         names_of=names_of,
         change_since=change_since,
+        age=age,
     )
     return out(None, composition)

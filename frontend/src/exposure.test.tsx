@@ -300,6 +300,7 @@ const profile = (id: number, over: Record<string, unknown>) => ({
   id,
   instrument_id: 1,
   as_at: "2026-06-30",
+  age_from: null,
   source: "manual",
   retrieved_on: "2026-11-22",
   provenance_note: "Invented factsheet",
