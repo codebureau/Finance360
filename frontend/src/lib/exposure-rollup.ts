@@ -146,3 +146,21 @@ export function notAnalysedGroups(rollup: Rollup): NotAnalysedGroup[] {
   const rank = (k: string) => (order.includes(k) ? order.indexOf(k) : order.length);
   return [...groups.values()].sort((a, b) => rank(a.key) - rank(b.key));
 }
+
+type StreamIssue = Rollup["not_analysed"][number]["issues"][number];
+
+/** The kind word shown for a Stream issue; the same on the Exposure card and the Account's look-through. */
+export const ISSUE_KIND_WORD: Record<StreamIssue["kind"], string> = { missing: "Missing", stale: "Stale" };
+
+/** Stream issues with `missing` before `stale` (the API already sends them so; this keeps the screen right if not). */
+export function orderedIssues(issues: readonly StreamIssue[]): StreamIssue[] {
+  const rank = (i: StreamIssue) => (i.kind === "missing" ? 0 : 1);
+  return [...issues].sort((a, b) => rank(a) - rank(b));
+}
+
+/** What Finance360 uses for an Account while its Streams cannot support a derived value. */
+export function usingLine(valuationAsAt: string | null): string {
+  return valuationAsAt
+    ? `Until then the Position uses its Valuation dated ${valuationAsAt}.`
+    : "Until then the Position has no value for it.";
+}

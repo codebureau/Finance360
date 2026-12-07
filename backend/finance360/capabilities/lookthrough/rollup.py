@@ -102,6 +102,8 @@ def exposure_rollup(
                         lines,
                         reason,
                         composition.flagged if composition is not None else False,
+                        found.issues,
+                        line.valuation_as_at,
                     )
                 )
 

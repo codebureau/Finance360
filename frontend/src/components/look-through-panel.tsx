@@ -5,6 +5,7 @@ import { Fragment, useMemo, useState } from "react";
 
 import { MapOptionDialog } from "@/components/map-option-dialog";
 import { ShareChart } from "@/components/share-chart";
+import { StreamIssues } from "@/components/stream-issues";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -279,16 +280,7 @@ export function LookThroughPanel({
           {data.issues.length > 0 ? (
             <div className="flex flex-col gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm break-words">
               <p>Not analysed. No value can be built from Holdings on {data.as_at}.</p>
-              <ul aria-label="What is missing" className="flex flex-col gap-1">
-                {data.issues.map((i) => (
-                  <li key={i.stream}>
-                    {i.message}{" "}
-                    <Link to={i.link} className="font-medium underline">
-                      Add an Import
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+              <StreamIssues issues={data.issues} label="What is missing" />
             </div>
           ) : (
             <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm break-words">

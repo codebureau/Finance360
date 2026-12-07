@@ -8,6 +8,7 @@ Categories = sum of Accounts plus Not analysed.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import date
 
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -20,6 +21,7 @@ from finance360.capabilities.lookthrough.apportion import (
     roll_up,
 )
 from finance360.capabilities.lookthrough.lines import LineKind
+from finance360.core.derived import stream_issues
 from finance360.core.money import Money, allocate
 
 AUD = "AUD"
@@ -272,3 +274,32 @@ def test_property_every_level_adds_up_to_the_position(accounts: list[AccountIn])
     for rolled in [household, *(m.rolled for m in out.members), *(a.rolled for a in out.accounts)]:
         for line in rolled.lines:
             assert line.amount.amount_minor >= 0 or line.kind == "unallocated"
+
+
+# --- Stream issues carried to the Not analysed rows (#130) ---------------------------------
+
+
+def test_golden_a_not_analysed_account_carries_its_stream_issues_and_the_valuation_in_use() -> None:
+    on = date(2026, 9, 30)
+    issues = stream_issues({"trade": date(2026, 7, 2)}, on)
+    held = AccountIn(
+        1, "Joint investments", "investments", "joint", aud(500), (), None, "prose", False, issues,
+        date(2026, 7, 2),
+    )  # fmt: skip
+    plain = AccountIn(2, "Savings", "cash", "sole", aud(900), (), None, None)
+    rolled = roll_up(
+        [held, plain],
+        labels=LABELS,
+        members=MEMBERS,
+        categories=CATEGORIES,
+        currency=AUD,
+    )
+    by_name = {n.name: n for n in rolled.not_analysed}
+    carried = by_name["Joint investments"]
+    # missing (cash) before stale (trade), each keeping the one prose the Account's panel shows
+    assert [(i.stream, i.kind) for i in carried.issues] == [("cash", "missing"), ("trade", "stale")]
+    assert carried.issues == issues
+    assert carried.valuation_as_at == date(2026, 7, 2)
+    # an Account whose Not analysed is only by kind carries no issues and no date
+    assert by_name["Savings"].issues == ()
+    assert by_name["Savings"].valuation_as_at is None

@@ -10,7 +10,8 @@
     { "name": "Jordan Sample", "date_of_birth": "1986-09-30" }
   ],
   "committed_imports": [
-    { "file": "imports/sample-super-export-layout-a.csv", "account": "Sample Super Fund" }
+    { "file": "imports/sample-super-export-layout-a.csv", "account": "Sample Super Fund" },
+    { "file": "imports/cash_transactions_accSAMPLE-PI-0002_02-Jul-2026_02-Jul-2026.csv", "account": "Joint investment account (Sample Brokerage)" }
   ],
   "accounts": [
     {

@@ -19,9 +19,24 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
+from typing import Literal, Protocol
 
 from finance360.capabilities.lookthrough.lines import LineKind, percent_text
 from finance360.core.money import Money, allocate
+
+
+class IssueLike(Protocol):
+    """A Stream issue as the roll-up carries it, untouched (``core.derived.StreamIssue`` fits; this
+    module stays pure and imports nothing of the core's models)."""
+
+    @property
+    def stream(self) -> str: ...
+    @property
+    def kind(self) -> Literal["missing", "stale"]: ...
+    @property
+    def message(self) -> str: ...
+
 
 #: A line's identity in a roll-up: its kind, and its label key for a label line.
 Identity = tuple[LineKind, str | None]
@@ -110,6 +125,11 @@ class AccountIn:
     reason: str | None = None
     #: The Unallocated line is beyond the reconcile tolerance.
     flagged: bool = False
+    #: When Not analysed because a Stream cannot support a value: each problem, missing first.
+    issues: tuple[IssueLike, ...] = ()
+    #: The date of the Valuation the Position uses for this Account (what stands in for a derived
+    #: value); ``None`` when the Account has none.
+    valuation_as_at: date | None = None
 
 
 @dataclass(frozen=True)
@@ -169,6 +189,11 @@ class NotAnalysed:
     value: Money | None
     #: Why this Account is Not analysed; ``None`` when its kind has no look-through at all.
     reason: str | None
+    #: The Stream problems behind ``reason`` (missing before stale); empty when it is not about a
+    #: Stream. The screen words them; ``reason`` is the same prose joined.
+    issues: tuple[IssueLike, ...] = ()
+    #: The date of the Valuation the Position uses instead of a derived value, when ``issues``.
+    valuation_as_at: date | None = None
 
 
 @dataclass(frozen=True)
@@ -264,6 +289,8 @@ def roll_up(
                     account.ownership,
                     account.value,
                     account.reason,
+                    account.issues,
+                    account.valuation_as_at if account.issues else None,
                 )
             )
             household_not += account.value

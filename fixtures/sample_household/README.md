@@ -90,7 +90,11 @@ them through the service layer on first run, so audit and validation apply:
   (33 SBME, 151 SMPM and 2,000 SDVF) and `cash_transactions_accSAMPLE-PI-0002_...csv`. Stage and commit **both** (the
   trades first) on that Account (Imports, choose the Account), so each Stream has Coverage to 2026-09-30. It is then worth
   9,951.01 on 2026-09-30 (SBME 3,171.55, SMPM 955.89, SDVF 3,040.00, cash 2,783.57), an odd cent, so the 50/50 split is
-  4,975.51 (Alex) and 4,975.50 (Jordan). Before the imports are committed it is shown as Not analysed. It has no Instrument
+  4,975.51 (Alex) and 4,975.50 (Jordan). Before the full imports are committed it is shown as Not analysed, with one Stream issue of each kind (#130): the
+  trade Stream is **missing** (nothing committed) and the cash Stream is **stale**, because the fixture commits one short file,
+  `imports/cash_transactions_accSAMPLE-PI-0002_02-Jul-2026_02-Jul-2026.csv` (the 10,000.00 deposit, Coverage to 2026-07-02), at
+  first run through `committed_imports`. That stays stale however far today moves on. The full cash file later covers it, with the
+  same deposit once, so the figures below are unchanged. It has no Instrument
   without a profile, so it shows no No profile line.
   Alex's Sample Super Fund Account is the other analysed Account (from its Super statement); every other Account is Not
   analysed on the Exposure screen. A fixture that changes this needs `review --reset`.

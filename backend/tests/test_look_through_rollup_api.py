@@ -44,6 +44,15 @@ def _commit_joint_history(c: TestClient) -> None:
             commit.commit(s, CTX, staged.import_.id)
 
 
+def _commit_short_cash(c: TestClient) -> None:
+    """The short cash file the fixture commits at first run (not loaded by this started app)."""
+    with c.app.state.session_factory.begin() as s:  # type: ignore[attr-defined]
+        joint_id = s.scalars(select(Account.id).where(Account.name == JOINT)).one()
+        name = "cash_transactions_accSAMPLE-PI-0002_02-Jul-2026_02-Jul-2026.csv"
+        staged = service.stage(s, CTX, (IMPORTS / name).read_bytes(), name, joint_id)
+        commit.commit(s, CTX, staged.import_.id)
+
+
 @pytest.fixture
 def rolled(client: TestClient) -> dict[str, Any]:
     _commit_joint_history(client)
@@ -113,8 +122,28 @@ def test_an_unknown_dimension_is_a_validation_error(client: TestClient) -> None:
 def test_with_no_holdings_history_the_joint_account_is_not_analysed_and_the_total_still_holds(
     client: TestClient,
 ) -> None:
+    _commit_short_cash(client)
     res = client.get("/api/look-through", params={"on": ON}).json()
     joint = next(n for n in res["not_analysed"] if n["name"] == JOINT)
     assert "no committed Import" in joint["reason"]
+    # the trade Stream is missing, the cash Stream stale, in that order, each with where to fix it
+    # and the Valuation the Position uses instead
+    assert [(i["stream"], i["kind"], i["link"]) for i in joint["issues"]] == [
+        ("trade", "missing", "/imports"),
+        ("cash", "stale", "/imports"),
+    ]
+    assert "Coverage ends 2026-07-02" in joint["issues"][1]["message"]
+    assert joint["valuation_as_at"] == "2026-07-02"
     assert _minor(joint["value"]) == 0  # opened empty: its one Valuation is 0.00
     assert _minor(res["household"]["total"]) == _minor(res["position_net"])
+
+
+def test_the_short_cash_file_then_the_full_history_leave_the_joint_figures_unchanged(
+    client: TestClient,
+) -> None:
+    _commit_short_cash(client)
+    _commit_joint_history(client)
+    res = client.get("/api/look-through", params={"on": ON}).json()
+    assert all(n["name"] != JOINT for n in res["not_analysed"])
+    joint = next(a for a in res["accounts"] if a["name"] == JOINT)
+    assert _minor(joint["figures"]["total"]) == 995101  # 9,951.01: the deposit is counted once
