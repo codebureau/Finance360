@@ -331,6 +331,14 @@ class NotAnalysedOut(BaseModel):
     reason: str | None = Field(
         description="Why this Account is Not analysed; null when its kind has no look-through."
     )
+    issues: list[StreamIssueOut] = Field(
+        description="When Not analysed because a Stream cannot support the value: each problem, "
+        "missing before stale, with where to fix it (as the Account's look-through says it)."
+    )
+    valuation_as_at: date | None = Field(
+        description="With issues: the date of the Valuation the Position uses in place of a "
+        "derived value."
+    )
 
 
 class RollupOut(BaseModel):
@@ -417,6 +425,13 @@ def get_look_through_rollup(
                 ownership=n.ownership,  # type: ignore[arg-type]
                 value=money_out(n.value),
                 reason=n.reason,
+                issues=[
+                    StreamIssueOut(
+                        stream=i.stream, kind=i.kind, message=i.message, link=IMPORTS_LINK
+                    )
+                    for i in n.issues
+                ],
+                valuation_as_at=n.valuation_as_at,
             )
             for n in r.not_analysed
         ],

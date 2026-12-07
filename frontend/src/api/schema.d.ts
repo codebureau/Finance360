@@ -6313,6 +6313,11 @@ export interface components {
             account_id: number;
             /** Category Key */
             category_key: string;
+            /**
+             * Issues
+             * @description When Not analysed because a Stream cannot support the value: each problem, missing before stale, with where to fix it (as the Account's look-through says it).
+             */
+            issues: components["schemas"]["StreamIssueOut"][];
             /** Name */
             name: string;
             /**
@@ -6325,6 +6330,11 @@ export interface components {
              * @description Why this Account is Not analysed; null when its kind has no look-through.
              */
             reason: string | null;
+            /**
+             * Valuation As At
+             * @description With issues: the date of the Valuation the Position uses in place of a derived value.
+             */
+            valuation_as_at: string | null;
             /** @description The Account's Position value, signed; null when it has none (left out). */
             value: components["schemas"]["MoneyOut"] | null;
         };

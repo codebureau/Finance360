@@ -4,6 +4,7 @@ import { useId, useMemo } from "react";
 
 import { DimensionSwitcher } from "@/components/look-through-panel";
 import { FORM_OPTIONS, ShareBody, ShareChart } from "@/components/share-chart";
+import { StreamIssues } from "@/components/stream-issues";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -23,6 +24,7 @@ import {
   levelHeadline,
   LEVELS,
   notAnalysedGroups,
+  usingLine,
   type Entity,
   type ExposureSearch,
   type Level,
@@ -343,7 +345,14 @@ function NotAnalysedCard({ rollup, dimension }: { rollup: Rollup; dimension: str
                         )}
                       </span>
                       {n.value !== null && <Money amount={n.value.amount} currency={n.value.currency} />}
-                      {n.reason && <span className="basis-full text-xs text-muted-foreground">{n.reason}</span>}
+                      {n.issues.length > 0 ? (
+                        <div className="flex basis-full flex-col gap-1 text-xs text-muted-foreground">
+                          <StreamIssues issues={n.issues} label={`${n.name} Stream issues`} />
+                          <span>{usingLine(n.valuation_as_at)}</span>
+                        </div>
+                      ) : (
+                        n.reason && <span className="basis-full text-xs text-muted-foreground">{n.reason}</span>
+                      )}
                     </li>
                   ))}
                 </ul>

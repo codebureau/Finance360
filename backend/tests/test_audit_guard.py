@@ -1105,7 +1105,7 @@ def _load_fixture_imports(s: Session, env: Env) -> None:
     for shipped in SHIPPED_IMPORT_PROFILES:
         import_profile_registry.register(shipped)
     try:
-        assert fixture_imports.load_fixture_imports(s, env.data_dir) == 1
+        assert fixture_imports.load_fixture_imports(s, env.data_dir) == 2
     finally:
         if registered_here:
             importers.unregister("column_file")

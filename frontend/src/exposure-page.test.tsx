@@ -115,9 +115,22 @@ const ROLLUP = {
     },
   ],
   not_analysed: [
-    { account_id: 9, name: "Savings", category_key: "cash", ownership: "sole", value: money(90000), reason: null },
-    { account_id: 10, name: "Loan", category_key: "loans_credit", ownership: "sole", value: money(-30000), reason: null },
-    { account_id: 11, name: "Unvalued", category_key: "cash", ownership: "sole", value: null, reason: "The Account has no value in the Position, so it is left out." },
+    {
+      account_id: 12,
+      name: "Joint investments",
+      category_key: "investments",
+      ownership: "joint",
+      value: money(5000),
+      reason: "No value can be built from Holdings on 2026-09-30. The cash Stream has no committed Import. The trade Stream's Coverage ends 2026-07-02, before 2026-09-30: it is stale.",
+      issues: [
+        { stream: "trade", kind: "stale", message: "The trade Stream's Coverage ends 2026-07-02, before 2026-09-30: it is stale.", link: "/imports" },
+        { stream: "cash", kind: "missing", message: "The cash Stream has no committed Import.", link: "/imports" },
+      ],
+      valuation_as_at: "2026-07-02",
+    },
+    { account_id: 9, name: "Savings", category_key: "cash", ownership: "sole", value: money(90000), reason: null, issues: [], valuation_as_at: null },
+    { account_id: 10, name: "Loan", category_key: "loans_credit", ownership: "sole", value: money(-30000), reason: null, issues: [], valuation_as_at: null },
+    { account_id: 11, name: "Unvalued", category_key: "cash", ownership: "sole", value: null, reason: "The Account has no value in the Position, so it is left out.", issues: [], valuation_as_at: null },
   ],
 };
 
@@ -253,4 +266,22 @@ test("the Dimension switcher asks the server for it and keeps the level in the U
   fireEvent.click(screen.getByRole("tab", { name: "Region" }));
   await waitFor(() => expect(calls.at(-1)?.searchParams.get("dimension")).toBe("region"));
   expect(router.state.location.search).toMatchObject({ level: "member", dimension: "region" });
+});
+
+test("a Not analysed Account with Stream issues shows each one's kind word, reason and link, missing before stale", async () => {
+  backend();
+  await renderAppAt("/exposure?asat=2026-09-30");
+  const group = within(await screen.findByRole("region", { name: "Investments" }));
+  const issues = within(group.getByRole("list", { name: "Joint investments Stream issues" }));
+  const rows = issues.getAllByRole("listitem");
+  expect(rows).toHaveLength(2);
+  expect(rows[0]).toHaveTextContent("Missing");
+  expect(rows[0]).toHaveTextContent("The cash Stream has no committed Import.");
+  expect(rows[1]).toHaveTextContent("Stale");
+  expect(rows[1]).toHaveTextContent("Coverage ends 2026-07-02, before 2026-09-30");
+  for (const row of rows) expect(within(row).getByRole("link", { name: "Add an Import" })).toHaveAttribute("href", "/imports");
+  const li = group.getByRole("list", { name: "Investments not analysed" }).querySelector("li");
+  expect(li).toHaveTextContent("Until then the Position uses its Valuation dated 2026-07-02.");
+  // Accounts with no Stream issue show no kind word
+  expect(within(screen.getByRole("region", { name: "Cash" })).queryByText("Missing")).not.toBeInTheDocument();
 });
