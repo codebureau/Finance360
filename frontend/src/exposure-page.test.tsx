@@ -15,6 +15,9 @@ const puts: Record<string, string | null>[] = [];
 beforeEach(() => {
   prefs = {};
   puts.length = 0;
+  gapState = GAP;
+  targetPuts.length = 0;
+  targetReply = null;
 });
 
 const aud = (amount: string, minor: number) => ({ amount, amount_minor: minor, currency: "AUD" });
@@ -46,6 +49,14 @@ const ROLLUP = {
   dimension_key: "asset_class",
   dimension_name: "Asset class",
   household: figures(HOUSEHOLD_LINES, 14001, 60000),
+  concentration: {
+    threshold_percent: "50",
+    threshold_is_default: false,
+    top: [
+      { key: "australian_shares", name: "Australian shares", amount: aud("85.00", 8500), percent: "60.71", above: true },
+      { key: "cash", name: "Cash", amount: aud("30.01", 3001), percent: "21.43", above: false },
+    ],
+  },
   position_net: money(74001),
   members: [
     {
@@ -135,9 +146,55 @@ const ROLLUP = {
 };
 
 const DIMENSIONS = [
-  { key: "asset_class", name: "Asset class", labels: [{ key: "other", name: "Other" }] },
+  {
+    key: "asset_class",
+    name: "Asset class",
+    labels: [
+      { key: "australian_shares", name: "Australian shares" },
+      { key: "cash", name: "Cash" },
+      { key: "other", name: "Other" },
+    ],
+  },
   { key: "region", name: "Region", labels: [{ key: "other", name: "Other" }] },
 ];
+
+// Invented: a target of 40% Australian shares and 60% Cash against the 115.01 compared (the part of
+// 140.01 analysed that has an asset class).
+const gapRow = (key: string, name: string, actual: number, pct: string, target: number, tpct: string, points: string) => ({
+  kind: "label",
+  key,
+  name,
+  actual: money(actual),
+  actual_percent: pct,
+  target_percent: tpct,
+  target: money(target),
+  gap: money(actual - target),
+  gap_points: points,
+});
+const GAP = {
+  as_at: "2026-09-30",
+  target_set: true,
+  analysed: money(14001),
+  compared: money(11501),
+  left_out_percent: "17.86",
+  rows: [
+    gapRow("australian_shares", "Australian shares", 8500, "60.71", 5600, "40", "20.71"),
+    gapRow("cash", "Cash", 3001, "21.43", 8401, "60", "-38.57"),
+    { kind: "no_profile", key: null, name: "No profile", actual: money(1500), actual_percent: "10.71", target_percent: null, target: null, gap: null, gap_points: null },
+  ],
+};
+const NO_GAP = {
+  as_at: "2026-09-30",
+  target_set: false,
+  analysed: money(14001),
+  compared: money(11501),
+  left_out_percent: "17.86",
+  rows: [],
+};
+const THRESHOLD = { percent: "25", is_default: true };
+let gapState: unknown = GAP;
+const targetPuts: unknown[] = [];
+let targetReply: { status: number; body: unknown } | null = null;
 
 function backend(rollup: unknown = ROLLUP) {
   accountsBackend([{ ...everyday, id: 7, name: "Joint investments" }]);
@@ -163,6 +220,19 @@ function backend(rollup: unknown = ROLLUP) {
         return json(rollup);
       }
       if (url.pathname === "/api/exposure/vocabulary") return json(DIMENSIONS);
+      if (url.pathname === "/api/look-through/gap") return json(gapState);
+      if (url.pathname === "/api/target-allocation") {
+        if (request.method === "PUT") {
+          targetPuts.push(await request.json());
+          if (targetReply) return json(targetReply.body, targetReply.status);
+          gapState = NO_GAP;
+        }
+        return json({ dimension_key: "asset_class", weights: [{ label_key: "australian_shares", percent: "40" }], threshold: THRESHOLD });
+      }
+      if (url.pathname === "/api/concentration-threshold") {
+        targetPuts.push(await request.json());
+        return json({ percent: "40", is_default: false });
+      }
       return inner(request);
     }),
   );
@@ -186,7 +256,8 @@ test("the Exposure screen is in the sidebar and leads with a headline and a Hous
   expect(calls.at(-1)?.searchParams.has("on")).toBe(false);
   // the figures are behind a disclosure and end in the Household total, the Position's figure
   expect(content.queryByRole("table", { name: "Exposure figures by Household" })).not.toBeInTheDocument();
-  fireEvent.click(content.getByRole("button", { name: "Show figures" }));
+  const household = within(content.getByRole("region", { name: "Household exposure by asset class" }));
+  fireEvent.click(household.getByRole("button", { name: "Show figures" }));
   const table = within(await content.findByRole("table", { name: "Exposure figures by Household" }));
   expect(table.getByText("85.00")).toBeInTheDocument();
   expect(table.getByText("Not analysed").closest("tr")).toHaveTextContent("600.00");
@@ -284,4 +355,97 @@ test("a Not analysed Account with Stream issues shows each one's kind word, reas
   expect(li).toHaveTextContent("Until then the Position uses its Valuation dated 2026-07-02.");
   // Accounts with no Stream issue show no kind word
   expect(within(screen.getByRole("region", { name: "Cash" })).queryByText("Missing")).not.toBeInTheDocument();
+});
+
+
+test("the top exposures lead with a headline and a chart, call out what is above the line, and keep the figures behind a disclosure", async () => {
+  backend();
+  await renderAppAt("/exposure");
+  const card = within(await screen.findByRole("region", { name: "Top exposures by asset class" }));
+  expect(card.getByText("Australian shares is above your 50% line, at 60.71% of the analysed value.")).toBeInTheDocument();
+  expect(await card.findByRole("img", { name: /Bar chart\..*The largest asset class exposures/ })).toBeInTheDocument();
+  const flagged = within(card.getByRole("list", { name: "Above the concentration line" }));
+  expect(flagged.getAllByRole("listitem")).toHaveLength(1);
+  expect(flagged.getByText("Australian shares 60.71% is above 50%")).toBeInTheDocument();
+  expect(card.queryByRole("table")).not.toBeInTheDocument();
+  fireEvent.click(card.getByRole("button", { name: "Show figures" }));
+  const table = within(await card.findByRole("table", { name: "Top exposures by asset class" }));
+  expect(table.getByText("Cash").closest("tr")).toHaveTextContent("21.43%");
+  expect(table.getByText("Cash").closest("tr")).not.toHaveTextContent("Above");
+  expect(table.getByText("Australian shares").closest("tr")).toHaveTextContent("Above 50%");
+});
+
+test("the threshold is changed in a dialog and sent as the typed percent", async () => {
+  backend();
+  await renderAppAt("/exposure");
+  fireEvent.click(await screen.findByRole("button", { name: "Change the line (50%)" }));
+  const form = within(await screen.findByRole("form", { name: "Concentration line" }));
+  fireEvent.change(form.getByLabelText(/Highlight above/), { target: { value: "40" } });
+  fireEvent.click(form.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(targetPuts).toEqual([{ percent: "40" }]));
+});
+
+test("the target card leads with the furthest gap and a chart, with the gap in points and money behind Show figures", async () => {
+  backend();
+  await renderAppAt("/exposure");
+  const card = within(await screen.findByRole("region", { name: "Asset mix against your target" }));
+  expect(
+    await card.findByText("Cash is 38.57 points below your target (54.00), the furthest of any asset class."),
+  ).toBeInTheDocument();
+  expect(card.getByRole("img", { name: /Bar chart of Actual and Target for Australian shares, Cash\./ })).toBeInTheDocument();
+  // value with no asset class is named as left out, not counted against the target
+  expect(card.getByText(/17\.86% of the analysed value has no asset class/)).toBeInTheDocument();
+  expect(card.queryByRole("table")).not.toBeInTheDocument();
+  fireEvent.click(card.getByRole("button", { name: "Show figures" }));
+  const table = within(await card.findByRole("table", { name: "Asset mix against your target" }));
+  const shares = table.getByText("Australian shares").closest("tr")!;
+  expect(shares).toHaveTextContent("+20.71 pts");
+  expect(shares).toHaveTextContent("29.00");
+  expect(table.getByText("Cash").closest("tr")).toHaveTextContent("-38.57 pts");
+  expect(table.getByText("Cash").closest("tr")).toHaveTextContent("-54.00");
+  // a line with no target is listed with its value and no gap
+  expect(table.getByText("No profile").closest("tr")).toHaveTextContent("No target");
+  expect(table.getByText("Compared (has an asset class)").closest("tr")).toHaveTextContent("115.01");
+});
+
+test("with no target the card says so, offers to set one, and shows nothing else", async () => {
+  gapState = NO_GAP;
+  backend();
+  await renderAppAt("/exposure");
+  const card = within(await screen.findByRole("region", { name: "Asset mix against your target" }));
+  expect(await card.findByText(/No target allocation is set/)).toBeInTheDocument();
+  expect(card.getByRole("button", { name: "Set a target allocation" })).toBeInTheDocument();
+  expect(card.queryByRole("img")).not.toBeInTheDocument();
+  expect(card.queryByRole("button", { name: "Show figures" })).not.toBeInTheDocument();
+});
+
+test("the target form shows the running total, sends every typed percent, and shows the server's rejection", async () => {
+  backend();
+  await renderAppAt("/exposure");
+  fireEvent.click(await screen.findByRole("button", { name: "Change target" }));
+  const form = within(await screen.findByRole("form", { name: "Target allocation" }));
+  expect(form.getByLabelText("Australian shares (%)")).toHaveValue("40");
+  expect(form.getByText("Total 40%: 60% still to give.")).toBeInTheDocument();
+  fireEvent.change(form.getByLabelText("Cash (%)"), { target: { value: "59.5" } });
+  expect(form.getByText("Total 99.5%: 0.5% still to give.")).toBeInTheDocument();
+  targetReply = {
+    status: 422,
+    body: { errors: [{ field: "weights", message: "The target totals 99.5%, 0.5% short of 100%. It must total exactly 100%." }] },
+  };
+  fireEvent.click(form.getByRole("button", { name: "Save target" }));
+  expect(await form.findByText(/0.5% short of 100%/)).toBeInTheDocument();
+  expect(targetPuts).toEqual([
+    {
+      weights: [
+        { label_key: "australian_shares", percent: "40" },
+        { label_key: "cash", percent: "59.5" },
+        { label_key: "other", percent: "" },
+      ],
+    },
+  ]);
+  targetReply = null;
+  fireEvent.change(form.getByLabelText("Cash (%)"), { target: { value: "60" } });
+  expect(form.getByText("Total 100%.")).toBeInTheDocument();
+  fireEvent.click(form.getByRole("button", { name: "Save target" }));
+  await waitFor(() => expect(screen.queryByRole("form", { name: "Target allocation" })).not.toBeInTheDocument());
 });

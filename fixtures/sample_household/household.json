@@ -819,6 +819,15 @@
   "rule_figures": [
     { "key": "tax.car.rate_per_km", "fy": 2027, "value": "0.95", "quote": "INVENTED for the sample household, not the official rate: the cents per kilometre rate is 95 cents.", "page_url": "https://example.com/invented-car-rate", "retrieved_on": "2026-10-01" }
   ],
+  "target_allocation": {
+    "australian_shares": "25",
+    "international_shares": "30",
+    "property": "10",
+    "infrastructure": "5",
+    "fixed_income": "20",
+    "cash": "5",
+    "alternatives": "5"
+  },
   "assumptions": {
     "defaults": [
       { "key": "annual_saving", "scope_type": "household", "value": "20000.00" },

@@ -686,6 +686,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/concentration-threshold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Concentration Threshold
+         * @description Set the share above which one exposure is highlighted; blank resets it to the default.
+         */
+        put: operations["setConcentrationThreshold"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/document-profiles": {
         parameters: {
             query?: never;
@@ -1852,6 +1872,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/look-through/gap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Target Gap
+         * @description The Household's asset-class mix on a date against its target: actual minus target per asset
+         *     class, in percentage points and in Money, exactly. With no target the view says so and holds
+         *     nothing else. ``on`` defaults as the roll-up's does.
+         */
+        get: operations["getTargetGap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notices": {
         parameters: {
             query?: never;
@@ -2412,6 +2454,32 @@ export interface paths {
         /** List Tags */
         get: operations["listTags"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/target-allocation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Target Allocation
+         * @description The Household's target allocation by asset class (empty when none is set) and its
+         *     concentration threshold.
+         */
+        get: operations["getTargetAllocation"];
+        /**
+         * Set Target Allocation
+         * @description Replace the target as a whole, audited. It must total exactly 100% (no tolerance: it is
+         *     typed, not published); a blank or zero entry is none, and an empty set clears the target.
+         */
+        put: operations["setTargetAllocation"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4054,6 +4122,24 @@ export interface components {
              */
             spending_differs: boolean;
         };
+        /** ConcentrationOut */
+        ConcentrationOut: {
+            /**
+             * Threshold Is Default
+             * @description The Household has not set its own threshold.
+             */
+            threshold_is_default: boolean;
+            /**
+             * Threshold Percent
+             * @description The share of the analysed value that is highlighted above.
+             */
+            threshold_percent: string;
+            /**
+             * Top
+             * @description The Household's largest exposures in this Dimension, largest first. Labels only: No profile, Not classified and Unallocated are not exposures.
+             */
+            top: components["schemas"]["ExposureOut"][];
+        };
         /** ConfirmPageIn */
         ConfirmPageIn: {
             /**
@@ -4455,6 +4541,24 @@ export interface components {
             /** Errors */
             errors: components["schemas"]["FieldErrorOut"][];
         };
+        /** ExposureOut */
+        ExposureOut: {
+            /**
+             * Above
+             * @description Strictly above the concentration threshold (decided in integers).
+             */
+            above: boolean;
+            amount: components["schemas"]["MoneyOut"];
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * Percent
+             * @description Of the analysed value, two decimal places; display only.
+             */
+            percent: string | null;
+        };
         /**
          * FactOut
          * @description One effective fact. ``source`` is ``entered`` or ``default``; ``label`` is its wording.
@@ -4768,6 +4872,64 @@ export interface components {
             superseded_by_id: number | null;
             /** To Ccy */
             to_ccy: string;
+        };
+        /** GapOut */
+        GapOut: {
+            /** @description The analysed value; the explicit lines are shares of it. */
+            analysed: components["schemas"]["MoneyOut"];
+            /**
+             * As At
+             * Format: date
+             */
+            as_at: string;
+            /** @description The part of the analysed value with an asset class. The actual mix and the target are shares of it, so value with no profile does not pull every class below target. */
+            compared: components["schemas"]["MoneyOut"];
+            /**
+             * Left Out Percent
+             * @description The analysed value not compared (no profile, not classified, unallocated), as a percent of the analysed value, two decimal places; null when nothing is analysed.
+             */
+            left_out_percent: string | null;
+            /**
+             * Rows
+             * @description Each asset class with value or a target, then the explicit lines (No profile, Not classified, Unallocated), which have no target. Empty when no target is set or nothing is analysed.
+             */
+            rows: components["schemas"]["GapRowOut"][];
+            /**
+             * Target Set
+             * @description False: nothing else is shown.
+             */
+            target_set: boolean;
+        };
+        /** GapRowOut */
+        GapRowOut: {
+            actual: components["schemas"]["MoneyOut"];
+            /**
+             * Actual Percent
+             * @description Two decimal places, display only: an asset class's share of the compared value; an explicit line's share of the analysed value.
+             */
+            actual_percent: string | null;
+            /** @description Actual minus target, exactly. */
+            gap: components["schemas"]["MoneyOut"] | null;
+            /**
+             * Gap Points
+             * @description The gap in percentage points, signed, two decimal places; display only.
+             */
+            gap_points: string | null;
+            /** Key */
+            key: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "label" | "no_profile" | "not_classified" | "unallocated";
+            /** Name */
+            name: string;
+            target: components["schemas"]["MoneyOut"] | null;
+            /**
+             * Target Percent
+             * @description Null on a line that has no target.
+             */
+            target_percent: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -7857,6 +8019,7 @@ export interface components {
             as_at: string;
             /** Categories */
             categories: components["schemas"]["RollupCategoryOut"][];
+            concentration: components["schemas"]["ConcentrationOut"];
             /** Dimension Key */
             dimension_key: string;
             /** Dimension Name */
@@ -8808,6 +8971,25 @@ export interface components {
              */
             status: string;
         };
+        /** TargetAllocationIn */
+        TargetAllocationIn: {
+            /**
+             * Weights
+             * @description The whole target. It must total exactly 100%; an empty set clears it.
+             */
+            weights: components["schemas"]["TargetWeightIn"][];
+        };
+        /** TargetAllocationOut */
+        TargetAllocationOut: {
+            /** Dimension Key */
+            dimension_key: string;
+            threshold: components["schemas"]["ThresholdOut"];
+            /**
+             * Weights
+             * @description The target, in the Dimension's order; empty when none is set.
+             */
+            weights: components["schemas"]["TargetWeightOut"][];
+        };
         /** TargetResultOut */
         TargetResultOut: {
             /** Added */
@@ -8831,6 +9013,27 @@ export interface components {
              * @description An Instrument name or a currency code.
              */
             target: string;
+        };
+        /** TargetWeightIn */
+        TargetWeightIn: {
+            /** Label Key */
+            label_key: string;
+            /**
+             * Percent
+             * @description Percent, at most 4 decimal places; blank is none.
+             * @default
+             */
+            percent: string;
+        };
+        /** TargetWeightOut */
+        TargetWeightOut: {
+            /** Label Key */
+            label_key: string;
+            /**
+             * Percent
+             * @description Exact percent string, e.g. 62.5.
+             */
+            percent: string;
         };
         /** TaxAppliedOverrideOut */
         TaxAppliedOverrideOut: {
@@ -10571,6 +10774,28 @@ export interface components {
             origin: string;
             /** Overrides */
             overrides: components["schemas"]["TaxOverrideOut"][];
+        };
+        /** ThresholdIn */
+        ThresholdIn: {
+            /**
+             * Percent
+             * @description Percent above 0 and up to 100; blank resets to the default.
+             * @default
+             */
+            percent: string;
+        };
+        /** ThresholdOut */
+        ThresholdOut: {
+            /**
+             * Is Default
+             * @description The Household has not set its own: this is the default.
+             */
+            is_default: boolean;
+            /**
+             * Percent
+             * @description The share of the analysed value above which one exposure is highlighted.
+             */
+            percent: string;
         };
         /** TotpBeginOut */
         TotpBeginOut: {
@@ -12902,6 +13127,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogueOut"];
+                };
+            };
+        };
+    };
+    setConcentrationThreshold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThresholdIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThresholdOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };
@@ -16434,6 +16710,55 @@ export interface operations {
             };
         };
     };
+    getTargetGap: {
+        parameters: {
+            query?: {
+                on?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GapOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listNotices: {
         parameters: {
             query?: {
@@ -18018,6 +18343,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": string[];
+                };
+            };
+        };
+    };
+    getTargetAllocation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetAllocationOut"];
+                };
+            };
+        };
+    };
+    setTargetAllocation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TargetAllocationIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetAllocationOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

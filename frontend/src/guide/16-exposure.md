@@ -27,8 +27,18 @@ Open an Account from the figures or the Not analysed list. Its page shows its lo
 ## Where a profile comes from
 Each fund's exposure profile is entered on its Instrument's page: typed from the fund's factsheet, or filled from the factsheet PDF (choose it on the form and check what was read; see [Accounts and imports](/guide/accounts-and-imports)). The profile says where it came from: **manual** for what you typed, **document** for weights read from a factsheet and confirmed by you. The PDF is kept in the [Library](/guide/library), linked to that profile. This screen only adds profiles up and never changes them.
 
+## The largest exposures
+Below the Household card, **Top exposures** ranks the five largest parts of the Dimension you chose, as bars in each part's own colour. The sentence says whether any is above your **concentration line**, a share of the analysed value (25% unless you change it with **Change the line**, which applies to every Dimension). Anything above the line is named beside the chart and marked in the figures. Only parts with a label count: No profile, Not classified and Unallocated are not exposures, so they are never ranked. A share exactly on the line is not above it.
+
+## Your target allocation
+The last card, **Asset mix against your target**, compares the actual asset-class mix with the mix you want. It is optional, and entered once for the whole Household: choose **Set a target allocation** (later **Change target**), type a percentage for each asset class, and save. The total must be exactly 100% (the form shows what is still to give as you type; there is no allowance for rounding, because you type it yourself). Leave every box blank to remove it. With no target the card says so and shows nothing else.
+- **A sentence and a chart.** The sentence names the asset class furthest from its target ("Shares are 8 points above your target"), and the chart sets each class's actual value beside its target value.
+- **Only value with an asset class is compared.** Value with no profile, not classified or unallocated has no asset class, so it cannot be above or below a target. The mix and the target are shares of the rest (the **compared** value), and the card says how much was left out ("18% of the analysed value has no asset class ... so it is not compared"). Without this, a holding with no profile would make every asset class look below its target.
+- **Show figures** gives each asset class's actual and target as a percentage and an amount, and the gap: **actual minus target**, in percentage points and in dollars, so a plus means you hold more than you want. The target amount is the compared value split by your percentages to the cent, so the gaps add up exactly. A **Compared** line totals them; No profile and Unallocated follow with their value and no target, and the **Analysed** line totals everything.
+- The comparison covers the analysed part only (not the Not analysed Accounts), and it follows the same date as the rest of the screen. A target does not change the [projection](/guide/projection). Changes to it are kept in the Audit trail.
+
 ## Ignore at first
 The Category and Account levels and the Dimensions other than asset class. The Household card and the Member level are enough to start.
 
 ## Coming later
-How the mix compares with a target, the largest single exposures, and history over time.
+History over time, targets for other Dimensions or for a Member, and suggestions for rebalancing.

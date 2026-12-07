@@ -98,6 +98,11 @@ them through the service layer on first run, so audit and validation apply:
   without a profile, so it shows no No profile line.
   Alex's Sample Super Fund Account is the other analysed Account (from its Super statement); every other Account is Not
   analysed on the Exposure screen. A fixture that changes this needs `review --reset`.
+  The top-level `target_allocation` (#88; an invented Household target by asset class: Australian shares 25%,
+  International shares 30%, Property 10%, Infrastructure 5%, Fixed income 20%, Cash 5%, Alternatives 5%, which total
+  exactly 100%) is read by `finance360.capabilities.lookthrough.target.load_fixture_target` only while no target
+  is set, through `set_target`, audited with source `fixture`. It gives the Exposure screen's "Against your target"
+  card something to compare. The concentration threshold is left unset, so the default (25%) shows.
   The top-level `income_streams` (an invented salary for each Member: Alex 120,000.00 gross and
   91,000.00 take-home, Jordan 85,000.00 gross and 66,000.00 take-home; both end at the owner's
   retirement) are read by

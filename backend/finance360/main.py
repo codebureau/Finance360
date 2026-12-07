@@ -44,6 +44,7 @@ from finance360.api import (
     rule_figures,
     scenarios,
     super_statements,
+    target_allocation,
     tax,
     tax_estimates,
     tax_lodged_results,
@@ -82,6 +83,7 @@ from finance360.capabilities.library import profile_lifecycle as library_profile
 from finance360.capabilities.library import registry as link_kinds
 from finance360.capabilities.library import service as library_service
 from finance360.capabilities.lookthrough import option_links as lookthrough_option_links
+from finance360.capabilities.lookthrough import target as lookthrough_target
 from finance360.capabilities.position import accounts as position_accounts
 from finance360.capabilities.position import derived as position_derived
 from finance360.capabilities.position import due as position_due
@@ -316,6 +318,7 @@ def create_app(
                     session, settings.data_dir
                 )
                 lookthrough_option_links.load_fixture_option_links(session, settings.data_dir)
+                lookthrough_target.load_fixture_target(session, settings.data_dir)
                 rulepack_store.load_fixture_rule_figures(
                     session, settings.data_dir, today=household_today(session)
                 )
@@ -434,6 +437,7 @@ def create_app(
     app.include_router(prices.router, dependencies=signed_in)
     app.include_router(exposure_profiles.router, dependencies=signed_in)
     app.include_router(look_through.router, dependencies=signed_in)
+    app.include_router(target_allocation.router, dependencies=signed_in)
     app.include_router(fetch.router, dependencies=signed_in)
     app.include_router(imports.router, dependencies=signed_in)
     app.include_router(transactions.router, dependencies=signed_in)
