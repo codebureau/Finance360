@@ -38,6 +38,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { PageHeader } from "@/components/ui/page-header";
+import { cn } from "@/lib/utils";
 import { closeAccount, fetchAccount, type Account } from "@/lib/accounts";
 import { fetchCatalogue } from "@/lib/catalogue";
 import { ACCOUNT_KIND, SUPER_ACCOUNT_TYPE } from "@/lib/super-statements";
@@ -317,7 +318,11 @@ function AccountDetail({
           to="/audit"
           search={{ account_id: account.id }}
           // Long Account names must wrap, not push the page wider than a phone (390px).
-          className={`${buttonVariants({ variant: "link" })} h-auto max-w-full whitespace-normal break-words px-0 text-left`}
+          // cn() so whitespace-normal replaces the button base's whitespace-nowrap.
+          className={cn(
+            buttonVariants({ variant: "link" }),
+            "h-auto max-w-full whitespace-normal break-words px-0 text-left",
+          )}
         >
           View audit trail for {account.name}
         </Link>
