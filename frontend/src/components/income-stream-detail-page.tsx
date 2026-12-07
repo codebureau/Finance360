@@ -28,6 +28,7 @@ import {
 import { Money } from "@/components/ui/money";
 import { PageHeader } from "@/components/ui/page-header";
 import { CATEGORY_LABEL } from "@/lib/projection";
+import { cn } from "@/lib/utils";
 import {
   deleteIncomeStream,
   endText,
@@ -172,7 +173,11 @@ function StreamDetail({ stream }: { stream: IncomeStream }) {
         <Link
           to="/audit"
           search={{ entity_type: "income_stream", entity_id: stream.id }}
-          className={`${buttonVariants({ variant: "link" })} h-auto max-w-full px-0 text-left whitespace-normal`}
+          // cn() so whitespace-normal replaces the button base's whitespace-nowrap (#164).
+          className={cn(
+            buttonVariants({ variant: "link" }),
+            "h-auto max-w-full whitespace-normal break-words px-0 text-left",
+          )}
         >
           View audit trail for {stream.name}
         </Link>

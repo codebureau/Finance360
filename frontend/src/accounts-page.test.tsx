@@ -81,6 +81,10 @@ test("the detail page loads by deep link with details, Valuations, identifiers a
     "href",
     "/audit?account_id=11",
   );
+  // A long name must wrap at 390px: the button base's nowrap must be replaced, not sit beside it (#164).
+  const auditLink = screen.getByRole("link", { name: /View audit trail for Joint savings/ });
+  expect(auditLink).toHaveClass("whitespace-normal");
+  expect(auditLink).not.toHaveClass("whitespace-nowrap");
   // No inline edit form and no bare Close button on the page.
   expect(screen.queryByRole("form")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /^Close/ })).not.toBeInTheDocument();
