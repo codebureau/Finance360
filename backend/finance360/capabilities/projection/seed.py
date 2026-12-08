@@ -24,6 +24,23 @@ Categories, so the numbers are derived, then rounded to 0.5 percentage points:
 Real wage growth is 0% (``real_wage_growth``, added in seed version 2): pay keeps pace with
 inflation, in the real terms the engine works in. Illustrative, like every row here.
 
+Asset-class returns (``asset_class_return``, added in seed version 3, ADR-0030 s10) follow the
+same principle (Likely the median, Best and Worst about the 90th and 10th percentile) from a cited
+public source: the Vanguard Index Chart 2023 (Vanguard Australia's annual chart of 30 years of
+index returns, to 30 June 2023), as tabulated in Graham Hand's Firstlinks article of 16 August
+2023 (firstlinks.com.au/30-year-chart-pointer-retirement-outcomes). Annualised, nominal, before
+costs and tax, income reinvested: Australian shares 9.2%, International shares 7.5%, Australian
+listed property 7.3%, Australian bonds 5.5%, cash 4.2%. Likely is each rounded to 0.5 points
+(9.0, 7.5, 7.5, 5.5, 4.0; Fixed income is the bond figure, Property the listed-property figure).
+The spread is the same normal approximation as above, N = 25 years, with illustrative volatility
+of 16% for Australian shares, 15% for International shares, 18% for Property, 5% for Fixed income
+and 1.5% for Cash: about +/-4.1, 3.8, 4.6, 1.3 and 0.4 points, rounded to +/-4.0, 4.0, 4.5, 1.5
+and 0.5. The chart's years differ from the Category figures above (20 years against 30), which a
+maintainer may wish to align. Infrastructure, Alternatives and Other have no figure in that
+source, so no value is seeded: a Member's money in them takes its Category's return, and the run
+says so. The figures are as tabulated by Firstlinks; they were not re-read against Vanguard's own
+PDF.
+
 Seeding is idempotent: it runs only when ``assumption_seed_version`` in ``meta`` is below
 ``ASSUMPTION_SEED_VERSION``, then inserts only the rows that are missing **and were added after the
 stored version**, so an edit, a deliberately removed default or a removed override survives every
@@ -42,11 +59,12 @@ from finance360.capabilities.projection.scenarios import store_value
 from finance360.core.models.catalogue import Meta
 from finance360.core.models.scenario import Assumption, Scenario
 
-ASSUMPTION_SEED_VERSION = 2
+ASSUMPTION_SEED_VERSION = 3
 SEED_VERSION_KEY = "assumption_seed_version"
 
 HH = assumptions.HOUSEHOLD
 CAT = assumptions.CATEGORY
+AC = assumptions.ASSET_CLASS
 
 #: (key, scope_type, scope_ref, percent / whole number / amount text)
 SeedRow = tuple[str, str, str, str]
@@ -59,11 +77,23 @@ HOUSEHOLD_DEFAULTS: tuple[SeedRow, ...] = (
     ("return_rate", CAT, "overseas_pensions", "6"),
     ("horizon_age", HH, "", "95"),
     ("real_wage_growth", HH, "", "0"),
+    ("asset_class_return", AC, "australian_shares", "9"),
+    ("asset_class_return", AC, "international_shares", "7.5"),
+    ("asset_class_return", AC, "property", "7.5"),
+    ("asset_class_return", AC, "fixed_income", "5.5"),
+    ("asset_class_return", AC, "cash", "4"),
 )
 
 #: The seed version that first wrote a row, where it is later than 1. A database already seeded at
 #: an earlier version gets only the rows newer than it, so nothing the household removed returns.
-SEEDED_IN: dict[tuple[str, str, str], int] = {("real_wage_growth", HH, ""): 2}
+SEEDED_IN: dict[tuple[str, str, str], int] = {
+    ("real_wage_growth", HH, ""): 2,
+    ("asset_class_return", AC, "australian_shares"): 3,
+    ("asset_class_return", AC, "international_shares"): 3,
+    ("asset_class_return", AC, "property"): 3,
+    ("asset_class_return", AC, "fixed_income"): 3,
+    ("asset_class_return", AC, "cash"): 3,
+}
 
 
 def _since(seed: SeedRow) -> int:
@@ -80,6 +110,11 @@ SCENARIOS: tuple[tuple[str, str, tuple[SeedRow, ...]], ...] = (
             ("return_rate", CAT, "investments", "10.5"),
             ("return_rate", CAT, "superannuation", "10.5"),
             ("return_rate", CAT, "overseas_pensions", "9"),
+            ("asset_class_return", AC, "australian_shares", "13"),
+            ("asset_class_return", AC, "international_shares", "11.5"),
+            ("asset_class_return", AC, "property", "12"),
+            ("asset_class_return", AC, "fixed_income", "7"),
+            ("asset_class_return", AC, "cash", "4.5"),
         ),
     ),
     ("likely", "Likely", ()),
@@ -92,6 +127,11 @@ SCENARIOS: tuple[tuple[str, str, tuple[SeedRow, ...]], ...] = (
             ("return_rate", CAT, "investments", "3.5"),
             ("return_rate", CAT, "superannuation", "3.5"),
             ("return_rate", CAT, "overseas_pensions", "3"),
+            ("asset_class_return", AC, "australian_shares", "5"),
+            ("asset_class_return", AC, "international_shares", "3.5"),
+            ("asset_class_return", AC, "property", "3"),
+            ("asset_class_return", AC, "fixed_income", "4"),
+            ("asset_class_return", AC, "cash", "3.5"),
         ),
     ),
 )

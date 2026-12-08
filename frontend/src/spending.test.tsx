@@ -61,6 +61,7 @@ const projection = (id: number): ScenarioProjection => ({
   income: null,
   tax: null,
   age_pension: null,
+  returns: null,
   spending:
     id === 3
       ? {

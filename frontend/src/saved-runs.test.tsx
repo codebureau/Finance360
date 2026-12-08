@@ -122,6 +122,7 @@ const saved = (run: RunHeader): SavedRun => ({
   income: null,
   tax: null,
   age_pension: null,
+  returns: null,
   spending: run.rule_pack_version === null ? null : phases(),
   rows: [
     {

@@ -16,7 +16,50 @@ from fastapi.testclient import TestClient as _TestClient
 
 from finance360.api.deps import current_principal
 from finance360.capabilities.auth.types import Principal, Role
+from finance360.capabilities.projection.input import Line, RateSpan
 from finance360.capabilities.reference.providers import FxFetch, PriceSeries
+from finance360.core.rate import Rate
+
+#: The horizon ``flat`` gives a return before the test says how many years it runs (``fit_lines``).
+FLAT_YEARS = 1_000
+
+
+def flat(rate: Rate) -> tuple[RateSpan, ...]:
+    """A line's return as one rate for every year, for a test that fixes the horizon afterwards:
+    ``fit_lines`` re-spans it over the input's years."""
+    return (RateSpan(0, FLAT_YEARS, rate),)
+
+
+def fit_lines(lines: Sequence[Line], years: int) -> tuple[Line, ...]:
+    """The lines with each ``flat`` return cut to ``years``; any other return is left as it is."""
+    fitted: list[Line] = []
+    for line in lines:
+        if len(line.returns) == 1 and line.returns[0].until_year == FLAT_YEARS:
+            line = Line(
+                line.member_id,
+                line.category_key,
+                line.start,
+                (RateSpan(0, years, line.returns[0].rate),),
+                line.accessible_from_year,
+            )
+        fitted.append(line)
+    return tuple(fitted)
+
+
+def as_input_v3(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """A current input payload as a version 3 one held it: each line has one ``return_rate``, not
+    year spans (every line of the payload must have a single span)."""
+    old = dict(payload)
+    lines: list[dict[str, Any]] = []
+    for line in payload["lines"]:
+        (span,) = line["returns"]
+        lines.append(
+            {k: v for k, v in line.items() if k != "returns"} | {"return_rate": span["rate"]}
+        )
+    old["lines"] = lines
+    old["input_version"] = 3
+    return old
+
 
 OWNER = Principal(login_id=1, role=Role.OWNER)
 #: What the origin check expects from a browser talking to the tests' host. ``localhost`` is on

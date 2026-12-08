@@ -33,6 +33,7 @@ from finance360.capabilities.projection.input import (
 )
 from finance360.core.money import Money, parse_amount
 from finance360.core.rate import Rate
+from support import as_input_v3, fit_lines, flat
 
 AUD = "AUD"
 AS_AT = date(2026, 1, 1)
@@ -110,7 +111,7 @@ def make(
         members=tuple(members or [MemberRef(1, date(1960, 1, 1))]),
         years=years,
         inflation=Rate(inflation),
-        lines=tuple(lines),
+        lines=fit_lines(lines, years),
         inflows=tuple(inflows or []),
         outflows=tuple(outflows or []),
         drawdown_order=ORDER,
@@ -119,7 +120,7 @@ def make(
 
 
 def single_lines(cash: int, *, rate: int = 0) -> list[Line]:
-    return [Line(1, "cash", minor(cash), Rate(rate), 0)]
+    return [Line(1, "cash", minor(cash), flat(Rate(rate)), 0)]
 
 
 def paid_to(result: ProjectionResult, t: int, member_id: int) -> int:
@@ -283,11 +284,11 @@ TWO = [MemberRef(1, date(1960, 1, 1)), MemberRef(2, date(1962, 1, 1))]
 
 def couple_lines() -> list[Line]:
     return [
-        Line(1, "cash", minor(10_000_000), Rate(0), 0),
-        Line(2, "cash", minor(0), Rate(0), 0),
-        Line(1, "superannuation", minor(30_000_000), Rate(0), 0),
-        Line(2, "superannuation", minor(20_000_000), Rate(0), 0),
-        Line(1, "overseas_pensions", minor(5_000_000), Rate(0), 0),
+        Line(1, "cash", minor(10_000_000), flat(Rate(0)), 0),
+        Line(2, "cash", minor(0), flat(Rate(0)), 0),
+        Line(1, "superannuation", minor(30_000_000), flat(Rate(0)), 0),
+        Line(2, "superannuation", minor(20_000_000), flat(Rate(0)), 0),
+        Line(1, "overseas_pensions", minor(5_000_000), flat(Rate(0)), 0),
     ]
 
 
@@ -320,7 +321,7 @@ def test_super_counts_from_its_owners_own_age_pension_age_year() -> None:
 def test_one_eligible_partner_is_paid_half_the_couple_total_and_both_split_it() -> None:
     # Couple, no assets: the full couple maximum 47,964.80. One eligible partner: half, 23,982.40,
     # credited to that Member only. Both eligible: 23,982.40 each.
-    lines = [Line(1, "cash", ZERO, Rate(0), 0), Line(2, "cash", ZERO, Rate(0), 0)]
+    lines = [Line(1, "cash", ZERO, flat(Rate(0)), 0), Line(2, "cash", ZERO, flat(Rate(0)), 0)]
     one = project(
         make(
             lines=lines,
@@ -343,7 +344,10 @@ def test_an_odd_cent_is_never_lost_between_a_couple() -> None:
     odd = pension_input(years=1, members=[(1, 0), (2, 0)], couple=True, other_income=1_100_002)
     result = project(
         make(
-            lines=[Line(1, "cash", ZERO, Rate(0), 0), Line(2, "cash", ZERO, Rate(0), 0)],
+            lines=[
+                Line(1, "cash", ZERO, flat(Rate(0)), 0),
+                Line(2, "cash", ZERO, flat(Rate(0)), 0),
+            ],
             years=1,
             members=TWO,
             pension=odd,
@@ -367,7 +371,7 @@ def test_a_stale_pension_input_is_rejected() -> None:
         replace(base, age_pension=replace(good, spans=(AgePensionSpan(1, P),)))
     with pytest.raises(InputError, match="cash line"):
         make(
-            lines=[Line(1, "investments", ZERO, Rate(0), 0)],
+            lines=[Line(1, "investments", ZERO, flat(Rate(0)), 0)],
             years=2,
             pension=good,
         )
@@ -410,8 +414,8 @@ def single_run(cash: int, extra: int, property_: int, income_: int) -> Projectio
     return project(
         make(
             lines=[
-                Line(1, "cash", minor(cash), Rate(0), 0),
-                Line(1, "investments", minor(extra), Rate(0), 0),
+                Line(1, "cash", minor(cash), flat(Rate(0)), 0),
+                Line(1, "investments", minor(extra), flat(Rate(0)), 0),
             ],
             years=1,
             pension=pension_input(
@@ -476,7 +480,7 @@ def test_no_negative_holdings_and_every_identity_holds_with_a_pension(
     income_: int,
 ) -> None:
     lines = [
-        Line(m, key, minor(amount), Rate(rate), 0)
+        Line(m, key, minor(amount), flat(Rate(rate)), 0)
         for m, shares in ((1, (cash, invest, super_)), (2, (invest, cash, super_)))
         for key, amount in zip(("cash", "investments", "superannuation"), shares, strict=True)
     ]
@@ -516,10 +520,10 @@ def test_no_negative_holdings_and_every_identity_holds_with_a_pension(
 @given(cash=amounts, eligible=st.integers(0, 4))
 def test_the_pension_changes_only_the_cash_lines_it_is_paid_into(cash: int, eligible: int) -> None:
     lines = [
-        Line(1, "cash", minor(cash), Rate(20_000), 0),
-        Line(2, "cash", ZERO, Rate(20_000), 0),
-        Line(1, "superannuation", minor(5_000_000), Rate(50_000), 0),
-        Line(2, "superannuation", minor(7_000_000), Rate(50_000), 0),
+        Line(1, "cash", minor(cash), flat(Rate(20_000)), 0),
+        Line(2, "cash", ZERO, flat(Rate(20_000)), 0),
+        Line(1, "superannuation", minor(5_000_000), flat(Rate(50_000)), 0),
+        Line(2, "superannuation", minor(7_000_000), flat(Rate(50_000)), 0),
     ]
     with_pension = project(
         make(
@@ -573,7 +577,7 @@ def test_an_input_saved_before_the_pension_upcasts_to_the_same_input_and_result(
         pension=None,
         outflows=[Outflow(minor(400_000), 1, None)],
     )
-    current = pinput.to_payload(base)
+    current = as_input_v3(pinput.to_payload(base))
     v2 = {k: v for k, v in current.items() if k != "age_pension"} | {"input_version": 2}
     v1 = {k: v for k, v in v2.items() if k != "debits"} | {"input_version": 1}
     for old in (v2, v1):

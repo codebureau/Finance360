@@ -23,7 +23,7 @@ from finance360.capabilities.projection.sustainable import SustainableSpending, 
 from finance360.core.models.audit import AuditEvent
 from finance360.core.models.projection_run import ProjectionRun
 from finance360.core.money import Money
-from support import TestClient
+from support import TestClient, as_input_v3
 
 REPO = Path(__file__).resolve().parents[2]
 AS_AT = "2026-10-25"
@@ -451,6 +451,25 @@ def test_a_run_saved_before_spending_phases_reopens_and_reruns_the_same(
     assert redone["sustainable"] == legacy["sustainable"]
 
 
+def _one_return_per_category(client: TestClient) -> None:
+    """Old runs held one return per line; the Category basis gives exactly that (ADR-0030 s10),
+    where the sample household's asset-class basis gives a lifecycle option several."""
+    res = client.put(
+        "/api/assumptions",
+        json={
+            "changes": [
+                {
+                    "key": "return_basis",
+                    "scope_type": "household",
+                    "scope_ref": "",
+                    "value": "category",
+                }
+            ]
+        },
+    )
+    assert res.status_code == 200, res.text
+
+
 def _saved_by_engine_1(client: TestClient, run_id: int) -> int:
     """Store a copy of a run as engine 1 saved it (ADR-0028 s4): input version 1 without
     ``debits`` (and no ``age_pension``), a result without ``debited``, per-year ``debits`` or
@@ -464,6 +483,7 @@ def _saved_by_engine_1(client: TestClient, run_id: int) -> int:
         row = session.get(ProjectionRun, run_id)
         assert row is not None
         stored = json.loads(row.input_json)
+        stored = as_input_v3(stored)
         stored.pop("debits")
         stored.pop("age_pension")
         stored["input_version"] = 1
@@ -480,6 +500,7 @@ def _saved_by_engine_1(client: TestClient, run_id: int) -> int:
         provenance = json.loads(row.provenance_json)
         provenance.pop("debits", None)
         provenance.pop("age_pension")
+        provenance.pop("returns")
         prepared = runs._prepared_from(provenance, old_input)  # pyright: ignore[reportPrivateUsage]
         assert prepared.spending is not None
         most = sustainable_spending(
@@ -508,6 +529,7 @@ def _saved_by_engine_1(client: TestClient, run_id: int) -> int:
 def test_a_run_saved_by_engine_1_displays_as_computed_and_reruns_to_engine_3(
     sample: TestClient,
 ) -> None:
+    _one_return_per_category(sample)
     saved = save(sample, "Retire early, spend more")
     legacy_id = _saved_by_engine_1(sample, saved["id"])
     legacy = detail(sample, legacy_id)
@@ -516,6 +538,7 @@ def test_a_run_saved_by_engine_1_displays_as_computed_and_reruns_to_engine_3(
     # pays one from the first Age Pension age year, so only the years before it are the same).
     assert (legacy["engine_version"], legacy["input_version"]) == (1, 1)
     assert legacy["run"]["current_engine"] is False
+    assert legacy["returns"] is None  # saved before asset-class returns: no basis to show
     first_paid = next(i for i, r in enumerate(original["rows"]) if r["age_pension"] is not None)
     assert legacy["rows"][:first_paid] == original["rows"][:first_paid]
     assert legacy["age_pension"] is None and all(r["age_pension"] is None for r in legacy["rows"])
@@ -527,14 +550,14 @@ def test_a_run_saved_by_engine_1_displays_as_computed_and_reruns_to_engine_3(
     new = again.json()
     assert (new["engine_version"], new["current_engine"]) == (engine.ENGINE_VERSION, True)
     redone = detail(sample, new["id"])
-    assert (redone["engine_version"], redone["input_version"]) == (3, 3)
+    assert (redone["engine_version"], redone["input_version"]) == (3, 4)
     assert redone["rows"] == legacy["rows"] and redone["sustainable"] == legacy["sustainable"]
     with factory_of(sample)() as session:
         a, b = (session.get(ProjectionRun, i) for i in (legacy_id, new["id"]))
         assert a is not None and b is not None
         assert (a.engine_version, a.input_version) == (1, 1)  # the old row is untouched
-        assert (b.engine_version, b.input_version) == (3, 3)
-        assert '"debits":[]' in b.input_json and '"input_version":3' in b.input_json
+        assert (b.engine_version, b.input_version) == (3, 4)
+        assert '"debits":[]' in b.input_json and '"input_version":4' in b.input_json
 
 
 def test_errors_keep_the_shared_shape(sample: TestClient) -> None:

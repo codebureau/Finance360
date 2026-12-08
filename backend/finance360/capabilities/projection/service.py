@@ -36,6 +36,8 @@ from sqlalchemy.orm import Session
 
 from finance360.capabilities.household import facts as household_facts
 from finance360.capabilities.household import service as household
+from finance360.capabilities.lookthrough import mix as lookthrough_mix
+from finance360.capabilities.lookthrough.apportion import MixItem
 from finance360.capabilities.position import service as position
 from finance360.capabilities.projection import (
     age_pension,
@@ -51,6 +53,7 @@ from finance360.capabilities.projection import (
     sustainable,
     tax_income,
 )
+from finance360.capabilities.projection import returns as asset_returns
 from finance360.capabilities.projection.input import (
     INPUT_VERSION,
     MAX_YEARS,
@@ -63,10 +66,13 @@ from finance360.capabilities.projection.input import (
     MemberRef,
     Outflow,
     ProjectionInput,
+    RateSpan,
     age_on,
 )
+from finance360.capabilities.reference import exposure_profiles
 from finance360.core import rulepack, rulepack_store
 from finance360.core.errors import FieldError, ValidationError
+from finance360.core.exposure import ASSET_CLASS
 from finance360.core.models.scenario import Scenario
 from finance360.core.money import BASE_CURRENCY, Money, MoneyError, allocate, parse_amount, scale
 from finance360.core.rate import PPM, Rate, RateError
@@ -118,6 +124,15 @@ class ProjectionRequest:
     div293_payers: Mapping[int, assumptions.Source] = field(
         default_factory=dict[int, assumptions.Source]
     )
+    #: ``category`` (the default) or ``asset_class`` (ADR-0030 s10): which returns the projection
+    #: uses, and the layer that stated it (``default`` when unstated).
+    return_basis: str = assumptions.BASIS_CATEGORY
+    return_basis_layer: str = "default"
+    #: The return stated for each asset class, by label key; one with none takes the Category
+    #: return. Used only on the asset-class basis.
+    asset_class_returns: Mapping[str, assumptions.Source] = field(
+        default_factory=dict[str, assumptions.Source]
+    )
 
 
 @dataclass(frozen=True)
@@ -166,6 +181,9 @@ class Prepared:
     #: What the Age Pension calculation used, or why none was calculated (ADR-0029). None for a run
     #: saved by engine 2 or earlier.
     age_pension: age_pension_used.AgePensionUsed | None = None
+    #: The basis the returns were taken on, and on the asset-class basis what each line's return
+    #: was made of (ADR-0030 s10). None for a run saved before it.
+    returns: asset_returns.ReturnsUsed | None = None
 
     @property
     def fixed_outflows(self) -> tuple[Outflow, ...]:
@@ -584,6 +602,107 @@ def _age_pension(
     return ap, used
 
 
+_FALLBACK_REASON = {
+    "no_profile": asset_returns.NO_PROFILE,
+    "not_classified": asset_returns.NOT_CLASSIFIED,
+    "unallocated": asset_returns.UNALLOCATED,
+    "not_analysed": asset_returns.NOT_ANALYSED,
+}
+
+
+def _year_mix(items: Sequence[MixItem]) -> asset_returns.YearMix:
+    """A line's items for one year as the pure rate function takes them: each asset class once, and
+    each other kind of money as a fallback item that says where it is."""
+    classes: dict[str, Money] = {}
+    fallback: list[asset_returns.FallbackItem] = []
+    for item in items:
+        if item.kind == "label" and item.key is not None:
+            classes[item.key] = (
+                classes[item.key] + item.amount if item.key in classes else item.amount
+            )
+        else:
+            fallback.append(
+                asset_returns.FallbackItem(
+                    _FALLBACK_REASON[item.kind], item.account, item.name, item.amount
+                )
+            )
+    return asset_returns.YearMix(tuple(sorted(classes.items())), tuple(fallback))
+
+
+def _line_returns(
+    request: ProjectionRequest,
+    names: Mapping[str, str],
+    mix: lookthrough_mix.ProjectionMix,
+    member_id: int,
+    category_key: str,
+    years: int,
+) -> tuple[tuple[RateSpan, ...], asset_returns.LineUsed | None]:
+    """One line's return in each year on the asset-class basis, and what it was made of."""
+    category_rate = request.returns[category_key]
+    key = (member_id, category_key)
+    mixes = [_year_mix(year.get(key, ())) for year in mix.years]
+    rated = {k: source.value for k, source in request.asset_class_returns.items()}
+    rates = {k: v for k, v in rated.items() if isinstance(v, Rate)}
+    spans = asset_returns.line_spans(mixes, rates, category_rate)
+    first = mixes[0] if mixes else asset_returns.YearMix((), ())
+    if not first.classes and not first.fallback:
+        return spans, None
+    classes, unrated = asset_returns.split_unrated(first, rates)
+    zero = Money.zero(BASE_CURRENCY)
+    fallback = (*first.fallback, *(replace_name(u, names) for u in unrated))
+    total = sum((m for m in classes.values()), zero) + sum((f.amount for f in fallback), zero)
+    used = asset_returns.LineUsed(
+        member_id,
+        category_key,
+        category_rate,
+        tuple(
+            asset_returns.ClassUsed(
+                k,
+                names.get(k, k),
+                amount,
+                asset_returns.weight_ppm(amount, total),
+                rates[k],
+                request.asset_class_returns[k].layer,
+            )
+            for k, amount in classes.items()
+        ),
+        fallback,
+        asset_returns.weight_ppm(sum((f.amount for f in fallback), zero), total),
+        tuple(
+            asset_returns.ProfileUsed(
+                p.account_name,
+                p.instrument,
+                p.as_at,
+                p.dated_after,
+                _band_words(p.band),
+            )
+            for p in mix.profiles.get(key, ())
+        ),
+        tuple(
+            asset_returns.BandChange(
+                c.year, c.age, c.account_name, c.instrument, _band_words(c.band) or ""
+            )
+            for c in mix.band_changes.get(key, ())
+        ),
+    )
+    return spans, used
+
+
+def replace_name(
+    item: asset_returns.FallbackItem, names: Mapping[str, str]
+) -> asset_returns.FallbackItem:
+    """A ``no_return`` item names its asset class in words."""
+    return asset_returns.FallbackItem(
+        item.reason, item.account, names.get(item.detail or "", item.detail), item.amount
+    )
+
+
+def _band_words(band: lookthrough_mix.BandFact | None) -> str | None:
+    if band is None:
+        return None
+    return asset_returns.band_text(band.age_from, band.age_to, band.below_first)
+
+
 def build_input(session: Session, request: ProjectionRequest) -> Prepared:
     """Resolve the request and the Position into a Projection input (and the run's context)."""
     as_at = request.as_at or household.household_today(session)
@@ -634,16 +753,43 @@ def build_input(session: Session, request: ProjectionRequest) -> Prepared:
 
     order = request.drawdown_order or DRAWDOWN_ORDER
     zero = Money.zero(BASE_CURRENCY)
-    lines = tuple(
-        Line(
-            member.id,
-            key,
-            totals.get((member.id, key), zero),
-            request.returns[key],
-            _accessible_from(key, retirement_year[member.id], super_year[member.id]),
-        )
-        for member in members
-        for key in DRAWDOWN_ORDER
+    on_asset_classes = request.return_basis == assumptions.BASIS_ASSET_CLASS
+    mix = (
+        lookthrough_mix.projection_mix(session, pos, as_at, years, DRAWDOWN_ORDER)
+        if on_asset_classes
+        else None
+    )
+    class_names = (
+        {
+            label.key: label.name
+            for dimension in exposure_profiles.vocabulary(session)
+            if dimension.key == ASSET_CLASS
+            for label in dimension.labels
+        }
+        if on_asset_classes
+        else {}
+    )
+    lines: list[Line] = []
+    lines_used: list[asset_returns.LineUsed] = []
+    for member in members:
+        for key in DRAWDOWN_ORDER:
+            if mix is not None:
+                spans, used = _line_returns(request, class_names, mix, member.id, key, years)
+                if used is not None:
+                    lines_used.append(used)
+            else:
+                spans = (RateSpan(0, years, request.returns[key]),)
+            lines.append(
+                Line(
+                    member.id,
+                    key,
+                    totals.get((member.id, key), zero),
+                    spans,
+                    _accessible_from(key, retirement_year[member.id], super_year[member.id]),
+                )
+            )
+    returns_used = asset_returns.ReturnsUsed(
+        request.return_basis, request.return_basis_layer, tuple(lines_used)
     )
 
     streams = income_streams.projection_streams(session)
@@ -684,7 +830,7 @@ def build_input(session: Session, request: ProjectionRequest) -> Prepared:
             members=tuple(MemberRef(m.id, m.date_of_birth) for m in members),
             years=years,
             inflation=request.inflation,
-            lines=lines,
+            lines=tuple(lines),
             inflows=tuple(inflows),
             outflows=tuple(outflows),
             drawdown_order=order,
@@ -709,6 +855,7 @@ def build_input(session: Session, request: ProjectionRequest) -> Prepared:
         tax_used,
         debits_used,
         age_pension_note,
+        returns_used,
     )
 
 
@@ -755,6 +902,9 @@ def run_scenario(session: Session, scenario_id: int, as_at: date | None = None) 
         real_wage_growth=resolved.real_wage_growth,
         tax_in_projection=resolved.tax_in_projection,
         div293_payers=resolved.div293_payers,
+        return_basis=resolved.return_basis,
+        return_basis_layer=resolved.return_basis_layer,
+        asset_class_returns=resolved.asset_class_returns,
     )
     return ScenarioRun(
         scenario, run(session, request), resolved.provenance, resolved.spending_layer

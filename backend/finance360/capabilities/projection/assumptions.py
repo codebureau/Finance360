@@ -29,8 +29,10 @@ MAX_AGE = 120
 HOUSEHOLD = "household"
 CATEGORY = "category"
 MEMBER = "member"
+#: The scope of ``asset_class_return`` (ADR-0030 s10): ``scope_ref`` is an asset-class label key.
+ASSET_CLASS = "asset_class"
 #: ``account`` is reserved (ADR-0016 s1) and rejected until the input carries Account lines.
-SCOPE_TYPES = (HOUSEHOLD, CATEGORY, MEMBER)
+SCOPE_TYPES = (HOUSEHOLD, CATEGORY, MEMBER, ASSET_CLASS)
 
 LAYER_SCENARIO = "scenario"
 LAYER_HOUSEHOLD = "household"
@@ -64,6 +66,14 @@ PAYER_SUPER = "super"
 #: A Member with no stated payer pays from super (ADR-0028 s3; ``own`` before ADR-0028).
 DEFAULT_PAYER = PAYER_SUPER
 
+#: Which returns a projection uses (ADR-0030 s10): ``category`` (the default when unstated, so no
+#: existing Scenario moves) is one return per Category; ``asset_class`` weights each asset class's
+#: return by what each Account holds, with the Category return where there is no look-through.
+RETURN_BASIS = "return_basis"
+BASIS_CATEGORY = "category"
+BASIS_ASSET_CLASS = "asset_class"
+ASSET_CLASS_RETURN = "asset_class_return"
+
 #: The M3 keys are the ``ProjectionRequest`` fields. A new key is code, not a migration. Spending is
 #: not a key: it is a list of spending phases (``spending``), layered as a whole (ADR-0017 s6).
 KEYS: dict[str, AssumptionKey] = {
@@ -81,6 +91,10 @@ KEYS: dict[str, AssumptionKey] = {
     DIV293_PAYER: AssumptionKey(
         "choice", (HOUSEHOLD, MEMBER), "Division 293 paid by", (PAYER_OWN, PAYER_SUPER)
     ),
+    RETURN_BASIS: AssumptionKey(
+        "choice", (HOUSEHOLD,), "Returns weighted by", (BASIS_CATEGORY, BASIS_ASSET_CLASS)
+    ),
+    ASSET_CLASS_RETURN: AssumptionKey("rate", (ASSET_CLASS,), "Return per year"),
 }
 
 
@@ -210,6 +224,12 @@ class Resolved:
     #: The Division 293 payer stated for each Member (``div293_payer``), with the layer that stated
     #: it; a Member with none is absent here and the projection treats them as ``DEFAULT_PAYER``.
     div293_payers: dict[int, Source] = field(default_factory=dict[int, Source])
+    #: The basis stated (``return_basis``) and the layer that stated it; unstated is ``category``.
+    return_basis: str = BASIS_CATEGORY
+    return_basis_layer: str = "default"
+    #: The return stated for each asset class (``asset_class_return``), by label key. An asset
+    #: class with none is absent: it takes the Category return. Empty on the Category basis.
+    asset_class_returns: dict[str, Source] = field(default_factory=dict[str, Source])
 
 
 def lookup(
@@ -233,6 +253,7 @@ def resolve(
     categories: Collection[str] = PROJECTED_CATEGORIES,
     rule_keys: Collection[str] = (),
     wage_member_ids: Collection[int] = (),
+    asset_classes: Collection[str] = (),
     default_phases: Sequence[spending.Phase] = (),
     override_phases: Sequence[spending.Phase] = (),
 ) -> Resolved:
@@ -288,6 +309,22 @@ def resolve(
                 used.append(stated)
     if tax_stated is not None and tax_stated not in used:
         used.append(tax_stated)
+    basis_stated = lookup(RETURN_BASIS, [household], defaults, overrides)
+    basis = BASIS_CATEGORY
+    if basis_stated is not None and isinstance(basis_stated.value, str):
+        basis = basis_stated.value
+        if basis_stated not in used:
+            used.append(basis_stated)
+    # An asset class with no stated return is not missing: it takes the Category return, and the
+    # run says so. Only the asset-class basis uses them, so only it lists them.
+    asset_returns: dict[str, Source] = {}
+    if basis == BASIS_ASSET_CLASS:
+        for label in asset_classes:
+            stated = lookup(ASSET_CLASS_RETURN, [(ASSET_CLASS, label)], defaults, overrides)
+            if stated is not None and isinstance(stated.value, Rate):
+                asset_returns[label] = stated
+                if stated not in used:
+                    used.append(stated)
     return Resolved(
         inflation,
         {c: r for c, r in returns.items() if isinstance(r, Rate)},
@@ -301,4 +338,7 @@ def resolve(
         rule_overrides,
         tax_stated is not None and tax_stated.value == TAX_ON,
         payers,
+        basis,
+        basis_stated.layer if basis_stated is not None else "default",
+        asset_returns,
     )

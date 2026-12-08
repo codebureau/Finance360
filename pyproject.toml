@@ -134,6 +134,7 @@ source_modules = [
     "finance360.capabilities.projection.income",
     "finance360.capabilities.projection.age_pension",
     "finance360.capabilities.projection.age_pension_used",
+    "finance360.capabilities.projection.returns",
 ]
 forbidden_modules = [
     "finance360.core.db",

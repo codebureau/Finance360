@@ -26,6 +26,7 @@ from finance360.capabilities.projection.input import (
 )
 from finance360.core.money import Money
 from finance360.core.rate import Rate
+from support import as_input_v3, flat
 
 
 def debit(
@@ -51,7 +52,7 @@ def test_golden_a_debit_leaves_the_line_and_the_household() -> None:
     # Super 10,000.00 at 0%, not drawable for 5 years, no spending. Year 1 pays Division 293 of
     # 300.00 from the line: 1,000,000 -> 1,000,000 (y0) -> 970,000 (y1) -> 970,000 (y2).
     base = make(
-        lines=[Line(1, "superannuation", aud(1_000_000), Rate(0), 5)],
+        lines=[Line(1, "superannuation", aud(1_000_000), flat(Rate(0)), 5)],
         years=3,
         order=("superannuation",),
     )
@@ -73,8 +74,8 @@ def test_golden_a_debit_is_paid_from_growth_and_credits_of_its_own_line() -> Non
     # met from cash 400.00 (the first Category).
     base = make(
         lines=[
-            Line(1, "cash", aud(40_000), Rate(0), 0),
-            Line(1, "superannuation", aud(100_000), Rate(100_000), 9),
+            Line(1, "cash", aud(40_000), flat(Rate(0)), 0),
+            Line(1, "superannuation", aud(100_000), flat(Rate(100_000)), 9),
         ],
         years=1,
         inflows=[Inflow(1, "superannuation", aud(5_000), 0, None)],
@@ -100,8 +101,8 @@ def test_golden_the_unpaid_part_is_drawn_down_and_can_be_short() -> None:
     # 60.00 is the shortfall. Nothing is borrowed or carried: year 1's need is 0 again.
     base = make(
         lines=[
-            Line(1, "cash", aud(4_000), Rate(0), 0),
-            Line(1, "superannuation", aud(20_000), Rate(0), 9),
+            Line(1, "cash", aud(4_000), flat(Rate(0)), 0),
+            Line(1, "superannuation", aud(20_000), flat(Rate(0)), 9),
         ],
         years=2,
         order=("cash", "superannuation"),
@@ -119,8 +120,8 @@ def test_golden_the_unpaid_part_adds_to_spending_in_the_same_need() -> None:
     # Spending 50.00 plus 30.00 unpaid = a need of 80.00, drawn from investments 500.00.
     base = make(
         lines=[
-            Line(1, "investments", aud(50_000), Rate(0), 0),
-            Line(1, "superannuation", aud(0), Rate(0), 9),
+            Line(1, "investments", aud(50_000), flat(Rate(0)), 0),
+            Line(1, "superannuation", aud(0), flat(Rate(0)), 9),
         ],
         years=1,
         outflows=[Outflow(aud(5_000), 0, None)],
@@ -135,7 +136,7 @@ def test_golden_the_unpaid_part_adds_to_spending_in_the_same_need() -> None:
 def test_golden_two_debits_on_one_line_are_paid_in_canonical_order() -> None:
     # Super 100.00; "A" 70.00 is paid in full, then "B" 70.00 gets the 30.00 left.
     base = make(
-        lines=[Line(1, "superannuation", aud(10_000), Rate(0), 9)],
+        lines=[Line(1, "superannuation", aud(10_000), flat(Rate(0)), 9)],
         years=1,
         order=("superannuation",),
     )
@@ -153,7 +154,7 @@ def test_golden_two_debits_on_one_line_are_paid_in_canonical_order() -> None:
 def test_a_debit_ignores_the_access_year_of_its_line() -> None:
     # Super is not drawable until year 5, but the fund still pays Division 293 in year 0.
     base = make(
-        lines=[Line(1, "superannuation", aud(10_000), Rate(0), 5)],
+        lines=[Line(1, "superannuation", aud(10_000), flat(Rate(0)), 5)],
         years=1,
         order=("superannuation",),
     )
@@ -162,7 +163,7 @@ def test_a_debit_ignores_the_access_year_of_its_line() -> None:
 
 def test_an_empty_debit_list_changes_no_figure() -> None:
     base = make(
-        lines=[Line(1, "investments", aud(10_000_000), Rate(50_000), 0)],
+        lines=[Line(1, "investments", aud(10_000_000), flat(Rate(50_000)), 0)],
         years=5,
         outflows=[Outflow(aud(500_000), 0, None)],
     )
@@ -177,7 +178,9 @@ def test_an_empty_debit_list_changes_no_figure() -> None:
 
 def test_debits_are_validated() -> None:
     base = make(
-        lines=[Line(1, "superannuation", aud(100), Rate(0), 0)], years=2, order=("superannuation",)
+        lines=[Line(1, "superannuation", aud(100), flat(Rate(0)), 0)],
+        years=2,
+        order=("superannuation",),
     )
     bad = [
         debit(0, 0),  # not above 0
@@ -200,7 +203,9 @@ def test_debits_are_validated() -> None:
 
 def test_debits_are_held_in_canonical_order_and_serialised_as_money() -> None:
     base = make(
-        lines=[Line(1, "superannuation", aud(100), Rate(0), 0)], years=3, order=("superannuation",)
+        lines=[Line(1, "superannuation", aud(100), flat(Rate(0)), 0)],
+        years=3,
+        order=("superannuation",),
     )
     shuffled = with_debits(base, debit(2, 5), debit(0, 9, ref="B"), debit(0, 9, ref="A"))
     assert [(d.year, d.ref) for d in shuffled.debits] == [(0, "A"), (0, "B"), (2, "FY2025-26")]
@@ -217,8 +222,10 @@ def test_debits_are_held_in_canonical_order_and_serialised_as_money() -> None:
 
 
 def test_a_version_1_snapshot_upcasts_to_an_input_with_no_debits() -> None:
-    base = make(lines=[Line(1, "cash", aud(100), Rate(0), 0)], years=2)
-    old = {k: v for k, v in pinput.to_payload(base).items() if k != "debits"} | {"input_version": 1}
+    base = make(lines=[Line(1, "cash", aud(100), flat(Rate(0)), 0)], years=2)
+    old = {k: v for k, v in as_input_v3(pinput.to_payload(base)).items() if k != "debits"} | {
+        "input_version": 1
+    }
     loaded = pinput.from_payload(old)
     assert loaded == base and loaded.debits == () and loaded.input_version == pinput.INPUT_VERSION
     assert project(loaded) == project(base)

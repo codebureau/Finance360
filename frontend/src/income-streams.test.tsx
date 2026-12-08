@@ -278,6 +278,7 @@ const projection = (): ScenarioProjection => ({
   spending: null,
   tax: null,
   age_pension: null,
+  returns: null,
   income: {
     streams: [
       {

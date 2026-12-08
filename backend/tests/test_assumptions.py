@@ -340,3 +340,75 @@ def test_wage_growth_keys_and_scopes() -> None:
     spec = a.KEYS["real_wage_growth"]
     assert (spec.kind, spec.scopes) == ("rate", (HOUSEHOLD, MEMBER))
     assert a.parse_value("real_wage_growth", "-1.5") == Rate.from_percent("-1.5")
+
+
+# --- asset-class returns and the return basis (ADR-0030 section 10) -----------------------------
+
+CLASSES = ("australian_shares", "cash", "infrastructure")
+
+
+def with_classes(defaults: list[Row], overrides: list[Row] | None = None) -> a.Resolved:
+    return a.resolve(
+        defaults,
+        overrides or [],
+        member_ids=MEMBERS,
+        asset_classes=CLASSES,
+        default_phases=PHASES,
+    )
+
+
+def class_rows(basis: str | None) -> list[Row]:
+    rows = [
+        Row("asset_class_return", a.ASSET_CLASS, "australian_shares", Rate.from_percent("9")),
+        Row("asset_class_return", a.ASSET_CLASS, "cash", Rate.from_percent("4")),
+    ]
+    if basis is not None:
+        rows.append(Row("return_basis", HOUSEHOLD, "", basis))
+    return rows
+
+
+def test_an_unstated_basis_is_the_category_basis_and_lists_no_asset_class_return() -> None:
+    resolved = with_classes(complete() + class_rows(None))
+    assert (resolved.return_basis, resolved.return_basis_layer) == ("category", "default")
+    assert resolved.asset_class_returns == {}  # so no existing Scenario moves
+    assert not {p.key for p in resolved.provenance} & {"return_basis", "asset_class_return"}
+
+
+def test_on_the_asset_class_basis_each_stated_class_resolves_and_an_unstated_one_is_absent() -> (
+    None
+):
+    resolved = with_classes(complete() + class_rows("asset_class"))
+    assert (resolved.return_basis, resolved.return_basis_layer) == ("asset_class", "household")
+    assert {k: s.value for k, s in resolved.asset_class_returns.items()} == {
+        "australian_shares": Rate.from_percent("9"),
+        "cash": Rate.from_percent("4"),
+    }
+    # Infrastructure is not missing: it has no return, so it takes the Category's (the run says so).
+    layers = {(p.key, p.scope_ref) for p in resolved.provenance}
+    assert ("asset_class_return", "australian_shares") in layers and ("return_basis", "") in layers
+
+
+def test_a_scenario_value_beats_the_household_default_for_an_asset_class_and_for_the_basis() -> (
+    None
+):
+    over = [
+        Row("asset_class_return", a.ASSET_CLASS, "australian_shares", Rate.from_percent("12")),
+        Row("return_basis", HOUSEHOLD, "", "category"),
+    ]
+    resolved = with_classes(complete() + class_rows("asset_class"), over)
+    assert (resolved.return_basis, resolved.return_basis_layer) == ("category", "scenario")
+    assert resolved.asset_class_returns == {}
+    again = with_classes(complete() + class_rows("asset_class"), over[:1])
+    assert again.asset_class_returns["australian_shares"].value == Rate.from_percent("12")
+    assert again.asset_class_returns["australian_shares"].layer == LAYER_SCENARIO
+    assert again.asset_class_returns["cash"].layer == LAYER_HOUSEHOLD
+
+
+def test_the_new_keys_take_their_own_scopes_and_text() -> None:
+    assert a.spec_of("asset_class_return") == a.AssumptionKey(
+        "rate", (a.ASSET_CLASS,), "Return per year"
+    )
+    assert a.parse_value("return_basis", "Asset_Class") == "asset_class"
+    assert a.parse_value("asset_class_return", "7.5") == Rate.from_percent("7.5")
+    with pytest.raises(a.AssumptionValueError):
+        a.parse_value("return_basis", "sector")

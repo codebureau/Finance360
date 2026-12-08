@@ -31,7 +31,7 @@ from finance360.core.age import anniversary as anniversary
 from finance360.core.money import Money, MoneyError, exponent, opaque
 from finance360.core.rate import Rate, RateError
 
-INPUT_VERSION = 3
+INPUT_VERSION = 4
 #: The Category the Age Pension is credited to, on each paid Member's own line (ADR-0029 s3).
 AGE_PENSION_CREDIT = "cash"
 MIN_YEARS = 1
@@ -56,15 +56,34 @@ class MemberRef:
 
 
 @dataclass(frozen=True)
+class RateSpan:
+    """The annual return from projection year ``from_year`` up to (not including) ``until_year``."""
+
+    from_year: int
+    until_year: int
+    rate: Rate
+
+
+@dataclass(frozen=True)
 class Line:
     """A balance held by one Member in one Category (never per Account)."""
 
     member_id: int
     category_key: str
     start: Money
-    return_rate: Rate
+    #: The return in each projection year, as half-open spans covering ``[0, years)`` with no gap
+    #: (ADR-0030 s10). Consecutive years with the same rate are one span. The engine only learns
+    #: that a rate can vary by year, never why.
+    returns: tuple[RateSpan, ...]
     #: The first year (0-based) the balance may be drawn on.
     accessible_from_year: int
+
+    def rate_at(self, t: int) -> Rate:
+        """The return in projection year ``t``."""
+        for span in self.returns:
+            if span.from_year <= t < span.until_year:
+                return span.rate
+        raise IndexError(f"No return for year {t}")
 
 
 @dataclass(frozen=True)
@@ -215,8 +234,7 @@ class ProjectionInput:
                 raise InputError(
                     "every line needs a known Member and a Category in drawdown_order."
                 )
-            if not isinstance(opaque(line.return_rate), Rate):
-                raise InputError("return_rate must be a Rate.")
+            self._check_returns(line.returns)
             self._money(line.start, "a line start", allow_zero=True)
             if not _is_int(line.accessible_from_year) or line.accessible_from_year < 0:
                 raise InputError("accessible_from_year must be a whole number, 0 or more.")
@@ -283,6 +301,25 @@ class ProjectionInput:
                 )
             ),
         )
+
+    def _check_returns(self, returns: tuple[RateSpan, ...]) -> None:
+        """Spans cover ``[0, years)`` with no gap or overlap, and equal neighbours are merged, so
+        equal returns are one value."""
+        if not returns:
+            raise InputError("a line needs a return for every year.")
+        expected = 0
+        for span in returns:
+            if not isinstance(opaque(span.rate), Rate):
+                raise InputError("a return must be a Rate.")
+            if not (_is_int(span.from_year) and _is_int(span.until_year)):
+                raise InputError("a return span's years must be whole numbers.")
+            if span.from_year != expected or span.until_year <= span.from_year:
+                raise InputError("a line's returns must cover every year, in order, with no gap.")
+            expected = span.until_year
+        if expected != self.years:
+            raise InputError("a line's returns must cover every year, in order, with no gap.")
+        if any(a.rate == b.rate for a, b in zip(returns, returns[1:], strict=False)):
+            raise InputError("a line's returns must merge consecutive years with the same rate.")
 
     def _check_age_pension(self, ap: AgePensionInput, keys: list[tuple[int, str]]) -> None:
         member_ids = [m.member_id for m in self.members]
@@ -398,7 +435,14 @@ def to_payload(value: ProjectionInput) -> dict[str, Any]:
                 "accessible_from_year": x.accessible_from_year,
                 "category_key": x.category_key,
                 "member_id": x.member_id,
-                "return_rate": x.return_rate.to_percent(),
+                "returns": [
+                    {
+                        "from_year": r.from_year,
+                        "rate": r.rate.to_percent(),
+                        "until_year": r.until_year,
+                    }
+                    for r in x.returns
+                ],
                 "start": money_out(x.start),
             }
             for x in value.lines
@@ -519,10 +563,10 @@ def _age_pension_in(raw: object) -> AgePensionInput | None:
     )
 
 
-def _v3(payload: Mapping[str, Any]) -> ProjectionInput:
+def _v4(payload: Mapping[str, Any]) -> ProjectionInput:
     try:
         return ProjectionInput(
-            input_version=3,
+            input_version=4,
             as_at=as_date(payload.get("as_at"), "as_at"),
             currency=as_text(payload.get("currency"), "currency"),
             members=tuple(
@@ -538,7 +582,16 @@ def _v3(payload: Mapping[str, Any]) -> ProjectionInput:
                     as_int(x.get("member_id"), "member_id"),
                     as_text(x.get("category_key"), "category_key"),
                     money_in(x.get("start"), "start"),
-                    _rate_in(x.get("return_rate"), "return_rate"),
+                    tuple(
+                        RateSpan(
+                            as_int(r.get("from_year"), "from_year"),
+                            as_int(r.get("until_year"), "until_year"),
+                            _rate_in(r.get("rate"), "rate"),
+                        )
+                        for r in (
+                            as_obj(y, "a return span") for y in as_list(x.get("returns"), "returns")
+                        )
+                    ),
                     as_int(x.get("accessible_from_year"), "accessible_from_year"),
                 )
                 for x in (as_obj(y, "a line") for y in as_list(payload.get("lines"), "lines"))
@@ -596,11 +649,25 @@ def _upcast_v2_to_v3(payload: Mapping[str, Any]) -> Mapping[str, Any]:
     return {**payload, "input_version": 3, "age_pension": None}
 
 
+def _upcast_v3_to_v4(payload: Mapping[str, Any]) -> Mapping[str, Any]:
+    """Version 4 made a line's return a list of year spans (ADR-0030 s10); a version 3 line has one
+    rate, which is one span over the whole horizon."""
+    years = as_int(payload.get("years"), "years")
+    lines: list[Any] = []
+    for raw in as_list(payload.get("lines"), "lines"):
+        line = dict(as_obj(raw, "a line"))
+        rate = line.pop("return_rate", None)
+        line["returns"] = [{"from_year": 0, "rate": rate, "until_year": years}]
+        lines.append(line)
+    return {**payload, "input_version": 4, "lines": lines}
+
+
 #: One pure upcaster per past version, oldest first, each returning the next version's payload, so
 #: a saved run's snapshot always loads.
 _UPCASTERS: dict[int, Callable[[Mapping[str, Any]], Mapping[str, Any]]] = {
     1: _upcast_v1_to_v2,
     2: _upcast_v2_to_v3,
+    3: _upcast_v3_to_v4,
 }
 
 
@@ -629,7 +696,7 @@ def from_payload(payload: object) -> ProjectionInput:
         version += 1
     if version != INPUT_VERSION:
         raise InputError(f"Unsupported input_version {version}.")
-    return _v3(body)
+    return _v4(body)
 
 
 def no_float(text: str) -> Any:

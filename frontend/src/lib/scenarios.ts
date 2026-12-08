@@ -108,7 +108,7 @@ export type Slot = {
   /** The form field id, and the field name the server reports errors against. */
   id: string;
   key: string;
-  scope_type: "household" | "category" | "member";
+  scope_type: "household" | "category" | "member" | "asset_class";
   scope_ref: string;
   label: string;
   hint?: string;
@@ -116,6 +116,25 @@ export type Slot = {
   /** For a `choice` slot: the words it may hold. */
   choices?: string[];
 };
+
+/** An asset class from the Exposure vocabulary (the `asset_class` Dimension's labels). */
+export type AssetClass = { key: string; name: string };
+
+/** An asset class's key in words, for a run that kept only the key ("australian_shares"). */
+export function humaniseKey(key: string): string {
+  const words = key.replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** The slot a stored asset-class return belongs to, when the vocabulary is not at hand. */
+export const assetClassReturnSlot = (key: string, name: string = humaniseKey(key)): Slot => ({
+  id: slotId("asset_class_return", key),
+  key: "asset_class_return",
+  scope_type: "asset_class",
+  scope_ref: key,
+  label: `${name} (asset class) return per year (%)`,
+  unit: "percent",
+});
 
 export const slotId = (key: string, scopeRef: string) => (scopeRef ? `${key}.${scopeRef}` : key);
 
@@ -128,7 +147,7 @@ export const RETIRED_SLOTS: Record<string, Pick<Slot, "label" | "unit">> = {
 };
 
 /** Every Assumption a Scenario can state, in the order they are shown. */
-export function slotsFor(members: Pick<Member, "id" | "name">[]): Slot[] {
+export function slotsFor(members: Pick<Member, "id" | "name">[], assetClasses: AssetClass[] = []): Slot[] {
   const slot = (
     key: string,
     scope_type: Slot["scope_type"],
@@ -138,9 +157,21 @@ export function slotsFor(members: Pick<Member, "id" | "name">[]): Slot[] {
     hint?: string,
   ): Slot => ({ id: slotId(key, scope_ref), key, scope_type, scope_ref, label, unit, hint });
   return [
+    {
+      ...slot(
+        "return_basis",
+        "household",
+        "",
+        "Returns weighted by",
+        "choice",
+        "Category: each Category earns its own return. Asset class: each Category earns the blend of the asset-class returns of what its Accounts hold, falling back to the Category return where there is no profile. Category when not stated.",
+      ),
+      choices: ["category", "asset_class"],
+    },
     ...CATEGORY_KEYS.map((c) =>
       slot("return_rate", "category", c, `${CATEGORY_LABEL[c]} return per year (%)`, "percent"),
     ),
+    ...assetClasses.map((a) => assetClassReturnSlot(a.key, a.name)),
     slot("inflation", "household", "", "Inflation per year (%)", "percent"),
     slot("annual_saving", "household", "", "Annual saving ($)", "money", "Until the first Member retires. 0 for none."),
     slot("horizon_age", "household", "", "Horizon age", "years", "The youngest Member's age."),

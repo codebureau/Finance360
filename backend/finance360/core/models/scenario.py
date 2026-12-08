@@ -50,7 +50,8 @@ class Assumption(Base):
     __tablename__ = "assumption"
     __table_args__ = (
         CheckConstraint(
-            "scope_type IN ('household', 'category', 'member')", name="scope_type_known"
+            "scope_type IN ('household', 'category', 'member', 'asset_class')",
+            name="scope_type_known",
         ),
         CheckConstraint(
             "(scope_type = 'household') = (scope_ref = '')", name="scope_ref_matches_type"
@@ -91,7 +92,8 @@ class Assumption(Base):
     scenario_id: Mapped[int | None] = mapped_column(ForeignKey("scenario.id"))
     key: Mapped[str] = mapped_column(String(50))
     scope_type: Mapped[str] = mapped_column(String(20))
-    #: ``""`` for household scope, otherwise a Category key or a Member id as text.
+    #: ``""`` for household scope, otherwise a Category key, a Member id as text or an asset-class
+    #: label key.
     scope_ref: Mapped[str] = mapped_column(String(50), default="")
     value_rate_ppm: Mapped[int | None] = mapped_column(Integer)
     value_int: Mapped[int | None] = mapped_column(Integer)

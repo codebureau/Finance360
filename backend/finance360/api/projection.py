@@ -28,9 +28,10 @@ from finance360.capabilities.projection import (
     spending,
     tax_income,
 )
+from finance360.capabilities.projection import returns as asset_returns
 from finance360.capabilities.projection.input import anniversary
 from finance360.core import rulepack
-from finance360.core.money import Money, format_amount
+from finance360.core.money import Money, format_amount, round_div
 from finance360.core.rate import Rate
 
 router = APIRouter(prefix="/api/projection", tags=["projection"])
@@ -410,6 +411,78 @@ class AgePensionUsedOut(BaseModel):
     )
 
 
+class ReturnSpanOut(BaseModel):
+    from_year: int
+    until_year: int = Field(description="Exclusive: the span runs up to, not including, this year.")
+    rate: str = Field(description="A percent.")
+
+
+class ReturnClassOut(BaseModel):
+    asset_class: str
+    name: str
+    amount: str = Field(description="The line's starting money in this asset class.")
+    weight: str = Field(description="Its share of the line's starting money, a percent.")
+    rate: str = Field(description="A percent: the return stated for this asset class.")
+    layer: str = Field(description="'scenario' if the Scenario states it, else 'household'.")
+
+
+class ReturnFallbackOut(BaseModel):
+    reason: str = Field(
+        description="'no_profile', 'not_classified', 'unallocated', 'not_analysed' or 'no_return'."
+    )
+    reason_text: str
+    account: str = Field(description="The Account, or empty for an asset class with no return.")
+    detail: str | None
+    amount: str
+
+
+class ReturnProfileOut(BaseModel):
+    account: str
+    instrument: str
+    as_at: date
+    dated_after: bool = Field(description="The profile is dated after the start.")
+    band: str | None = Field(description="The glide-path band used at the start, in words.")
+
+
+class ReturnBandChangeOut(BaseModel):
+    year: int = Field(description="The projection year the glide path moves to this band.")
+    age: int = Field(description="The owning Member's age in that year.")
+    account: str
+    instrument: str
+    band: str
+
+
+class LineReturnOut(BaseModel):
+    member_id: int
+    category_key: str
+    start: str = Field(description="The line's starting balance. A line with none shows no mix.")
+    spans: list[ReturnSpanOut] = Field(
+        description="The line's return in each year as merged spans covering every year."
+    )
+    category_rate: str | None = Field(
+        description="The Category's own return, what the fallback took. Null with no detail."
+    )
+    classes: list[ReturnClassOut]
+    fallback: list[ReturnFallbackOut]
+    fallback_weight: str | None = Field(
+        description="The fallback's share of the line's starting money, a percent."
+    )
+    profiles: list[ReturnProfileOut]
+    band_changes: list[ReturnBandChangeOut]
+    detailed: bool = Field(
+        description="False for a line with no money (it takes the Category return), or on the "
+        "Category basis: no mix to show."
+    )
+
+
+class ReturnsUsedOut(BaseModel):
+    basis: str = Field(description="'category' or 'asset_class'.")
+    basis_layer: str = Field(
+        description="'scenario' or 'household' if stated; 'default' when unstated."
+    )
+    lines: list[LineReturnOut] = Field(description="Every line, in the input's order.")
+
+
 class ProjectionOut(BaseModel):
     engine_version: int
     input_version: int
@@ -455,6 +528,10 @@ class ProjectionOut(BaseModel):
         description="What the Age Pension calculation used (Household facts, eligibility, each "
         "rule value, each Property and Vehicle), or why none was calculated. Null for a run saved "
         "by engine 2 or earlier."
+    )
+    returns: ReturnsUsedOut | None = Field(
+        description="The basis the returns were taken on and, on the asset-class basis, what each "
+        "line's return was made of. Null for a run saved before asset-class returns."
     )
 
 
@@ -688,6 +765,79 @@ def _age_pension_out(used: age_pension_used.AgePensionUsed | None) -> AgePension
     )
 
 
+def _percent_2dp(ppm: int) -> str:
+    hundredths = round_div(ppm, 100)
+    return f"{hundredths // 100}.{hundredths % 100:02d}"
+
+
+def _returns_out(prepared: service.Prepared) -> ReturnsUsedOut | None:
+    used = prepared.returns
+    if used is None:
+        return None
+    detail = {(x.member_id, x.category_key): x for x in used.lines}
+    lines: list[LineReturnOut] = []
+    for line in prepared.input.lines:
+        x = detail.get((line.member_id, line.category_key))
+        lines.append(
+            LineReturnOut(
+                member_id=line.member_id,
+                category_key=line.category_key,
+                start=format_amount(line.start),
+                spans=[
+                    ReturnSpanOut(
+                        from_year=r.from_year, until_year=r.until_year, rate=r.rate.to_percent()
+                    )
+                    for r in line.returns
+                ],
+                category_rate=x.category_rate.to_percent() if x else None,
+                classes=[
+                    ReturnClassOut(
+                        asset_class=c.asset_class,
+                        name=c.name,
+                        amount=format_amount(c.amount),
+                        weight=_percent_2dp(c.weight_ppm),
+                        rate=c.rate.to_percent(),
+                        layer=c.layer,
+                    )
+                    for c in (x.classes if x else ())
+                ],
+                fallback=[
+                    ReturnFallbackOut(
+                        reason=f.reason,
+                        reason_text=asset_returns.REASON_TEXT[f.reason],
+                        account=f.account,
+                        detail=f.detail,
+                        amount=format_amount(f.amount),
+                    )
+                    for f in (x.fallback if x else ())
+                ],
+                fallback_weight=_percent_2dp(x.fallback_weight_ppm) if x else None,
+                profiles=[
+                    ReturnProfileOut(
+                        account=p.account,
+                        instrument=p.instrument,
+                        as_at=p.as_at,
+                        dated_after=p.dated_after,
+                        band=p.band,
+                    )
+                    for p in (x.profiles if x else ())
+                ],
+                band_changes=[
+                    ReturnBandChangeOut(
+                        year=b.year,
+                        age=b.age,
+                        account=b.account,
+                        instrument=b.instrument,
+                        band=b.band,
+                    )
+                    for b in (x.band_changes if x else ())
+                ],
+                detailed=x is not None,
+            )
+        )
+    return ReturnsUsedOut(basis=used.basis, basis_layer=used.basis_layer, lines=lines)
+
+
 def _spending_out(prepared: service.Prepared, layer: str | None) -> SpendingUsedOut | None:
     if prepared.spending is None:
         return None
@@ -790,6 +940,7 @@ def _out(run: service.ProjectionRun, spending_layer: str | None = None) -> Proje
         income=_income_out(prepared.income),
         tax=_tax_out(prepared.tax),
         age_pension=_age_pension_out(prepared.age_pension),
+        returns=_returns_out(prepared),
     )
 
 

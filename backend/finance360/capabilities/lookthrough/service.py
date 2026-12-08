@@ -16,6 +16,7 @@ nothing to build from says why.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Literal
@@ -102,6 +103,24 @@ def account_look_through(
 ) -> LookThrough:
     """The Account's value on ``on`` (default: the latest date its Coverage reaches, at most today)
     split by ``dimension``. A roll-up passes the ``position`` it already holds for ``on``."""
+    return account_look_through_over(
+        session, account_id, on, dimension, stale_days, position, (0,)
+    )[0]
+
+
+def account_look_through_over(
+    session: Session,
+    account_id: int,
+    on: date | None,
+    dimension: str,
+    stale_days: int,
+    position: Position | None,
+    age_shifts: Sequence[int],
+) -> tuple[LookThrough, ...]:
+    """The same look-through once for each of ``age_shifts`` whole years added to the owning
+    Member's age on ``on`` (ADR-0030 section 10): only a glide path's band can differ between
+    them, and everything else is loaded and worked out once. The result has one entry per shift."""
+    count = len(age_shifts)
     account = accounts.get_account(session, account_id)  # NotFoundError for an unknown Account
     vocab = {d.key: d for d in exposure_profiles.vocabulary(session)}
     if dimension not in vocab:
@@ -145,7 +164,7 @@ def account_look_through(
         )
 
     if source is None:
-        return out("This Account's value is not built from Holdings.", applies=False)
+        return (out("This Account's value is not built from Holdings.", applies=False),) * count
 
     parts: list[Part]
     parts_total: Money
@@ -153,10 +172,12 @@ def account_look_through(
         hook, inputs = found[account_id]
         result = hook(inputs, on)
         if isinstance(result, NoDerivedValue):
-            return out(
-                f"No value can be built from Holdings on {on.isoformat()}. {result.reason}",
-                issues=result.issues,
-            )
+            return (
+                out(
+                    f"No value can be built from Holdings on {on.isoformat()}. {result.reason}",
+                    issues=result.issues,
+                ),
+            ) * count
         parts_total = result.total
         parts = [
             Part(
@@ -172,10 +193,12 @@ def account_look_through(
     else:
         statement = _latest_statement(session, account_id, on)
         if statement is None:
-            return out(
-                f"There is no Super statement on or before {on.isoformat()}. Provide a Super "
-                "statement to see what this Account's Investment options hold."
-            )
+            return (
+                out(
+                    f"There is no Super statement on or before {on.isoformat()}. Provide a Super "
+                    "statement to see what this Account's Investment options hold."
+                ),
+            ) * count
         links = links_for_account(session, account_id)
         # An option stated as nothing (or less) adds no part; whatever it leaves is Unallocated.
         parts = []
@@ -195,14 +218,14 @@ def account_look_through(
 
     line = _account_line(position or position_service.position_on(session, on), account_id)
     if line is None:
-        return out(f"The Account does not count in the Position on {on.isoformat()}.")
+        return (out(f"The Account does not count in the Position on {on.isoformat()}."),) * count
     if line.value is None:
-        return out(f"The Account has no value in the Position on {on.isoformat()}.")
+        return (out(f"The Account has no value in the Position on {on.isoformat()}."),) * count
 
     # The parts are in the Account's currency; the Position value is in the Base currency.
     parts_value = _in_base(parts_total, line)
     if parts_value is None:
-        return out("No exchange rate is available for this Account.")
+        return (out("No exchange rate is available for this Account."),) * count
     ids = [p.instrument_id for p in parts if p.instrument_id is not None]
     # A fund-of-funds resolves through its underlying funds: load theirs too, and every name.
     profiles = exposure_profiles.profile_facts_closure(session, ids)
@@ -217,16 +240,26 @@ def account_look_through(
     )
     # A glide path is resolved by the owning Member's age; a joint Account has no single owner.
     age = age_on(account.owners[0].member.date_of_birth, on) if len(account.owners) == 1 else None
-    composition = compose(
-        position_value=line.value,
-        parts_value=parts_value,
-        parts=parts,
-        dimension=dimension,
-        labels=[(label.key, label.name) for label in view.labels],
-        on=on,
-        profiles=profiles,
-        names_of=names_of,
-        change_since=change_since,
-        age=age,
-    )
-    return out(None, composition)
+    labels = [(label.key, label.name) for label in view.labels]
+    # With no glide path the age changes nothing, so one composition serves every shift.
+    glide = any(p.age_from is not None for ps in profiles.values() for p in ps)
+    built: dict[int | None, LookThrough] = {}
+    found_for: list[LookThrough] = []
+    for shift in age_shifts:
+        shifted = age + shift if age is not None and glide else age
+        if shifted not in built:
+            composition = compose(
+                position_value=line.value,
+                parts_value=parts_value,
+                parts=parts,
+                dimension=dimension,
+                labels=labels,
+                on=on,
+                profiles=profiles,
+                names_of=names_of,
+                change_since=change_since,
+                age=shifted,
+            )
+            built[shifted] = out(None, composition)
+        found_for.append(built[shifted])
+    return tuple(found_for)

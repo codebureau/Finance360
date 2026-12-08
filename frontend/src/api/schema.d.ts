@@ -6146,6 +6146,46 @@ export interface components {
              */
             year: number;
         };
+        /** LineReturnOut */
+        LineReturnOut: {
+            /** Band Changes */
+            band_changes: components["schemas"]["ReturnBandChangeOut"][];
+            /** Category Key */
+            category_key: string;
+            /**
+             * Category Rate
+             * @description The Category's own return, what the fallback took. Null with no detail.
+             */
+            category_rate: string | null;
+            /** Classes */
+            classes: components["schemas"]["ReturnClassOut"][];
+            /**
+             * Detailed
+             * @description False for a line with no money (it takes the Category return), or on the Category basis: no mix to show.
+             */
+            detailed: boolean;
+            /** Fallback */
+            fallback: components["schemas"]["ReturnFallbackOut"][];
+            /**
+             * Fallback Weight
+             * @description The fallback's share of the line's starting money, a percent.
+             */
+            fallback_weight: string | null;
+            /** Member Id */
+            member_id: number;
+            /** Profiles */
+            profiles: components["schemas"]["ReturnProfileOut"][];
+            /**
+             * Spans
+             * @description The line's return in each year as merged spans covering every year.
+             */
+            spans: components["schemas"]["ReturnSpanOut"][];
+            /**
+             * Start
+             * @description The line's starting balance. A line with none shows no mix.
+             */
+            start: string;
+        };
         /** LodgedItemOut */
         LodgedItemOut: {
             /** Amount */
@@ -7537,6 +7577,8 @@ export interface components {
             /** Members */
             members: components["schemas"]["ProjectionMemberOut"][];
             reference_member: components["schemas"]["ProjectionMemberOut"];
+            /** @description The basis the returns were taken on and, on the asset-class basis, what each line's return was made of. Null for a run saved before asset-class returns. */
+            returns: components["schemas"]["ReturnsUsedOut"] | null;
             /** Rows */
             rows: components["schemas"]["ProjectionYearOut"][];
             /** @description Each Member's ages from the Rule pack, shown with their source. They change no figure on their own: they set when superannuation opens (see life_events). Null for a run saved before Rule packs were recorded. */
@@ -8000,6 +8042,126 @@ export interface components {
              */
             trimmed_references: components["schemas"]["TrimmedReferenceOut"][];
         };
+        /** ReturnBandChangeOut */
+        ReturnBandChangeOut: {
+            /** Account */
+            account: string;
+            /**
+             * Age
+             * @description The owning Member's age in that year.
+             */
+            age: number;
+            /** Band */
+            band: string;
+            /** Instrument */
+            instrument: string;
+            /**
+             * Year
+             * @description The projection year the glide path moves to this band.
+             */
+            year: number;
+        };
+        /** ReturnClassOut */
+        ReturnClassOut: {
+            /**
+             * Amount
+             * @description The line's starting money in this asset class.
+             */
+            amount: string;
+            /** Asset Class */
+            asset_class: string;
+            /**
+             * Layer
+             * @description 'scenario' if the Scenario states it, else 'household'.
+             */
+            layer: string;
+            /** Name */
+            name: string;
+            /**
+             * Rate
+             * @description A percent: the return stated for this asset class.
+             */
+            rate: string;
+            /**
+             * Weight
+             * @description Its share of the line's starting money, a percent.
+             */
+            weight: string;
+        };
+        /** ReturnFallbackOut */
+        ReturnFallbackOut: {
+            /**
+             * Account
+             * @description The Account, or empty for an asset class with no return.
+             */
+            account: string;
+            /** Amount */
+            amount: string;
+            /** Detail */
+            detail: string | null;
+            /**
+             * Reason
+             * @description 'no_profile', 'not_classified', 'unallocated', 'not_analysed' or 'no_return'.
+             */
+            reason: string;
+            /** Reason Text */
+            reason_text: string;
+        };
+        /** ReturnProfileOut */
+        ReturnProfileOut: {
+            /** Account */
+            account: string;
+            /**
+             * As At
+             * Format: date
+             */
+            as_at: string;
+            /**
+             * Band
+             * @description The glide-path band used at the start, in words.
+             */
+            band: string | null;
+            /**
+             * Dated After
+             * @description The profile is dated after the start.
+             */
+            dated_after: boolean;
+            /** Instrument */
+            instrument: string;
+        };
+        /** ReturnSpanOut */
+        ReturnSpanOut: {
+            /** From Year */
+            from_year: number;
+            /**
+             * Rate
+             * @description A percent.
+             */
+            rate: string;
+            /**
+             * Until Year
+             * @description Exclusive: the span runs up to, not including, this year.
+             */
+            until_year: number;
+        };
+        /** ReturnsUsedOut */
+        ReturnsUsedOut: {
+            /**
+             * Basis
+             * @description 'category' or 'asset_class'.
+             */
+            basis: string;
+            /**
+             * Basis Layer
+             * @description 'scenario' or 'household' if stated; 'default' when unstated.
+             */
+            basis_layer: string;
+            /**
+             * Lines
+             * @description Every line, in the input's order.
+             */
+            lines: components["schemas"]["LineReturnOut"][];
+        };
         /** RevealedOut */
         RevealedOut: {
             /** Value */
@@ -8282,6 +8444,8 @@ export interface components {
              */
             provenance: components["schemas"]["ProvenanceOut"][];
             reference_member: components["schemas"]["ProjectionMemberOut"];
+            /** @description The basis the returns were taken on and, on the asset-class basis, what each line's return was made of. Null for a run saved before asset-class returns. */
+            returns: components["schemas"]["ReturnsUsedOut"] | null;
             /** Rows */
             rows: components["schemas"]["ProjectionYearOut"][];
             /** @description Each Member's ages from the Rule pack, shown with their source. They change no figure on their own: they set when superannuation opens (see life_events). Null for a run saved before Rule packs were recorded. */
@@ -8402,6 +8566,8 @@ export interface components {
              */
             provenance: components["schemas"]["ProvenanceOut"][];
             reference_member: components["schemas"]["ProjectionMemberOut"];
+            /** @description The basis the returns were taken on and, on the asset-class basis, what each line's return was made of. Null for a run saved before asset-class returns. */
+            returns: components["schemas"]["ReturnsUsedOut"] | null;
             /** Rows */
             rows: components["schemas"]["ProjectionYearOut"][];
             /** @description Each Member's ages from the Rule pack, shown with their source. They change no figure on their own: they set when superannuation opens (see life_events). Null for a run saved before Rule packs were recorded. */

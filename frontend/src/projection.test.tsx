@@ -113,6 +113,7 @@ const projection = (over: Partial<ScenarioProjection> = {}): ScenarioProjection 
   income: null,
   tax: null,
   age_pension: null,
+  returns: null,
   spending: {
     layer: "household",
     phases: [
@@ -204,6 +205,18 @@ function fakeBackend({ project, save }: Handlers = {}) {
         return save ? save(body ?? {}) : json({ ...defaultsLayer, review: [] } satisfies SavedAssumptions);
       }
       if (path === "/api/household") return json(household);
+      if (path === "/api/exposure/vocabulary") {
+        return json([
+          {
+            key: "asset_class",
+            name: "Asset class",
+            labels: [
+              { key: "australian_shares", name: "Australian shares" },
+              { key: "cash", name: "Cash" },
+            ],
+          },
+        ]);
+      }
       if (path === "/health") return json({ status: "ok" });
       return json({ message: "not mocked" }, 404);
     }),
@@ -794,4 +807,110 @@ test("the chart can be switched to lines, which stop stacking", async () => {
   await waitFor(() => expect(screen.getByTestId("balances-chart")).toHaveAttribute("data-form", "lines"));
   expect(balancesOption().series[0].stack).toBeUndefined();
   expect(balancesOption().series[0].areaStyle).toBeUndefined();
+});
+
+
+// --- Returns (ADR-0030 section 10) -------------------------------------------------------------
+
+const span = (from_year: number, until_year: number, rate: string) => ({ from_year, until_year, rate });
+const returnsUsed = (): NonNullable<ScenarioProjection["returns"]> => ({
+  basis: "asset_class",
+  basis_layer: "household",
+  lines: [
+    {
+      member_id: 1,
+      category_key: "investments",
+      start: "500.00",
+      detailed: true,
+      category_rate: "7",
+      spans: [span(0, 1, "8.25"), span(1, 2, "6.1")],
+      classes: [
+        { asset_class: "australian_shares", name: "Australian shares", amount: "400.00", weight: "80", rate: "9", layer: "household" },
+      ],
+      fallback: [
+        { reason: "no_profile", reason_text: "No Exposure profile", account: "Sample brokerage", detail: "No profile: Sample fund", amount: "100.00" },
+      ],
+      fallback_weight: "20",
+      profiles: [{ account: "Sample super", instrument: "Sample Lifecycle", as_at: "2026-06-30", dated_after: false, band: "age 40 to 49" }],
+      band_changes: [{ year: 1, age: 41, account: "Sample super", instrument: "Sample Lifecycle", band: "age 41 to 49" }],
+    },
+    {
+      member_id: 1,
+      category_key: "cash",
+      start: "1000.00",
+      detailed: true,
+      category_rate: "3",
+      spans: [span(0, 2, "3.5")],
+      classes: [{ asset_class: "cash", name: "Cash", amount: "1000.00", weight: "100", rate: "3.5", layer: "household" }],
+      fallback: [],
+      fallback_weight: "0",
+      profiles: [],
+      band_changes: [],
+    },
+    {
+      member_id: 2,
+      category_key: "cash",
+      start: "0.00",
+      detailed: false,
+      category_rate: null,
+      spans: [span(0, 2, "3")],
+      classes: [],
+      fallback: [],
+      fallback_weight: null,
+      profiles: [],
+      band_changes: [],
+    },
+  ],
+});
+
+test("the Returns card leads with what moves, states steady returns as text and keeps the detail behind Show figures", async () => {
+  fakeBackend({ project: () => json(projection({ returns: returnsUsed() })) });
+  await renderAppAt("/projection");
+
+  const card = (await screen.findByRole("heading", { name: "Returns" })).closest("section") as HTMLElement;
+  expect(within(card).getByText(/moves from 8.25% to 6.10% a year as its option de-risks with age/)).toBeInTheDocument();
+  expect(within(card).getByTestId("returns-chart")).toBeInTheDocument();
+  const steady = within(card).getByTestId("returns-constant");
+  expect(steady).toHaveTextContent("3.50% a year");
+  expect(steady).not.toHaveTextContent("Investments"); // the changing line is charted, not listed
+  expect(within(card).queryByTestId("returns-figures")).not.toBeInTheDocument();
+
+  fireEvent.click(within(card).getByRole("button", { name: /Show figures/ }));
+  const lines = within(await within(card).findByTestId("returns-figures")).getAllByTestId("returns-line");
+  expect(lines).toHaveLength(2); // the line with no money is left out
+  expect(lines[0]).toHaveTextContent("Australian shares: 80.00% at 9.00%");
+  expect(lines[0]).toHaveTextContent("No Exposure profile: Sample brokerage (at the Category return, 7.00%)");
+  expect(lines[0]).toHaveTextContent("Sample Lifecycle in Sample super: profile as at 2026-06-30, age 40 to 49");
+  expect(lines[0]).toHaveTextContent("Year 1, age 41: Sample Lifecycle in Sample super moves to age 41 to 49");
+});
+
+test("a run saved before asset-class returns says each Category used one return", async () => {
+  fakeBackend();
+  await renderAppAt("/projection");
+  const card = (await screen.findByRole("heading", { name: "Returns" })).closest("section") as HTMLElement;
+  expect(card).toHaveTextContent("saved before returns were weighted by asset class");
+  expect(within(card).queryByRole("button", { name: /Show figures/ })).not.toBeInTheDocument();
+});
+
+test("returns by asset class and their basis are Assumptions: stated per class, sent as asset_class scope", async () => {
+  const calls = fakeBackend();
+  await renderAppAt("/projection");
+  await openAllWorking();
+  fireEvent.click(await screen.findByRole("button", { name: "Edit Household defaults" }));
+
+  const basis = await screen.findByLabelText("Returns weighted by");
+  expect(basis.tagName).toBe("SELECT");
+  fireEvent.change(basis, { target: { value: "asset_class" } });
+  fireEvent.change(await screen.findByLabelText("Australian shares (asset class) return per year (%)"), { target: { value: "9.2" } });
+  expect(screen.getByLabelText("Cash (asset class) return per year (%)")).toHaveValue("");
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  await waitFor(() => expect(calls.find((c) => c.method === "PUT")).toBeDefined());
+  expect(calls.find((c) => c.method === "PUT")?.body).toEqual({
+    scenario_id: null,
+    changes: [
+      { key: "return_basis", scope_type: "household", scope_ref: "", value: "asset_class" },
+      { key: "asset_class_return", scope_type: "asset_class", scope_ref: "australian_shares", value: "9.2" },
+    ],
+  });
 });
