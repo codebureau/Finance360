@@ -31,6 +31,7 @@ from finance360.capabilities.projection.sustainable import (
 )
 from finance360.core.money import Money
 from finance360.core.rate import PPM, Rate
+from support import fit_lines, flat
 
 AUD = "AUD"
 
@@ -55,9 +56,12 @@ def make(
         members=tuple(MemberRef(n + 1, date(1960, 1, 1)) for n in range(len(starts))),
         years=years,
         inflation=Rate(inflation_ppm),
-        lines=tuple(
-            Line(n + 1, "cash", aud(start), Rate(return_ppm), accessible_from)
-            for n, start in enumerate(starts)
+        lines=fit_lines(
+            [
+                Line(n + 1, "cash", aud(start), flat(Rate(return_ppm)), accessible_from)
+                for n, start in enumerate(starts)
+            ],
+            years,
         ),
         inflows=(),
         outflows=(),

@@ -34,6 +34,7 @@ from finance360.capabilities.projection import (
     tax_income,
 )
 from finance360.capabilities.projection import input as pinput
+from finance360.capabilities.projection import returns as asset_returns
 from finance360.capabilities.projection.sustainable import SustainableSpending, sustainable_spending
 from finance360.core import audit
 from finance360.core.audit import AuditContext
@@ -160,6 +161,8 @@ def _provenance_payload(
         payload["debits"] = _debits_payload(prepared.debits)
     if prepared.age_pension is not None:  # absent in runs saved by engine 2 or earlier
         payload["age_pension"] = age_pension_used.to_payload(prepared.age_pension)
+    if prepared.returns is not None:  # absent in runs saved before asset-class returns (#89)
+        payload["returns"] = asset_returns.to_payload(prepared.returns)
     if prepared.rules is not None:  # absent in runs saved before B10
         payload["rules"] = _rules_payload(prepared.rules)
     if prepared.life_events is not None:  # absent in runs saved before B6
@@ -406,6 +409,11 @@ def _age_pension_from(provenance: Mapping[str, Any]) -> age_pension_used.AgePens
     return None if raw is None else age_pension_used.from_payload(raw)
 
 
+def _returns_from(provenance: Mapping[str, Any]) -> asset_returns.ReturnsUsed | None:
+    raw = provenance.get("returns")
+    return None if raw is None else asset_returns.from_payload(raw)
+
+
 def _life_events_from(provenance: Mapping[str, Any]) -> tuple[life_events.LifeEvent, ...] | None:
     raw = provenance.get("life_events")
     if raw is None:
@@ -504,6 +512,7 @@ def _prepared_from(
         _tax_from(provenance),
         _debits_from(provenance),
         _age_pension_from(provenance),
+        _returns_from(provenance),
     )
 
 

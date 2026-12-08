@@ -230,6 +230,11 @@ def test_convert_equals_exact_rational_product_rounded_once(
     exact = (
         Fraction(m.amount_minor) * Fraction(rate) * Fraction(10) ** (exponent(to) - exponent("USD"))
     )
+    if not INT64_MIN <= round(exact) <= INT64_MAX:
+        # A product too large for int64 is refused, never wrapped.
+        with pytest.raises(MoneyError):
+            convert(m, rate, to)
+        return
     result = convert(m, rate, to)
     assert result.currency == to
     assert abs(Fraction(result.amount_minor) - exact) <= Fraction(1, 2)

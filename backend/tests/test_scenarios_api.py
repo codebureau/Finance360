@@ -72,7 +72,7 @@ def test_the_seeded_scenarios_and_the_fixtures_custom_one_are_listed(sample: Tes
         "Tax on, Alex's pay climbs",
     ]
     assert [by_name[n]["key"] for n in by_name] == ["best", "likely", "worst", None, None]
-    assert [by_name[n]["override_count"] for n in by_name] == [4, 0, 5, 2, 3]
+    assert [by_name[n]["override_count"] for n in by_name] == [9, 0, 10, 2, 3]
 
 
 def test_likely_projects_identically_to_the_pre_scenario_single_projection(
@@ -101,13 +101,21 @@ def test_likely_projects_identically_to_the_pre_scenario_single_projection(
         },
     )
     assert before.status_code == 200, before.text
+    # The household's basis is asset-class (the fixture), which is a different projection by
+    # design (ADR-0030 s10). On the Category basis, the old one, nothing moves.
+    set_default(sample, household("return_basis", "category"))
     after = project(sample, "Likely")
-    ignored = ("scenario", "provenance")
+    ignored = ("scenario", "provenance", "returns")
+    assert (
+        after["returns"]["basis"] == "category" and before.json()["returns"]["basis"] == "category"
+    )
     # The ad hoc request names no layer; a Scenario's run says which supplied the spending phases.
     expected = before.json()
     assert expected["spending"]["layer"] is None and after["spending"]["layer"] == "household"
     after["spending"]["layer"] = None
-    assert {k: v for k, v in after.items() if k not in ignored} == expected
+    assert {k: v for k, v in after.items() if k not in ignored} == {
+        k: v for k, v in expected.items() if k not in ignored
+    }
     assert after["scenario"]["key"] == "likely"
 
 

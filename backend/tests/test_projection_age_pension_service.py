@@ -22,7 +22,7 @@ from finance360.capabilities.projection import input as pinput
 from finance360.capabilities.projection.sustainable import sustainable_spending
 from finance360.core import rulepack
 from finance360.core.models.projection_run import ProjectionRun
-from support import TestClient
+from support import TestClient, as_input_v3
 
 REPO = Path(__file__).resolve().parents[2]
 AS_AT = "2026-10-25"
@@ -324,7 +324,7 @@ def test_a_saved_run_reopens_with_its_working_and_provenance(client: TestClient)
     assert pension_rows(reopened)  # stored in result_json, so no re-run is needed
     with factory_of(client)() as session:
         row = session.scalars(select(ProjectionRun)).one()
-        assert (row.engine_version, row.input_version) == (3, 3)
+        assert (row.engine_version, row.input_version) == (3, 4)
         stored = json.loads(row.input_json)["age_pension"]
         assert stored["couple"] is True and len(stored["spans"]) == 1
 
@@ -361,11 +361,24 @@ def test_a_run_saved_by_engine_2_reopens_and_reruns_through_the_upcaster(
     """ADR-0029 section 6: input version 2 had no ``age_pension``, result version 2 no per-year
     working, and provenance none. It loads, shows as engine 2's work, and a re-run with the
     current engine reproduces its figures exactly (no pension is added to a run saved without)."""
+    client.put(
+        "/api/assumptions",
+        json={
+            "changes": [
+                {
+                    "key": "return_basis",
+                    "scope_type": "household",
+                    "scope_ref": "",
+                    "value": "category",
+                }
+            ]
+        },
+    ).raise_for_status()  # one return per line, as a version 2 run held
     saved = save(client)
     with factory_of(client).begin() as session:
         row = session.get(ProjectionRun, saved["id"])
         assert row is not None
-        stored = json.loads(row.input_json)
+        stored = as_input_v3(json.loads(row.input_json))
         stored.pop("age_pension")
         stored["input_version"] = 2
         # The engine-2 result is the one the current engine gives the version-2 input: with no
@@ -408,7 +421,7 @@ def test_a_run_saved_by_engine_2_reopens_and_reruns_through_the_upcaster(
     again = client.post(f"/api/projection/runs/{legacy_id}/rerun")
     assert again.status_code == 201, again.text
     redone = detail(client, again.json()["id"])
-    assert (redone["engine_version"], redone["input_version"]) == (3, 3)
+    assert (redone["engine_version"], redone["input_version"]) == (3, 4)
     assert redone["rows"] == old["rows"] and redone["sustainable"] == old["sustainable"]
     assert redone["age_pension"] is None  # the snapshot calculated none, and none is added
     with factory_of(client)() as session:

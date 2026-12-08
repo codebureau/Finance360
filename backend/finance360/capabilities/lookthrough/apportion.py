@@ -17,7 +17,7 @@ Money is integer minor units throughout; percentages are display only, rounded o
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Literal, Protocol
@@ -105,6 +105,8 @@ class LineIn:
     #: The label key of a ``label`` line.
     key: str | None
     amount: Money
+    #: The line's own name ("No profile: X", "Unallocated"), kept for what reads it back.
+    name: str = ""
 
 
 @dataclass(frozen=True)
@@ -331,3 +333,72 @@ def roll_up(
         tuple(rolled_accounts),
         tuple(not_analysed),
     )
+
+
+#: What a Member's money in a Category is made of, for a return (ADR-0030 section 10): the
+#: label lines of the Dimension, and every kind of money that has no label.
+MixKind = Literal["label", "no_profile", "not_classified", "unallocated", "not_analysed"]
+
+
+@dataclass(frozen=True)
+class MixItem:
+    """One part of a Member's money in one Category: a label line, or a line with no label."""
+
+    kind: MixKind
+    #: The label key of a ``label`` item.
+    key: str | None
+    account_id: int
+    account: str
+    #: The line's name ("No profile: X"), or why the Account is Not analysed.
+    name: str
+    #: Above 0: a negative line (an over-allocated Account's Unallocated) is dropped.
+    amount: Money
+
+
+def account_mix(account: AccountIn) -> dict[int, tuple[MixItem, ...]]:
+    """One Account's items for each of its owners, by ``apportion`` so a joint Account's lines
+    split exactly, with every item that is not above 0 left out.
+
+    An over-allocated Account (a negative Unallocated line) contributes its parts only: that line
+    is dropped, so what is left is the parts at their stated values (ADR-0030 section 10). An
+    Account with no value has no owners to carry it and gives nothing."""
+    if account.value is None:
+        return {}
+    if account.lines is None:
+        kept = [(owner, share) for owner, share in account.shares if share.amount_minor > 0]
+        name = account.reason or "Not analysed"
+        return {
+            owner: (MixItem("not_analysed", None, account.account_id, account.name, name, share),)
+            for owner, share in kept
+        }
+    split = apportion([line.amount for line in account.lines], account.shares)
+    return {
+        owner: tuple(
+            MixItem(
+                line.kind,
+                line.key if line.kind == "label" else None,
+                account.account_id,
+                account.name,
+                line.name,
+                part,
+            )
+            for line, part in zip(account.lines, parts, strict=True)
+            if part.amount_minor > 0
+        )
+        for owner, parts in split.items()
+    }
+
+
+def member_mix(
+    accounts: Sequence[AccountIn], categories: Collection[str]
+) -> dict[tuple[int, str], tuple[MixItem, ...]]:
+    """Each ``(member id, category key)``'s items over the Accounts in ``categories``, in the
+    Accounts' order. A Member's items in a Category sum, before the dropped negative lines, to the
+    Position's Member share of its Accounts, exactly."""
+    out: dict[tuple[int, str], list[MixItem]] = {}
+    for account in accounts:
+        if account.category_key not in categories:
+            continue
+        for owner, items in account_mix(account).items():
+            out.setdefault((owner, account.category_key), []).extend(items)
+    return {key: tuple(items) for key, items in out.items()}

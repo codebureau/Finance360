@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useDirtyFormProps } from "@/components/ui/dismiss-guard";
+import { fetchExposureVocabulary } from "@/lib/exposure";
 import type { Member } from "@/lib/household";
 import { CATEGORY_KEYS, CATEGORY_LABEL } from "@/lib/projection";
 import {
@@ -24,6 +25,7 @@ import {
   setDrawdownOrder,
   shownValue,
   slotsFor,
+  type AssetClass,
   type Change,
   type Layer,
   type Review,
@@ -147,18 +149,20 @@ function DrawdownOrderField({
 function AssumptionsForm({
   scenario,
   members,
+  assetClasses,
   layer,
   defaults,
   onSaved,
 }: {
   scenario: Scenario | null;
   members: Member[];
+  assetClasses: AssetClass[];
   layer: Layer;
   /** The Household defaults, shown as what an empty Scenario field inherits. */
   defaults: Layer | null;
   onSaved: (review: Review[]) => void;
 }) {
-  const slots = slotsFor(members);
+  const slots = slotsFor(members, assetClasses);
   const stored = asMap(layer);
   const inherited = defaults ? asMap(defaults) : {};
   const [text, setText] = useState<Record<string, string>>(() =>
@@ -227,10 +231,14 @@ function AssumptionsForm({
         save.mutate();
       }}
     >
-      {group("Returns", slots.filter((s) => s.key === "return_rate"))}
+      {group("Returns", slots.filter((s) => s.key === "return_rate" || s.key === "return_basis"))}
+      {group("Returns by asset class", slots.filter((s) => s.key === "asset_class_return"))}
       {group(
         "Household",
-        slots.filter((s) => s.scope_type === "household" && !["real_wage_growth", "tax_in_projection"].includes(s.key)),
+        slots.filter(
+          (s) =>
+            s.scope_type === "household" && !["real_wage_growth", "tax_in_projection", "return_basis"].includes(s.key),
+        ),
       )}
       {group("Pay", slots.filter((s) => s.key === "real_wage_growth"))}
       {group("Retirement", slots.filter((s) => s.key === "retirement_age"))}
@@ -296,7 +304,14 @@ export function AssumptionsSheet({
     enabled: open && scenario !== null,
     gcTime: 0,
   });
-  const ready = layer.data && (scenario === null || defaults.data);
+  const vocabulary = useQuery({
+    queryKey: ["exposure-vocabulary"],
+    queryFn: fetchExposureVocabulary,
+    enabled: open,
+  });
+  const assetClasses: AssetClass[] =
+    vocabulary.data?.find((d) => d.key === "asset_class")?.labels.map((l) => ({ key: l.key, name: l.name })) ?? [];
+  const ready = layer.data && vocabulary.data && (scenario === null || defaults.data);
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -310,11 +325,12 @@ export function AssumptionsSheet({
             ? "Fill in only what differs from the Household defaults. Leave a field empty to inherit it."
             : "Used by every Scenario that does not state its own value. Amounts are in today's dollars."}
         </SheetDescription>
-        <GeneralError error={layer.error ?? defaults.error} />
+        <GeneralError error={layer.error ?? defaults.error ?? vocabulary.error} />
         {ready ? (
           <AssumptionsForm
             scenario={scenario}
             members={members}
+            assetClasses={assetClasses}
             layer={layer.data}
             defaults={defaults.data ?? null}
             onSaved={(review) => {

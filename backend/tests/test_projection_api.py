@@ -107,7 +107,7 @@ def test_the_headline_is_the_youngest_members_age(sample: TestClient) -> None:
         "retirement_year": 20,
     }
     assert out["years"] == 55 and len(out["rows"]) == 55
-    assert (out["engine_version"], out["input_version"]) == (3, 3)
+    assert (out["engine_version"], out["input_version"]) == (3, 4)
     first_short = next(r for r in out["rows"] if cents(r["shortfall"]) > 0)
     assert out["funds_last_to_age"] == first_short["age"] and not out["lasts_beyond_horizon"]
     assert all(cents(r["shortfall"]) == 0 for r in out["rows"] if r["t"] < first_short["t"])

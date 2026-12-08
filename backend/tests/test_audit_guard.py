@@ -1378,6 +1378,7 @@ NOT_AUDITED: dict[str, str] = {
     # projection: reads (Scenario and Assumption writes are in MUTATORS)
     "projection.scenarios.list_scenarios": "read",
     "projection.scenarios.get_scenario": "read",
+    "projection.scenarios.asset_class_keys": "read (the asset classes an Assumption may name)",
     "projection.scenarios.layer_rows": "read",
     "projection.scenarios.phase_rows": "read",
     "projection.scenarios.layer_phases": "read",

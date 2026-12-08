@@ -13,7 +13,8 @@ One annual step, year ``t`` (flows at the end of the year, in real terms):
    pension is credited to each eligible Member's ``cash`` line in step 2, before withdrawals.
 1. **Growth.** Each line's opening balance becomes ``scale(balance, 10**6 + r, 10**6 + i)``: the
    exact real factor ``(1 + r) / (1 + i)``, rounded once, half to even. Growth is on the opening
-   balance only.
+   balance only. ``r`` is the line's return in year ``t`` (``Line.rate_at``): constant for most
+   lines, varying by year only where the input says so (ADR-0030 s10).
 2. **Cash flows.** Active inflows (and the Age Pension of step 0) are credited to their lines.
    The year's *need* is the sum of the
    active outflows.
@@ -256,7 +257,7 @@ def project(projection_input: ProjectionInput) -> ProjectionResult:
         grown = {
             (line.member_id, line.category_key): scale(
                 balances[(line.member_id, line.category_key)],
-                PPM + line.return_rate.ppm,
+                PPM + line.rate_at(t).ppm,
                 PPM + inflation_ppm,
             )
             for line in i.lines

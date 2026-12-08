@@ -985,7 +985,8 @@
     "defaults": [
       { "key": "annual_saving", "scope_type": "household", "value": "20000.00" },
       { "key": "retirement_age", "scope_type": "member", "scope_ref": "Alex Sample", "value": "60" },
-      { "key": "retirement_age", "scope_type": "member", "scope_ref": "Jordan Sample", "value": "62" }
+      { "key": "retirement_age", "scope_type": "member", "scope_ref": "Jordan Sample", "value": "62" },
+      { "key": "return_basis", "scope_type": "household", "value": "asset_class" }
     ],
     "spending_phases": [
       { "anchor": "start", "offset_years": 0, "annual_amount": "150000.00" },

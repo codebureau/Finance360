@@ -27,9 +27,12 @@ from finance360.capabilities.projection.input import (
     MemberRef,
     Outflow,
     ProjectionInput,
+    RateSpan,
 )
+from finance360.capabilities.projection.returns import spans_of
 from finance360.core.money import Money
 from finance360.core.rate import PPM, Rate
+from support import fit_lines, flat
 
 AUD = "AUD"
 AS_AT = date(2026, 1, 1)
@@ -57,7 +60,7 @@ def make(
         members=tuple(members or [MemberRef(1, date(1960, 1, 1))]),
         years=years,
         inflation=Rate(inflation),
-        lines=tuple(lines),
+        lines=fit_lines(lines, years),
         inflows=tuple(inflows or []),
         outflows=tuple(outflows or []),
         drawdown_order=order,
@@ -82,7 +85,7 @@ GOLDEN_ENGINE_VERSION = 3
 
 def test_golden_answers_were_computed_with_this_engine_version() -> None:
     assert GOLDEN_ENGINE_VERSION == ENGINE_VERSION
-    result = project(make(lines=[Line(1, "cash", aud(100), Rate(0), 0)], years=1))
+    result = project(make(lines=[Line(1, "cash", aud(100), flat(Rate(0)), 0)], years=1))
     assert (result.engine_version, result.input_version) == (ENGINE_VERSION, INPUT_VERSION)
 
 
@@ -97,7 +100,7 @@ def test_golden_flat_return_five_percent_no_inflation() -> None:
     #   y3 11_576_250 * 1.05 = 12_155_062.5 -> a tie, half to even -> 12_155_062
     #   y4 12_155_062   * 1.05 = 12_762_815.1 -> 12_762_815
     result = project(
-        make(lines=[Line(1, "investments", aud(10_000_000), Rate(50_000), 0)], years=5)
+        make(lines=[Line(1, "investments", aud(10_000_000), flat(Rate(50_000)), 0)], years=5)
     )
     assert closings(result, 1, "investments") == [
         10_500_000,
@@ -116,9 +119,9 @@ def test_golden_a_growth_tie_rounds_to_the_even_neighbour_either_way() -> None:
     result = project(
         make(
             lines=[
-                Line(1, "cash", aud(5), Rate(100_000), 0),
-                Line(1, "investments", aud(25), Rate(100_000), 0),
-                Line(1, "superannuation", aud(15), Rate(100_000), 0),
+                Line(1, "cash", aud(5), flat(Rate(100_000)), 0),
+                Line(1, "investments", aud(25), flat(Rate(100_000)), 0),
+                Line(1, "superannuation", aud(15), flat(Rate(100_000)), 0),
             ],
             years=2,
         )
@@ -134,7 +137,7 @@ def test_golden_real_growth_is_the_exact_factor_not_return_minus_inflation() -> 
     #   y1 10_392_157 * 106 / 102 = 10_799_692.57 -> 10_799_693
     result = project(
         make(
-            lines=[Line(1, "investments", aud(10_000_000), Rate(60_000), 0)],
+            lines=[Line(1, "investments", aud(10_000_000), flat(Rate(60_000)), 0)],
             years=2,
             inflation=20_000,
         )
@@ -157,7 +160,7 @@ def test_golden_depletion_age() -> None:
     # Spending is met in full through year 3, so the first shortfall is year 4, at age 66 + 4.
     result = project(
         make(
-            lines=[Line(1, "cash", aud(1_000_000), Rate(100_000), 0)],
+            lines=[Line(1, "cash", aud(1_000_000), flat(Rate(100_000)), 0)],
             years=6,
             outflows=[Outflow(aud(300_000), 0, None)],
         )
@@ -173,7 +176,7 @@ def test_golden_depletion_age() -> None:
 def test_a_horizon_before_depletion_lasts_beyond_the_horizon() -> None:
     result = project(
         make(
-            lines=[Line(1, "cash", aud(1_000_000), Rate(100_000), 0)],
+            lines=[Line(1, "cash", aud(1_000_000), flat(Rate(100_000)), 0)],
             years=4,
             outflows=[Outflow(aud(300_000), 0, None)],
         )
@@ -194,8 +197,8 @@ def test_golden_super_is_drawable_only_from_its_accessible_year() -> None:
     result = project(
         make(
             lines=[
-                Line(1, "cash", aud(100_000), Rate(0), 0),
-                Line(1, "superannuation", aud(1_000_000), Rate(0), 2),
+                Line(1, "cash", aud(100_000), flat(Rate(0)), 0),
+                Line(1, "superannuation", aud(1_000_000), flat(Rate(0)), 2),
             ],
             years=5,
             outflows=[Outflow(aud(400_000), 0, None)],
@@ -212,8 +215,8 @@ def test_golden_a_later_unlock_gives_a_later_depletion_age() -> None:
     result = project(
         make(
             lines=[
-                Line(1, "cash", aud(800_000), Rate(0), 0),
-                Line(1, "superannuation", aud(800_000), Rate(0), 2),
+                Line(1, "cash", aud(800_000), flat(Rate(0)), 0),
+                Line(1, "superannuation", aud(800_000), flat(Rate(0)), 2),
             ],
             years=6,
             outflows=[Outflow(aud(400_000), 0, None)],
@@ -232,9 +235,9 @@ def test_drawdown_follows_the_order_and_splits_across_members_by_balance() -> No
         make(
             members=members,
             lines=[
-                Line(1, "cash", aud(300), Rate(0), 0),
-                Line(2, "cash", aud(100), Rate(0), 0),
-                Line(1, "investments", aud(1_000), Rate(0), 0),
+                Line(1, "cash", aud(300), flat(Rate(0)), 0),
+                Line(2, "cash", aud(100), flat(Rate(0)), 0),
+                Line(1, "investments", aud(1_000), flat(Rate(0)), 0),
             ],
             years=1,
             outflows=[Outflow(aud(500), 0, None)],
@@ -252,7 +255,10 @@ def test_a_partial_category_draw_splits_in_proportion_to_balances() -> None:
     result = project(
         make(
             members=members,
-            lines=[Line(1, "cash", aud(300), Rate(0), 0), Line(2, "cash", aud(100), Rate(0), 0)],
+            lines=[
+                Line(1, "cash", aud(300), flat(Rate(0)), 0),
+                Line(2, "cash", aud(100), flat(Rate(0)), 0),
+            ],
             years=1,
             outflows=[Outflow(aud(200), 0, None)],
         )
@@ -267,7 +273,7 @@ def test_a_partial_category_draw_splits_in_proportion_to_balances() -> None:
 def test_an_inflow_is_credited_over_its_half_open_range_and_earns_nothing_that_year() -> None:
     result = project(
         make(
-            lines=[Line(1, "investments", aud(1_000), Rate(100_000), 0)],
+            lines=[Line(1, "investments", aud(1_000), flat(Rate(100_000)), 0)],
             years=4,
             inflows=[Inflow(1, "investments", aud(500), 1, 3)],
         )
@@ -286,7 +292,7 @@ def test_the_reference_member_is_the_youngest_and_a_tie_goes_to_the_lowest_id() 
     )
     projection_input = make(
         members=list(members),
-        lines=[Line(3, "cash", aud(0), Rate(0), 0)],
+        lines=[Line(3, "cash", aud(0), flat(Rate(0)), 0)],
         years=2,
         as_at=date(2026, 1, 1),
     )
@@ -299,7 +305,7 @@ def test_ages_and_year_starts_follow_the_as_at_anniversary() -> None:
     result = project(
         make(
             members=[MemberRef(1, date(2000, 2, 29))],
-            lines=[Line(1, "cash", aud(0), Rate(0), 0)],
+            lines=[Line(1, "cash", aud(0), flat(Rate(0)), 0)],
             years=3,
             as_at=date(2028, 2, 29),
         )
@@ -317,7 +323,10 @@ def test_category_totals_are_plain_sums_of_lines() -> None:
     result = project(
         make(
             members=members,
-            lines=[Line(1, "cash", aud(300), Rate(0), 0), Line(2, "cash", aud(100), Rate(0), 0)],
+            lines=[
+                Line(1, "cash", aud(300), flat(Rate(0)), 0),
+                Line(2, "cash", aud(100), flat(Rate(0)), 0),
+            ],
             years=1,
             outflows=[Outflow(aud(200), 0, None)],
         )
@@ -329,6 +338,16 @@ def test_category_totals_are_plain_sums_of_lines() -> None:
 # --- Hypothesis: strategies ---------------------------------------------------------------
 
 CATEGORIES = ("cash", "investments", "superannuation", "overseas_pensions")
+
+
+@st.composite
+def returns_over(draw: st.DrawFn, years: int) -> tuple[RateSpan, ...]:
+    """A line's return for ``years`` years: one to three steps, so some lines vary by year."""
+    steps = draw(st.lists(st.integers(-500_000, 500_000), min_size=1, max_size=3))
+    cuts = sorted(
+        draw(st.lists(st.integers(0, years), min_size=len(steps) - 1, max_size=len(steps) - 1))
+    )
+    return spans_of([Rate(steps[sum(1 for c in cuts if c <= t)]) for t in range(years)])
 
 
 @st.composite
@@ -348,7 +367,7 @@ def projection_inputs(draw: st.DrawFn, *, flows: bool = True) -> ProjectionInput
             m,
             c,
             aud(draw(st.integers(0, 10**10))),
-            Rate(draw(st.integers(-500_000, 500_000))),
+            draw(returns_over(years)),
             draw(st.integers(0, years + 2)),
         )
         for m in member_ids
@@ -433,11 +452,11 @@ def test_the_per_year_identities_hold_exactly(projection_input: ProjectionInput)
 def test_growth_rounds_once_to_within_half_a_minor_unit_of_the_exact_real_factor(
     projection_input: ProjectionInput,
 ) -> None:
-    by_line = {(x.member_id, x.category_key): x.return_rate.ppm for x in projection_input.lines}
+    by_line = {(x.member_id, x.category_key): x for x in projection_input.lines}
     denominator = PPM + projection_input.inflation.ppm
     for row in project(projection_input).years:
         for x in row.lines:
-            numerator = PPM + by_line[(x.member_id, x.category_key)]
+            numerator = PPM + by_line[(x.member_id, x.category_key)].rate_at(row.t).ppm
             grown = x.opening.amount_minor + x.growth.amount_minor
             # |grown - opening * numerator / denominator| <= 1/2
             assert 2 * abs(grown * denominator - x.opening.amount_minor * numerator) <= denominator
@@ -480,7 +499,7 @@ def test_projection_is_deterministic_including_after_a_json_round_trip(
 def test_balances_are_unchanged_when_return_equals_inflation_and_there_are_no_flows(
     projection_input: ProjectionInput,
 ) -> None:
-    flat = ProjectionInput(
+    steady = ProjectionInput(
         input_version=INPUT_VERSION,
         as_at=projection_input.as_at,
         currency=AUD,
@@ -492,7 +511,7 @@ def test_balances_are_unchanged_when_return_equals_inflation_and_there_are_no_fl
                 x.member_id,
                 x.category_key,
                 x.start,
-                projection_input.inflation,
+                (RateSpan(0, projection_input.years, projection_input.inflation),),
                 x.accessible_from_year,
             )
             for x in projection_input.lines
@@ -501,10 +520,10 @@ def test_balances_are_unchanged_when_return_equals_inflation_and_there_are_no_fl
         outflows=(),
         drawdown_order=projection_input.drawdown_order,
     )
-    result = project(flat)
+    result = project(steady)
     assert result.lasts_beyond_horizon
     for row in result.years:
-        for x, start in zip(row.lines, flat.lines, strict=True):
+        for x, start in zip(row.lines, steady.lines, strict=True):
             assert x.closing == start.start and x.growth.amount_minor == 0
 
 
@@ -524,5 +543,5 @@ def test_the_headline_age_is_the_reference_members_age_at_the_first_shortfall(
 
 @pytest.mark.parametrize("years", [1, 120])
 def test_the_horizon_limits_run(years: int) -> None:
-    result = project(make(lines=[Line(1, "cash", aud(1), Rate(0), 0)], years=years))
+    result = project(make(lines=[Line(1, "cash", aud(1), flat(Rate(0)), 0)], years=years))
     assert len(result.years) == years

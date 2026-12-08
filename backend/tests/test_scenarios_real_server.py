@@ -96,7 +96,7 @@ def test_assumption_writes_work_over_a_real_server_and_are_read_back_at_once(
     made = http.post(
         "/api/scenarios", json={"name": "Real server copy", "copy_from": roster["Best"]}
     )
-    assert made.status_code == 201 and made.json()["override_count"] == 4
+    assert made.status_code == 201 and made.json()["override_count"] == 9
     bad = http.put(
         "/api/assumptions",
         json={"changes": [{"key": "inflation", "scope_type": "household", "value": "x"}]},

@@ -26,6 +26,7 @@ from finance360.capabilities.projection.input import (
 )
 from finance360.core.money import Money
 from finance360.core.rate import Rate
+from support import fit_lines, flat
 
 SETTINGS = settings(max_examples=200, deadline=None)
 
@@ -34,9 +35,9 @@ def sample() -> ProjectionInput:
     return make(
         members=[MemberRef(2, date(1986, 9, 30)), MemberRef(1, date(1984, 3, 12))],
         lines=[
-            Line(2, "investments", aud(5_000_000), Rate(70_000), 0),
-            Line(1, "cash", aud(100_000), Rate(30_000), 0),
-            Line(1, "superannuation", aud(21_522_807), Rate(70_000), 18),
+            Line(2, "investments", aud(5_000_000), flat(Rate(70_000)), 0),
+            Line(1, "cash", aud(100_000), flat(Rate(30_000)), 0),
+            Line(1, "superannuation", aud(21_522_807), flat(Rate(70_000)), 18),
         ],
         years=50,
         inflation=25_000,
@@ -67,7 +68,7 @@ def test_the_json_is_canonical_with_documented_shapes() -> None:
         "accessible_from_year": 0,
         "category_key": "cash",
         "member_id": 1,
-        "return_rate": "3",
+        "returns": [{"from_year": 0, "rate": "3", "until_year": 50}],
         "start": {"ccy": "AUD", "minor": 100_000},
     }
     # Lines are ordered by drawdown position, then member id; members by id.
@@ -163,6 +164,7 @@ def _with(**changes: Any) -> ProjectionInput:
         "debits": base.debits,
     }
     fields.update(changes)
+    fields["lines"] = fit_lines(fields["lines"], fields["years"])
     return ProjectionInput(**fields)
 
 
@@ -183,11 +185,18 @@ def test_the_sample_is_valid() -> None:
         {"drawdown_order": ()},
         {"drawdown_order": ("cash", "cash", "investments", "superannuation")},
         {"drawdown_order": ("cash", "investments")},  # a line's Category is missing
-        {"lines": (Line(1, "cash", aud(1), Rate(0), 0), Line(1, "cash", aud(2), Rate(0), 0))},
-        {"lines": (Line(9, "cash", aud(1), Rate(0), 0),)},  # an unknown Member
-        {"lines": (Line(1, "cash", Money(1, "USD"), Rate(0), 0),)},  # not the input's currency
-        {"lines": (Line(1, "cash", aud(-1), Rate(0), 0),)},
-        {"lines": (Line(1, "cash", aud(1), Rate(0), -1),)},
+        {
+            "lines": (
+                Line(1, "cash", aud(1), flat(Rate(0)), 0),
+                Line(1, "cash", aud(2), flat(Rate(0)), 0),
+            )
+        },
+        {"lines": (Line(9, "cash", aud(1), flat(Rate(0)), 0),)},  # an unknown Member
+        {
+            "lines": (Line(1, "cash", Money(1, "USD"), flat(Rate(0)), 0),)
+        },  # not the input's currency
+        {"lines": (Line(1, "cash", aud(-1), flat(Rate(0)), 0),)},
+        {"lines": (Line(1, "cash", aud(1), flat(Rate(0)), -1),)},
         {"inflows": (Inflow(1, "investments", aud(5), 0, None),)},  # no such line
         {"inflows": (Inflow(2, "investments", aud(0), 0, None),)},
         {"inflows": (Inflow(2, "investments", aud(5), 3, 2),)},
@@ -215,7 +224,7 @@ def test_a_past_version_loads_through_its_upcaster(monkeypatch: pytest.MonkeyPat
     monkeypatch.setitem(pinput._UPCASTERS, INPUT_VERSION - 1, upcast)  # pyright: ignore[reportPrivateUsage]
     assert pinput.from_payload(old) == sample()
     with pytest.raises(InputError):
-        pinput.from_payload(old | {"input_version": INPUT_VERSION - 3})
+        pinput.from_payload(old | {"input_version": 0})
     with pytest.raises(InputError):
         pinput.from_payload(current | {"input_version": INPUT_VERSION + 1})
 

@@ -246,6 +246,30 @@ def _seed_projection_runs(session: Session, data_dir: Path) -> None:
     )
 
 
+def seed_assumptions_before_0043(session: Session) -> None:
+    """The seeded Assumptions as a database before revision 0043 holds them: the table's CHECK does
+    not yet admit the ``asset_class`` scope, so the asset-class returns (seed version 3) are left
+    out and the stored seed version is the one before them. The next start-up seeds them, as it
+    does for a live database."""
+    from unittest import mock
+
+    from finance360.capabilities.projection import seed
+    from finance360.core.models.catalogue import Meta
+
+    real = seed._add  # pyright: ignore[reportPrivateUsage]
+
+    def add(session: Session, scenario_id: int | None, row: tuple[str, str, str, str]) -> None:
+        if row[1] != "asset_class":
+            real(session, scenario_id, row)
+
+    with mock.patch.object(seed, "_add", add):
+        seed.seed_assumptions(session)
+    meta = session.get(Meta, seed.SEED_VERSION_KEY)
+    assert meta is not None
+    meta.value = "2"
+    session.flush()
+
+
 def _seed_drawdown_order(session: Session, data_dir: Path) -> None:
     """Revision 0018 added ``scenario.drawdown_order``: the pre-0018 Scenario must still have a
     null (default) order. The Best / Likely / Worst Scenarios are seeded by the service, and the
@@ -255,12 +279,11 @@ def _seed_drawdown_order(session: Session, data_dir: Path) -> None:
     spending to ``spending_phase``, which does not exist until the next revision."""
     from sqlalchemy import select, text
 
-    from finance360.capabilities.projection.seed import seed_assumptions
     from finance360.core.models.scenario import Scenario
 
     old = session.scalars(select(Scenario).where(Scenario.name == "Upgrade check scenario")).one()
     assert old.drawdown_order is None
-    seed_assumptions(session)
+    seed_assumptions_before_0043(session)
     member = {
         name: int(session.scalar(text("SELECT id FROM member WHERE name = :n"), {"n": name}) or 0)
         for name in ("Alex Sample", "Jordan Sample")
@@ -337,7 +360,12 @@ def _seed_income_streams(session: Session, data_dir: Path) -> None:
     # First a run of Likely, through the real services, made from phases and before any salary
     # exists, so a run sits beside the old rows as the 0019 step intended.
     likely = session.scalars(select(Scenario).where(Scenario.key == "likely")).one()
-    with patch.object(household_service, "effective_facts", _facts_before_revision_0033):
+    # The asset classes come from the Exposure vocabulary, which a database from before revision
+    # 0034 does not have: none are listed, as the run was made without them.
+    with (
+        patch.object(household_service, "effective_facts", _facts_before_revision_0033),
+        patch.object(scenarios, "asset_class_keys", lambda _session: []),
+    ):
         runs.save_run(session, scenarios.FIXTURE_CONTEXT, likely.id, "Upgrade check phases")
     income_streams.load_fixture_income_streams(session, data_dir)
 
@@ -2471,3 +2499,39 @@ def test_a_target_weight_outside_one_ppm_to_100_percent_is_refused_by_the_databa
             conn.execute("UPDATE household SET concentration_threshold_ppm = 0")
     finally:
         conn.close()
+
+
+# --- 0043: the asset_class Assumption scope ----------------------------------------------------
+
+
+def test_downgrading_0043_keeps_every_assumption_but_the_asset_class_ones(tmp_path: Path) -> None:
+    upgrade_populated(tmp_path)
+    conn = sqlite3.connect(db_path(tmp_path))
+    try:
+        conn.execute(
+            "INSERT INTO assumption (scenario_id, key, scope_type, scope_ref, value_rate_ppm) "
+            "VALUES (NULL, 'asset_class_return', 'asset_class', 'australian_shares', 90000)"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    before = snapshot(tmp_path)
+    kept = tuple(r for r in before.tables["assumption"].rows if r[3] != "asset_class")
+    assert len(kept) == len(before.tables["assumption"].rows) - 1 and kept
+    config = alembic_config(tmp_path, MIGRATIONS_DIR)
+    command.downgrade(config, "0042")
+    after = snapshot(tmp_path)
+    assert after.tables["assumption"].rows == kept  # every other row, in id order, unchanged
+    assert after.indexes == before.indexes  # the two partial unique indexes come back as stored
+    conn = sqlite3.connect(db_path(tmp_path))
+    try:
+        with pytest.raises(sqlite3.IntegrityError, match="scope_type_known"):
+            conn.execute(
+                "INSERT INTO assumption (scenario_id, key, scope_type, scope_ref, value_rate_ppm) "
+                "VALUES (NULL, 'asset_class_return', 'asset_class', 'cash', 40000)"
+            )
+    finally:
+        conn.close()
+    command.upgrade(config, "head")
+    command.check(config)
+    assert snapshot(tmp_path).tables["assumption"].rows == kept

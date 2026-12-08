@@ -284,7 +284,10 @@ them through the service layer on first run, so audit and validation apply:
   `finance360.capabilities.projection.scenarios.load_fixture_assumptions` only while no Household
   default spending phase and no custom Scenario exists. `defaults` are Household default
   Assumptions layered over the seeded ones (annual saving 20,000.00, retirement age 60 for Alex and
-  62 for Jordan; Members are named by name). `spending_phases` is the Household default spending
+  62 for Jordan; Members are named by name) and `return_basis` `asset_class` (ADR-0030 section 10: a
+  projection weights each Account's returns by what it holds, with the Category return where an
+  Account has no look-through; the seeded Best, Likely and Worst states each asset class's return).
+  `spending_phases` is the Household default spending
   plan: 150,000.00 a year from the projection start (the working years, which a salary requires; set high enough that savings stay modest, so the Likely Scenario's assessable assets are below the Age Pension assets limit and it pays a part pension),
   then 70,000.00 a year from the last retirement, then 55,000.00 a year from ten years after it.
   The annual saving of 20,000.00 is not applied to a Member with a salary stream, so with both

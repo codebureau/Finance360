@@ -19,6 +19,7 @@ from finance360.capabilities.household import service as household
 from finance360.capabilities.projection import assumptions, scenarios, seed, spending
 from finance360.core.audit import AuditContext
 from finance360.core.errors import NotFoundError, ValidationError
+from finance360.core.exposure_vocab import seed_exposure_vocab
 from finance360.core.models.audit import AuditEvent
 from finance360.core.models.catalogue import Meta
 from finance360.core.models.scenario import Assumption, Scenario
@@ -83,10 +84,14 @@ def test_the_seed_gives_household_defaults_and_best_likely_worst(s: Session) -> 
     assert Rate(default_rows(s)[("return_rate", "investments")].value_rate_ppm or 0) == Rate(70_000)
     assert default_rows(s)[("horizon_age", "")].value_int == 95
     assert scenarios.layer_rows(s, scenario(s, "likely").id) == []  # Likely is the default
-    best = {r.scope_ref: r.value_rate_ppm for r in scenarios.layer_rows(s, scenario(s, "best").id)}
-    worst = {
-        r.scope_ref: r.value_rate_ppm for r in scenarios.layer_rows(s, scenario(s, "worst").id)
-    }
+    best, worst = (
+        {
+            r.scope_ref: r.value_rate_ppm
+            for r in scenarios.layer_rows(s, scenario(s, key).id)
+            if r.key in ("return_rate", "inflation")
+        }
+        for key in ("best", "worst")
+    )
     for category in ("cash", "investments", "superannuation", "overseas_pensions"):
         likely = default_rows(s)[("return_rate", category)].value_rate_ppm
         assert worst[category] < likely < best[category]  # type: ignore[operator]
@@ -119,7 +124,91 @@ def test_a_database_seeded_before_wage_growth_gets_only_that_row_on_the_version_
     assert rows[("real_wage_growth", "")].value_rate_ppm == 0  # added
     assert ("horizon_age", "") not in rows  # not resurrected
     assert [r.key for r in scenarios.layer_rows(s, worst)].count("inflation") == 0
-    assert s.get(Meta, seed.SEED_VERSION_KEY).value == "2"  # type: ignore[union-attr]
+    assert s.get(Meta, seed.SEED_VERSION_KEY).value == str(seed.ASSUMPTION_SEED_VERSION)  # type: ignore[union-attr]
+
+
+SEEDED_CLASSES = ("australian_shares", "international_shares", "property", "fixed_income", "cash")
+
+
+def class_returns(session: Session, scenario_id: int | None) -> dict[str, int | None]:
+    return {
+        r.scope_ref: r.value_rate_ppm
+        for r in scenarios.layer_rows(session, scenario_id)
+        if r.key == "asset_class_return"
+    }
+
+
+def test_the_seed_gives_asset_class_returns_with_best_above_likely_above_worst(s: Session) -> None:
+    likely = class_returns(s, None)
+    assert list(likely) == list(SEEDED_CLASSES)  # no figure in the cited source for the others
+    assert likely["australian_shares"] == 90_000  # the cited long-run figure, to 0.5 points
+    assert {
+        r.scope_type for r in scenarios.layer_rows(s, None) if r.key == "asset_class_return"
+    } == {"asset_class"}
+    best, worst = (class_returns(s, scenario(s, k).id) for k in ("best", "worst"))
+    for label in SEEDED_CLASSES:
+        assert worst[label] < likely[label] < best[label]  # type: ignore[operator]
+    assert scenarios.layer_rows(s, scenario(s, "likely").id) == []  # Likely is the default
+
+
+def test_a_database_seeded_before_asset_class_returns_gets_only_those_rows(s: Session) -> None:
+    """The live-data guard for seed version 3: a default the household removed (and a value it
+    edited) is untouched, and the new rows arrive in the Household layer and in Best and Worst."""
+    for label in SEEDED_CLASSES:
+        s.delete(default_rows(s)[("asset_class_return", label)])
+    for key in ("best", "worst"):
+        for row in scenarios.layer_rows(s, scenario(s, key).id):
+            if row.key == "asset_class_return":
+                s.delete(row)
+    s.delete(default_rows(s)[("horizon_age", "")])  # removed on purpose
+    scenarios.set_assumptions(s, CTX, None, [Change("inflation", "household", "", "4")])
+    s.get(Meta, seed.SEED_VERSION_KEY).value = "2"  # type: ignore[union-attr]
+    s.flush()
+    seed.seed_assumptions(s)
+    s.flush()
+    assert list(class_returns(s, None)) == list(SEEDED_CLASSES)
+    assert all(len(class_returns(s, scenario(s, k).id)) == 5 for k in ("best", "worst"))
+    assert ("horizon_age", "") not in default_rows(s)  # not resurrected
+    assert default_rows(s)[("inflation", "")].value_rate_ppm == 40_000  # the edit survived
+    assert s.get(Meta, seed.SEED_VERSION_KEY).value == "3"  # type: ignore[union-attr]
+
+
+def test_an_asset_class_return_is_stored_at_its_own_scope_and_an_unknown_class_is_refused(
+    s: Session,
+) -> None:
+    seed_exposure_vocab(s)
+    best = scenario(s, "best").id
+    scenarios.set_assumptions(
+        s, CTX, best, [Change("asset_class_return", "asset_class", "infrastructure", "8.5")]
+    )
+    assert class_returns(s, best)["infrastructure"] == 85_000
+    scenarios.set_assumptions(
+        s, CTX, best, [Change("return_basis", "household", "", "asset_class")]
+    )
+    with pytest.raises(ValidationError) as caught:
+        scenarios.set_assumptions(
+            s, CTX, best, [Change("asset_class_return", "asset_class", "not_a_class", "8")]
+        )
+    assert [e.field for e in caught.value.errors] == ["asset_class_return.not_a_class"]
+    with pytest.raises(ValidationError, match="cannot be set at category scope"):
+        scenarios.set_assumptions(
+            s, CTX, best, [Change("asset_class_return", "category", "cash", "8")]
+        )
+    with pytest.raises(ValidationError, match="Choose one of"):
+        scenarios.set_assumptions(s, CTX, best, [Change("return_basis", "household", "", "sector")])
+
+
+def test_the_database_admits_the_asset_class_scope_and_still_refuses_an_unknown_one(
+    s: Session,
+) -> None:
+    s.add(
+        Assumption(
+            key="asset_class_return", scope_type="asset_class", scope_ref="cash", value_rate_ppm=1
+        )
+    )
+    with pytest.raises(IntegrityError):
+        s.add(Assumption(key="x", scope_type="sector", scope_ref="cash", value_rate_ppm=1))
+        s.flush()
 
 
 def test_seeding_twice_changes_nothing_and_never_overwrites_an_edit(s: Session) -> None:
@@ -135,7 +224,11 @@ def test_seeding_twice_changes_nothing_and_never_overwrites_an_edit(s: Session) 
     s.flush()
     assert s.scalar(select(func.count()).select_from(Assumption)) == before
     assert default_rows(s)[("inflation", "")].value_rate_ppm == 40_000
-    best_cash = {r.scope_ref: r for r in scenarios.layer_rows(s, scenario(s, "best").id)}["cash"]
+    best_cash = {
+        r.scope_ref: r
+        for r in scenarios.layer_rows(s, scenario(s, "best").id)
+        if r.key == "return_rate"
+    }["cash"]
     assert best_cash.value_rate_ppm == 90_000
     assert [r.key for r in scenarios.layer_rows(s, scenario(s, "worst").id)].count("inflation") == 0
 
@@ -374,7 +467,7 @@ def test_a_seeded_scenario_can_be_edited_but_not_deleted(s: Session) -> None:
 
 def test_deleting_a_scenario_removes_its_overrides_and_leaves_the_defaults(s: Session) -> None:
     made = scenarios.create_scenario(s, CTX, "Lean years", clone_from=scenario(s, "best").id)
-    assert len(scenarios.layer_rows(s, made.id)) == 4
+    assert len(scenarios.layer_rows(s, made.id)) == 9
     defaults = len(scenarios.layer_rows(s, None))
     scenarios.delete_scenario(s, CTX, made.id)
     assert s.get(Scenario, made.id) is None
@@ -385,9 +478,9 @@ def test_deleting_a_scenario_removes_its_overrides_and_leaves_the_defaults(s: Se
         == 0
     )
     assert len(scenarios.layer_rows(s, None)) == defaults
-    assert len(scenarios.layer_rows(s, scenario(s, "best").id)) == 4  # the source is untouched
+    assert len(scenarios.layer_rows(s, scenario(s, "best").id)) == 9  # the source is untouched
     deleted = events(s, "scenario")[-1]
-    assert len(deleted.before["overrides"]) == 4  # type: ignore[index]
+    assert len(deleted.before["overrides"]) == 9  # type: ignore[index]
 
 
 def test_scenario_names_are_required_and_unique_ignoring_case(s: Session) -> None:

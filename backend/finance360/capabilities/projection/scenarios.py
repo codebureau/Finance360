@@ -22,9 +22,11 @@ from sqlalchemy.orm import Session
 from finance360.capabilities.household import service as household
 from finance360.capabilities.projection import assumptions, income_streams, spending
 from finance360.capabilities.projection.assumptions import Value
+from finance360.capabilities.reference import exposure_profiles
 from finance360.core import audit, rulepack
 from finance360.core.audit import AuditContext
 from finance360.core.errors import FieldError, NotFoundError, ValidationError
+from finance360.core.exposure import ASSET_CLASS as ASSET_CLASS_DIMENSION
 from finance360.core.models.projection_run import ProjectionRun
 from finance360.core.models.scenario import Assumption, Scenario, SpendingPhase
 from finance360.core.money import Money, format_amount
@@ -190,6 +192,11 @@ def overriding_scenarios(
     return tuple(names)
 
 
+def asset_class_keys(session: Session) -> list[str]:
+    """The asset-class labels an ``asset_class_return`` can be stated for, in seed order."""
+    return exposure_profiles.label_order(session, ASSET_CLASS_DIMENSION)
+
+
 def _rule_keys() -> tuple[str, ...]:
     """The registered pack's overridable keys (``rule.<key>`` Assumptions, ADR-0018 section 5)."""
     pack = rulepack.get(assumptions.JURISDICTION)
@@ -217,6 +224,7 @@ def resolve_for(session: Session, scenario_id: int) -> tuple[Scenario, assumptio
             member_ids=[m.id for m in members],
             rule_keys=_rule_keys(),
             wage_member_ids=income_streams.salary_member_ids(session),
+            asset_classes=asset_class_keys(session),
             default_phases=layer_phases(session, None),
             override_phases=layer_phases(session, scenario_id),
         )
@@ -479,7 +487,7 @@ def set_drawdown_order(
 # --- Assumption writes ---------------------------------------------------------------------
 
 
-def _check_scope(session: Session, change: Change, member_ids: set[int]) -> str | None:
+def _check_scope(change: Change, member_ids: set[int], asset_classes: set[str]) -> str | None:
     """A reason the key cannot be stored at this scope, or None."""
     spec = assumptions.spec_of(change.key)
     if spec is None:
@@ -494,6 +502,8 @@ def _check_scope(session: Session, change: Change, member_ids: set[int]) -> str 
         change.scope_ref.isdecimal() and int(change.scope_ref) in member_ids
     ):
         return "This Member does not exist."
+    if change.scope_type == assumptions.ASSET_CLASS and change.scope_ref not in asset_classes:
+        return "This asset class does not exist."
     if change.scope_type == assumptions.HOUSEHOLD and change.scope_ref != "":
         return "A household-wide value has no scope reference."
     return None
@@ -511,11 +521,12 @@ def set_assumptions(
     scenario = get_scenario(session, scenario_id) if scenario_id is not None else None
     layer = scenario.name if scenario is not None else "Household default"
     member_ids = {m.id for m in household.list_members(session)}
+    asset_classes = set(asset_class_keys(session))
     parsed: list[tuple[Change, Value | None]] = []
     errors: list[FieldError] = []
     for change in changes:
         field = f"{change.key}.{change.scope_ref}" if change.scope_ref else change.key
-        problem = _check_scope(session, change, member_ids)
+        problem = _check_scope(change, member_ids, asset_classes)
         if problem is not None:
             errors.append(FieldError(field, problem))
             continue

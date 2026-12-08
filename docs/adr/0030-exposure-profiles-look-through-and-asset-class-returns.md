@@ -221,7 +221,9 @@ Account's value in the Position.
 
 ### 10. Asset-class returns in the projection (#89)
 
-- **Assumption keys** (ADR-0016 registry, no migration; `scope_ref` holds the label key):
+- **Assumption keys** (ADR-0016 registry; `scope_ref` holds the label key). *Amended at #89:* the
+  keys need no migration, but the new scope does: `assumption.scope_type` carries a CHECK, which
+  SQLite cannot alter in place, so migration 0043 rebuilds the table, keeping every row.
   - `asset_class_return`: kind `rate`, a new scope type `asset_class`.
   - `return_basis`: kind `choice` (`category` | `asset_class`), household scope.
 - Layering is unchanged: a Scenario's value beats the Household default.

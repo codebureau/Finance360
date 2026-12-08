@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 
 import { AgePensionCell, AgePensionPanel } from "@/components/age-pension";
 import { BalancesChart } from "@/components/balances-chart";
+import { ReturnsCard } from "@/components/returns-card";
 import { AddScenarioDialog, AssumptionsSheet, DrawdownOrderLine } from "@/components/assumptions-editor";
 import { GeneralError } from "@/components/form-fields";
 import { SaveRunDialog } from "@/components/save-run-dialog";
@@ -24,6 +25,7 @@ import {
   fetchScenarios,
   runScenario,
   RETIRED_SLOTS,
+  assetClassReturnSlot,
   scenarioTone,
   slotId,
   slotsFor,
@@ -430,7 +432,10 @@ export function ProvenanceList({
   return (
     <ul className="divide-y divide-border rounded-lg border border-border bg-card text-sm">
       {p.provenance.map((x) => {
-        const slot = byId[slotId(x.key, x.scope_ref)] ?? RETIRED_SLOTS[x.key];
+        const slot =
+          byId[slotId(x.key, x.scope_ref)] ??
+          RETIRED_SLOTS[x.key] ??
+          (x.key === "asset_class_return" ? assetClassReturnSlot(x.scope_ref) : undefined);
         return (
           <li
             key={slotId(x.key, x.scope_ref)}
@@ -854,6 +859,7 @@ export function ProjectionResult({
   return (
     <>
       <BalancesChart p={p} />
+      <ReturnsCard p={p} />
       <WorkingGroup>
         {spending}
         {assumptions}
