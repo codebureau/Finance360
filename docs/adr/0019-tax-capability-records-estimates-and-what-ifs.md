@@ -1,6 +1,7 @@
 # 0019. Tax capability: record register, pure estimate engine, saved estimates and Tax what-ifs
 
 **Status:** Accepted
+**Amended by ADR-0037:** section 9 (a pre-tax packaging slice, total pay before packaging, lease-derived prefill, and the Records-win rule that section 10 deferred).
 **Date:** 2026-11-01
 **Issue:** — (epic: Tax planning)
 

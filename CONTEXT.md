@@ -121,6 +121,33 @@ and a calculated one is never a row. Each stored stream has a type, and each typ
 kind: employment, business, investment or government (ADR-0017).
 _Avoid_: Account, Pension account, Benefit
 
+**Obligation**:
+A stated commitment that is not a loan, owned by a Member, with a kind from a code registry. Only the
+novated lease is registered (ADR-0037). It is not an Account, and a Position shows it beside, never netted in.
+_Avoid_: Liability, Debt, Loan
+
+**Lease**:
+An existing novated lease: an Obligation with a payment per pay period split into a pre-tax and a post-tax
+portion, a residual, a term and a link to the Salary it is packaged from (ADR-0037). The vehicle belongs to
+the lessor, so it is not an Account.
+_Avoid_: Car loan, Vehicle account
+
+**Lease quote**:
+A Lease with status `quote`: hypothetical, excluded from every household figure until a what-if selects it
+or it is accepted (ADR-0037).
+_Avoid_: Draft lease, Scenario
+
+**Packaging**:
+Pay the Member directs to a benefit before or after tax. The **pre-tax portion** comes out of gross pay
+before tax, so it lowers taxable salary; the **post-tax portion** comes out of net pay (ADR-0037).
+_Avoid_: Deduction, Sacrifice (on its own)
+
+**Employee contribution method**:
+How reportable fringe benefits are predicted from a Lease: taxable value less the post-tax portion paid in
+the FBT year, grossed up by the Rule pack's rate. The FBT year ending in a financial year is the one reported
+for it (ADR-0037).
+_Avoid_: Statutory formula, Operating cost method (deferred, not this)
+
 ### Valuation & import
 
 **Valuation**:
@@ -477,7 +504,7 @@ _Avoid_: Template, Destination
 **Income reconciliation**:
 A factual yearly view per Member and for the Household, at gross level, from income statement Records:
 the total package (gross pay plus employer super) is 100%, split into tax withheld (which includes the
-Medicare levy), super, novated lease costs, other deductions and take-home. Any gap is shown as **Unreconciled**, never hidden. Reportable
+Medicare levy), super, pre-tax packaging, post-tax lease cost, other deductions and take-home. Any gap is shown as **Unreconciled**, never hidden. Reportable
 fringe benefits sit beside it, not in it (ADR-0019).
 _Avoid_: Budget, Payslip analysis
 
@@ -674,7 +701,7 @@ _Avoid_: Audit trail (a different thing), Chat history
 Concepts that **need a design decision before they get a name**.
 They are deliberately not terms yet; see [`docs/catalogue.md`](docs/catalogue.md).
 
-- Non-loan **obligations** (e.g. a novated lease and its residual).
+- Other non-loan **obligations** beyond the novated lease (#26).
 - **Insurance policies** as contingent payouts.
 - **Provisions** (money earmarked for a known future liability).
 - **Reversionary** amounts on Income streams.

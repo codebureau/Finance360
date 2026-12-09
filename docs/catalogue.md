@@ -44,7 +44,7 @@ Income stream entitlements (Age Pension, foreign State Pensions, defined-benefit
 
 | Income stream type | Amount comes from | Indexation | Notes |
 |---|---|---|---|
-| Salary | Entered (gross; packaging aware later) | Assumption (wage growth) | Drives employer super contributions. Stops at a retirement Life event |
+| Salary | Entered (gross before packaging; ADR-0037) | Assumption (wage growth) | Drives employer super contributions. Stops at a retirement Life event |
 | Self-employment income | Entered | Assumption | May generate a tax provision |
 | Defined-benefit pension | Stated by the scheme | **Per scheme rules** (e.g. annual revaluation) | May carry a **reversionary (survivor) amount**. Payable from the scheme's normal pension age |
 | Foreign State Pension | Calculated: Rule pack + Member facts + Scenario | **Per Rule pack**, e.g. frozen when resident in some countries | Future, Scenario-based; eligibility may change (policy risk) |
@@ -55,7 +55,8 @@ Income stream entitlements (Age Pension, foreign State Pensions, defined-benefit
 These need design before they're modelled. They're tracked as a `needs-design`
 issue and are **not** glossary terms yet (see `CONTEXT.md`, "Open questions").
 
-- **Obligations that aren't loans:** e.g. a **novated lease**. The vehicle belongs to the lessor
+- **Obligations that aren't loans:** the **novated lease** is decided (ADR-0037: an Obligation, not an Account; the residual is a commitment beside the Position). Any other kind stays here.
+  Original note: e.g. a **novated lease**. The vehicle belongs to the lessor
   while leased. Repayments reduce take-home pay, and a **residual (balloon)** falls due at lease
   end.
 - **Insurance policies:** contingent payouts (life, TPD) relevant only to "death or disability of a
