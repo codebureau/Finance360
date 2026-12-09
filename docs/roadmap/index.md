@@ -10,45 +10,27 @@ real. Every epic hangs off the backlog index, [#1](https://github.com/codebureau
 
 ## Current milestone
 
-**M4 Look-through analytics** ([#5](https://github.com/codebureau/Finance360/issues/5)): what the
-household's invested money is exposed to (asset class, region, sector and exposure currency) is
-visible for investment-platform and super Accounts, with fund-of-funds resolved.
+**Salary packaging** ([#169](https://github.com/codebureau/Finance360/issues/169); approved
+2026-12-07, scoped 2026-12-09): the household can enter an existing novated lease and see its effect
+on pay: pre-tax and post-tax portions, taxable salary, the Income reconciliation, the Tax estimate
+and reportable fringe benefits. The projection's Superannuation Guarantee uses each Salary's stated
+base.
 
-- **Definition of Done:** the epic's acceptance criteria hold on the synthetic household: exposure by
-  the four dimensions at Account, Category, Member and Household level; a fund-of-funds resolves to
-  its underlying funds; an unallocated remainder is shown, not absorbed.
-- **Sub-issues of [#5](https://github.com/codebureau/Finance360/issues/5), in order:** #82 ADR
-  (Exposure profile storage and sourcing, fund-of-funds, the unallocated remainder, the glide path,
-  target allocation and asset-class returns); #83 asset-class exposure for one Account (first
-  screen); #84 region, sector and exposure currency; #85 fund-of-funds and #86 super options with the
-  unallocated remainder; #87 the Analytics view by Category, Member and Household; #88 concentration
-  and target gap; #6 the lifecycle glide path; #89 asset-class returns in the projection (last).
-- **Not in M4:** the factsheet Importer (#90), now in Document intake. Profiles are entered by hand
-  in M4.
+- **Definition of Done:** a synthetic Member with a Salary and a lease shows the pay flow from gross
+  to take-home, a reconciliation that balances with Unreconciled visible, and a Tax estimate whose
+  taxable salary is net of packaging; every figure traces to its inputs and source; the Guide pages
+  for each changed screen are updated.
+- **Sub-issues of [#169](https://github.com/codebureau/Finance360/issues/169), in order:** #170 the
+  ADR (ADR-0037); #32 the existing lease entered by hand; #171 the lease through the Income
+  reconciliation and the Tax estimate; #14 reportable fringe benefits (employee contribution method);
+  #172 the projection's SG base (any time after #32).
+- **Not in this milestone:** comparing Lease quotes (#174, the follow-on: a quote workspace reusing
+  the lease shape), payslip and lease schedule Document profiles (#173), the residual in the
+  projection, bank deposit matching.
 
-**Approved order (2026-11-23): M4 interleaves with the Visual layer and Document intake.** M4 stays
-the current milestone and closes when its own Definition of Done holds, but its remaining slices no
-longer run back to back. Work proceeds in this order:
-
-1. #93 (region, sector and exposure currency, M4).
-2. #96 V0a, the Visual layer ADR (ADR-0031), with #103 R0 (Questions ADR) in parallel.
-3. #97 V1 Position, #98 V2 Projection, #99 V3 Income reconciliation.
-4. #85 fund-of-funds, #86 super options, #87 the Analytics view (M4).
-5. #100 V4 Compare Scenarios, and #117 V5 the Tax estimate waterfall.
-6. V6 Home (#119; done), with #120 the skeleton, #101 What's due cards, #104 R1 Question cards, #121
-   the Question page and #102 notices.
-7. #105 R2 "Did this answer your question?" (delivered).
-8. Document intake (approved order, 2026-11-28): #133 ADR-0034 (the table construct and row-bearing Fill
-   targets), #106 (the table construct), #135 (the Super statement Fill target), then the MCP half
-   (#17, #134, #18), then #136 (the Exposure profile Fill target, with #90); #9 follows #135.
-9. #88 concentration and target gap (done), #6 the glide path, #89 asset-class returns (M4); V7 and
-   V8.
-10. M5 Super import (#7 and #8; closed 2026-12-06, v0.15.0 and v0.15.1). #10 left M5 for the backlog
-    under #1, with no milestone. The committed sequence is now complete: the "after M5, from the
-    candidates" rule of the milestone selection rule applies.
-11. **Next milestone (approved 2026-12-07): Salary packaging.** Once M4 closes: the novated lease split
-    out of #26 for an ADR, then #32 and #14, then the projection's Superannuation Guarantee on the gross
-    before packaging. Issues are drafted for the maintainer's approval first.
+**M4 Look-through analytics** ([#5](https://github.com/codebureau/Finance360/issues/5)) closed
+2026-12-08 (v0.17.0), after #88, #6 and #89. It ran interleaved with the Visual layer and Document
+intake from 2026-11-23. #115 (tuning the Best Scenario) moved to the backlog.
 
 **Visual layer** ([#94](https://github.com/codebureau/Finance360/issues/94), milestone 6; closed
 2026-12-07): Position, Projection, Compare Scenarios, the Tax estimate and Income reconciliation lead with a Designed view
@@ -114,10 +96,11 @@ document, checks run, the owner confirming; a new provider's layout needs no cod
 | O | Orientation (inserted 2026-11-03; complete 2026-11-03) | Someone can open Finance360 cold and know why they are here, what it answers, where each answer lives, what is out of date and what to provide next |
 | T1 | Tax planning (closed 2026-11-20) ([#11](https://github.com/codebureau/Finance360/issues/11)) | Records for a financial year produce a Tax estimate that matches a lodged return to the cent; Tax what-ifs can be saved, compared and break-even searched |
 | T2 | Tax in the plan (done; delivered under #11) | The tax engine supplies take-home pay to the projection, and Division 293 is predicted with its lag |
-| M4 | Look-through analytics ([#5](https://github.com/codebureau/Finance360/issues/5)) | Exposure of investment-platform and super Accounts by asset class, region, sector and currency, with fund-of-funds resolved |
+| M4 | Look-through analytics (closed 2026-12-08; v0.17.0) ([#5](https://github.com/codebureau/Finance360/issues/5)) | Exposure of investment-platform and super Accounts by asset class, region, sector and currency, with fund-of-funds resolved |
 | V | Visual layer ([#94](https://github.com/codebureau/Finance360/issues/94); interleaved with M4 from 2026-11-23; closed 2026-12-07) | The main screens lead with a Designed view (headline card, chart or stat tile, figures one disclosure away); Home shows net Position and Question readiness; a write shows what it changed |
 | D | Document intake ([#95](https://github.com/codebureau/Finance360/issues/95); closed 2026-12-07) | A PDF the household already receives fills the Super statement or Exposure profile form through a Document profile, checked and owner-confirmed, with no code per provider |
 | M5 | Super import (closed 2026-12-06; v0.15.0, v0.15.1) ([#7](https://github.com/codebureau/Finance360/issues/7)) | Super fund statements and exports replace manual super Valuations and option mix |
+| SP | Salary packaging (current) ([#169](https://github.com/codebureau/Finance360/issues/169)) | An existing novated lease is reflected in pay, taxable salary, the Income reconciliation, the Tax estimate, reportable fringe benefits and the projection's SG base |
 
 ## Candidate milestones (unordered)
 

@@ -98,7 +98,7 @@ A **lifecycle option** shifts its mix as the member gets older, so one fixed pro
 - **The age is the owning Member's, in whole years on the look-through date** (a birthday counts from the day it falls). The panel says which band it used: "Age 52: the 50 to 59 band". Two Members in the same lifecycle option, at different ages, see different mixes from the same glide path.
 - **An age below the first band** uses the first band, and the panel says so.
 - **A joint Account** has no single owning Member, so a glide path on it is not resolved: it shows as No profile, "a glide path needs one owning Member". Put the option on a single-owner Account.
-- How the mix changes the projection is **coming later**.
+- **In the projection:** with returns weighted by asset class, the option's return follows the band for the Member's age each year, so it steps down as they age ([Projection](/guide/projection)).
 
 ## Prices and FX rates
 A brokerage Account's value needs a Price for each Instrument and, for a foreign currency, an FX rate. See [What to provide, when](/guide/what-to-provide): they are fetched daily if a provider is set up, and can always be entered by hand. A figure you enter yourself wins over a fetched one for the same date. The Account page flags a Price that is stale.

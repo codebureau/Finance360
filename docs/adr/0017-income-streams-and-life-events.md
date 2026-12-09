@@ -1,6 +1,7 @@
 # 0017. Income streams and Life events
 
 **Status:** Accepted
+**Amended by ADR-0037:** section 2 (`gross_annual` is total pay before packaging) and section 4 (the SG base is a per-Salary setting; salary sacrificed to super never reduces it).
 **Date:** 2026-10-26
 **Issue:** — (epic: M3 First projection)
 
