@@ -319,8 +319,8 @@ def test_the_synthetic_household_reconciles_each_member_and_the_household(
     alex, jordan = data["members"]
     assert (alex["name"], alex["package"], alex["unreconciled"]) == (
         "Alex Sample",
-        "134400.00",
-        "200.00",
+        "139400.00",  # 120,000.00 gross + 5,000.00 pre-tax packaging + 14,400.00 super (#171)
+        "200.00",  # unchanged: the packaging is a slice as well as part of the package
     )
     assert (jordan["name"], jordan["package"], jordan["unreconciled"]) == (
         "Jordan Sample",
@@ -333,7 +333,7 @@ def test_the_synthetic_household_reconciles_each_member_and_the_household(
     assert alex["super_insurance_premiums"] == "600.00"
     household = data["household"]
     assert household["name"] == "Household" and household["member_id"] is None
-    assert household["package"] == "229600.00" and household["unreconciled"] == "-200.00"
+    assert household["package"] == "234600.00" and household["unreconciled"] == "-200.00"
 
 
 def test_the_percentages_sum_to_exactly_100(sample: TestClient) -> None:

@@ -14,7 +14,7 @@ Each question below has one screen. If you are lost, start from the question you
 
 ## This tax year
 - **How much tax will we pay, or get back?** The [Tax estimate](/tax). [How ready is this answer?](/questions/tax-this-year).
-- **Where does our pay go?** The [Income reconciliation](/tax/reconciliation): tax, super, novated lease, other deductions and take-home, with any gap shown as Unreconciled.
+- **Where does our pay go?** The [Income reconciliation](/tax/reconciliation): tax, super, pre-tax packaging, post-tax lease costs, other deductions and take-home, with any gap shown as Unreconciled, and the take-home a novated lease works out to.
 - **What is counted, and where is the proof?** [Tax records](/tax/records), with Documents linked to each, kept in the [Library](/library).
 
 ## How ready is each answer?

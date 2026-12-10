@@ -92,7 +92,7 @@ function fakeBackend(opts: { records?: Rec[]; saveError?: Response; reconciled?:
       if (path === "/api/household") return json(household);
       if (path === "/health") return json({ status: "ok" });
       if (path === "/api/tax/income-reconciliation") {
-        return json({ financial_year: 2097, financial_year_label: "2096-97", members: [], household: null });
+        return json({ financial_year: 2097, financial_year_label: "2096-97", members: [], household: null, modelled: [] });
       }
       if (path === "/api/library/check") return json({ checked: 0, problems: [] });
       if (path === "/api/library/links") return json([]);

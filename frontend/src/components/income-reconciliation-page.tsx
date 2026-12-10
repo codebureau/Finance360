@@ -7,6 +7,8 @@ import { FinancialYearSelect, financialYears } from "@/components/financial-year
 import { TaxRecordSheet } from "@/components/tax-record-form";
 import { useRefreshTax } from "@/components/tax-records-page";
 import { ShareChart } from "@/components/share-chart";
+import { ModelledPayCard } from "@/components/modelled-pay-card";
+import { StatTile } from "@/components/stat-tile";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Money } from "@/components/ui/money";
@@ -38,6 +40,7 @@ function Reconciliation({ item }: { item: IncomeReconciliation }) {
   const rows = useMemo(() => packageShareRows(item), [item]);
   const gap = item.slices.find((s) => s.key === "unreconciled");
   const negative = item.unreconciled.startsWith("-");
+  const packaged = item.pre_tax_packaging !== "0.00";
   const nothing = item.package === "0.00" && item.slices.every((s) => s.amount === "0.00");
   if (nothing) {
     return (
@@ -54,10 +57,22 @@ function Reconciliation({ item }: { item: IncomeReconciliation }) {
   const figures = (
     <div className="flex flex-col gap-4">
       <dl className="grid min-w-0 grid-cols-[auto_auto] justify-start gap-x-6 gap-y-1 text-sm">
-        <dt className="text-muted-foreground">Gross pay</dt>
+        <dt className="text-muted-foreground">{packaged ? "Gross pay (after packaging)" : "Gross pay"}</dt>
         <dd className="text-right">
           <Money amount={item.gross_pay} />
         </dd>
+        {packaged && (
+          <>
+            <dt className="text-muted-foreground">Pre-tax packaging</dt>
+            <dd className="text-right">
+              <Money amount={item.pre_tax_packaging} />
+            </dd>
+            <dt className="font-medium">Total pay before packaging</dt>
+            <dd className="text-right font-medium" data-testid="total-pay">
+              <Money amount={item.total_pay} />
+            </dd>
+          </>
+        )}
         <dt className="text-muted-foreground">Employer super</dt>
         <dd className="text-right">
           <Money amount={item.employer_super} />
@@ -135,6 +150,19 @@ function Reconciliation({ item }: { item: IncomeReconciliation }) {
         figures={figures}
         after={
           <div className="flex flex-col gap-2">
+            <StatTile
+              label="Unreconciled"
+              flat
+              hero={<Money amount={item.unreconciled} />}
+              supporting={[
+                { label: "Total package", value: <Money amount={item.package} /> },
+                ...(packaged ? [{ label: "Packaging", value: <Money amount={item.pre_tax_packaging} /> }] : []),
+              ]}
+            >
+              <p className="text-sm text-muted-foreground">
+                The package less every part above, signed. It is always shown, never netted away.
+              </p>
+            </StatTile>
             <p className="text-sm">
               <span className="text-muted-foreground">Reportable fringe benefits </span>
               <Money amount={item.reportable_fringe_benefits} />
@@ -178,7 +206,7 @@ export function IncomeReconciliationPage({ fy, onYear }: { fy: number | undefine
     <div className="flex max-w-4xl flex-col gap-4">
       <PageHeader
         title="Income reconciliation"
-        description="Where the total package (gross pay plus employer super) goes, from each Member's income statements. A fact at gross level, not an estimate."
+        description="Where the total package (total pay before packaging plus employer super) goes, from each Member's income statements. A fact at gross level, not an estimate. A Salary with a novated lease also shows the take-home the lease works out to."
         action={
           <TaxRecordSheet
             newType="income_statement"
@@ -226,6 +254,7 @@ export function IncomeReconciliationPage({ fy, onYear }: { fy: number | undefine
       )}
       {result.data?.members.map((m) => <Reconciliation key={m.member_id} item={m} />)}
       {result.data?.household && result.data.members.length > 1 && <Reconciliation item={result.data.household} />}
+      {result.data?.modelled.map((m) => <ModelledPayCard key={m.member_id} item={m} />)}
     </div>
   );
 }

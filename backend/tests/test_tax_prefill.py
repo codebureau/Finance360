@@ -197,7 +197,9 @@ def salary(view: dict[str, Any], member_id: int) -> dict[str, Any]:
 def test_records_win_for_one_member_and_the_forecast_fills_the_other(sample: TestClient) -> None:
     # the base: both Members have an income statement, so no forecast counts
     base = preview(sample, YEAR)
-    assert [p["status"] for p in base["prefill"]] == ["records_win", "records_win"]
+    # Alex's lease adds a post-tax lease line (records win too); the lease tests cover it fully
+    assert {p["status"] for p in base["prefill"]} == {"records_win"}
+    assert len(base["prefill"]) == 3
     assert {t["source"] for t in base["totals"] if t["label_key"] == "salary"} == {"records"}
     # leave out Jordan's statement only: his forecast stands in, Alex's records still win
     view = preview(sample, YEAR, without_statement(sample, JORDAN))
@@ -209,9 +211,9 @@ def test_records_win_for_one_member_and_the_forecast_fills_the_other(sample: Tes
     # Jordan: no records left for the year, so the forecast stands in, source-marked
     assert jordan["source"] == "prefill" and jordan["contributions"] == []
     assert jordan["value"]["amount"] == "85000.00"
-    lines = {line["member_id"]: line for line in view["prefill"]}
+    lines = {line["member_id"]: line for line in view["prefill"] if line["label_key"] == "salary"}
     assert lines[ALEX]["status"] == "records_win" and lines[ALEX]["value"]["amount"] == "0.00"
-    assert "records" in lines[ALEX]["text"]
+    assert "recorded" in lines[ALEX]["text"]  # the statement, so the lease is not used
     assert lines[JORDAN]["status"] == "counted" and lines[JORDAN]["value"]["amount"] == "85000.00"
     assert lines[JORDAN]["stream_name"] == "Jordan salary (Sample Employer)"
     assert "Life event" in lines[JORDAN]["text"]  # the sample streams end at retirement

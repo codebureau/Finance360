@@ -28,16 +28,23 @@ function PrefillCard({ lines }: { lines: TaxPrefill[] }) {
         <CardTitle>Prefilled from Income streams</CardTitle>
         <p className="text-sm text-muted-foreground">
           Where the register has no records for an income and year, the Income stream&apos;s forecast stands in for it.
-          Where it has records, they are used and the forecast is not counted. A forecast is never saved as a record,
+          A Salary&apos;s forecast is its gross before packaging less the pre-tax part of its novated lease, and the
+          lease&apos;s post-tax part fills the post-tax lease cost; each says which lease and portion it used. Where a
+          Member has an income statement for the year, the records are used and no forecast or lease is counted. A forecast is never saved as a record,
           and a Tax what-if can state the total instead.
         </p>
       </CardHeader>
       <CardContent>
         <ul className="space-y-2 text-sm">
           {lines.map((l) => (
-            <li key={`${l.member_id}-${l.stream_id}`} data-testid="prefill-line">
+            <li key={`${l.member_id}-${l.stream_id}-${l.label_key}`} data-testid="prefill-line">
               <span className="font-medium">{l.member_name.split(" ")[0]}</span>: {l.stream_name}{" "}
               <Badge variant={l.status === "counted" ? "info" : "closed"}>{PREFILL_STATUS[l.status] ?? l.status}</Badge>
+              {l.source === "lease_derived" && (
+                <Badge variant="info" className="ml-1">
+                  Lease-derived
+                </Badge>
+              )}
               <p className="text-xs text-muted-foreground">
                 {l.label_name ? `${l.label_name}. ` : ""}
                 {l.status === "counted" && <Money amount={l.value.amount} />} {l.text}
@@ -157,6 +164,11 @@ export function TaxEstimateBody({ view }: { view: TaxEstimateView }) {
                     {t.overridden && (
                       <Badge variant="info" className="ml-2">
                         Stated
+                      </Badge>
+                    )}
+                    {t.source === "lease_derived" && (
+                      <Badge variant="info" className="ml-2">
+                        Lease-derived
                       </Badge>
                     )}
                     {t.source === "prefill" && (

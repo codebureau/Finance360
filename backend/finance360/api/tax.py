@@ -100,6 +100,11 @@ class TaxStatementIn(BaseModel):
         "Information only; not more than the total.",
     )
     reportable_employer_super: str | None = None
+    pre_tax_packaging: str | None = Field(
+        default=None,
+        description="Pay a novated lease took before tax. Gross payments are after it; the Income "
+        "reconciliation adds it back.",
+    )
     novated_lease_post_tax: str | None = Field(
         default=None, description="Novated lease costs paid from net pay."
     )
@@ -147,6 +152,7 @@ class TaxStatementOut(BaseModel):
     reportable_fringe_benefits: str
     reportable_fringe_benefits_taxable: str
     reportable_employer_super: str
+    pre_tax_packaging: str
     novated_lease_post_tax: str
     other_deductions: str
     super_insurance_premiums: str
@@ -1058,7 +1064,10 @@ def get_label_totals(
 
 
 class IncomeSliceOut(BaseModel):
-    key: str = Field(description="'tax', 'super', 'lease', 'other', 'take_home' or 'unreconciled'.")
+    key: str = Field(
+        description="'tax', 'super', 'packaging' (pre-tax; only when there is some), 'lease' "
+        "(post-tax), 'other', 'take_home' or 'unreconciled'."
+    )
     name: str
     amount: str
     share_percent: str | None = Field(
@@ -1069,14 +1078,18 @@ class IncomeSliceOut(BaseModel):
 class IncomeReconciliationOut(BaseModel):
     member_id: int | None = Field(description="Null for the Household.")
     name: str
-    gross_pay: str
+    gross_pay: str = Field(description="Gross payments on the statements: after packaging.")
+    pre_tax_packaging: str = Field(description="Pay a lease took before tax (0.00 when none).")
+    total_pay: str = Field(description="Total pay before packaging: gross pay plus packaging.")
     employer_super: str
-    package: str = Field(description="Gross pay plus employer super: the whole, 100%.")
+    package: str = Field(
+        description="Total pay before packaging plus employer super: the whole, 100%."
+    )
     slices: list[IncomeSliceOut] = Field(
-        description="What is drawn: the five slices, then Unreconciled when it is positive."
+        description="What is drawn: the slices, then Unreconciled when it is positive."
     )
     unreconciled: str = Field(
-        description="Package minus the five slices, signed. Always given. A negative one is not "
+        description="Package minus the slices, signed. Always given. A negative one is not "
         "a slice: the shares then divide the slices alone."
     )
     reportable_fringe_benefits: str = Field(description="Beside the chart, not in it.")
@@ -1087,11 +1100,61 @@ class IncomeReconciliationOut(BaseModel):
     )
 
 
+class ModelledPayOut(BaseModel):
+    """A leased Salary's take-home worked out, beside what was entered and what is stated."""
+
+    member_id: int
+    name: str
+    total_pay: str = Field(description="The Salary's gross for the year, before packaging.")
+    pre_tax_packaging: str
+    taxable_salary: str = Field(description="Total pay less the pre-tax packaging.")
+    tax: str | None = Field(
+        description="Tax on the taxable salary alone (no deductions, HELP or other income). Null "
+        "when it cannot be estimated for the year; see tax_note."
+    )
+    tax_note: str = Field(description="Why tax is null; empty otherwise.")
+    post_tax_lease: str
+    take_home: str | None = Field(description="Modelled take-home; null when tax is.")
+    entered_take_home: str | None = Field(description="The Salary's entered take-home, if any.")
+    net_pay_received: str | None = Field(description="Net pay an income statement states, if any.")
+    unreconciled_vs_entered: str | None = Field(
+        description="Entered take-home less modelled, signed. Null when either is missing."
+    )
+    unreconciled_vs_received: str | None = Field(
+        description="Net pay received less modelled, signed. Null when either is missing."
+    )
+
+
 class IncomeReconciliationsOut(BaseModel):
     financial_year: int
     financial_year_label: str
     members: list[IncomeReconciliationOut]
     household: IncomeReconciliationOut | None
+    modelled: list[ModelledPayOut] = Field(
+        description="One per Member whose Salary has an existing lease in force in the year."
+    )
+
+
+def _opt_amount(value: Money | None) -> str | None:
+    return None if value is None else amount_out(value)
+
+
+def _modelled_out(name: str, m: reconcile.ModelledPay) -> ModelledPayOut:
+    return ModelledPayOut(
+        member_id=m.member_id,
+        name=name,
+        total_pay=amount_out(m.total_pay),
+        pre_tax_packaging=amount_out(m.pre_tax_packaging),
+        taxable_salary=amount_out(m.taxable_salary),
+        tax=_opt_amount(m.tax),
+        tax_note=m.tax_note,
+        post_tax_lease=amount_out(m.post_tax_lease),
+        take_home=_opt_amount(m.take_home),
+        entered_take_home=_opt_amount(m.entered_take_home),
+        net_pay_received=_opt_amount(m.net_pay_received),
+        unreconciled_vs_entered=_opt_amount(m.unreconciled_vs_entered),
+        unreconciled_vs_received=_opt_amount(m.unreconciled_vs_received),
+    )
 
 
 def _reconciliation_out(name: str, r: reconcile.IncomeReconciliation) -> IncomeReconciliationOut:
@@ -1099,6 +1162,8 @@ def _reconciliation_out(name: str, r: reconcile.IncomeReconciliation) -> IncomeR
         member_id=r.member_id,
         name=name,
         gross_pay=amount_out(r.gross_pay),
+        pre_tax_packaging=amount_out(r.pre_tax_packaging),
+        total_pay=amount_out(r.total_pay),
         employer_super=amount_out(r.employer_super),
         package=amount_out(r.package),
         slices=[
@@ -1140,6 +1205,7 @@ def get_income_reconciliation(
         household=_reconciliation_out("Household", result.household)
         if result.household is not None
         else None,
+        modelled=[_modelled_out(name, m) for name, m in result.modelled],
     )
 
 

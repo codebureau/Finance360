@@ -147,7 +147,8 @@ class TaxTotalOut(BaseModel):
     overridden: bool = Field(description="True when a what-if stated this total.")
     source: str = Field(
         description="Where the figure came from: 'records' (the Tax register), 'prefill' (an "
-        "Income stream's forecast, never a Record) or 'stated' (a what-if set it)."
+        "Income stream's forecast, never a Record), 'lease_derived' (that forecast net of an "
+        "existing lease's pre-tax portion) or 'stated' (a what-if set it)."
     )
     contributions: list[TaxContributionDetailOut]
 
@@ -188,6 +189,10 @@ class TaxPrefillOut(BaseModel):
         "'no_label' (not counted, see text)."
     )
     text: str = Field(description="How the amount was reached, or why it is not counted.")
+    source: str = Field(
+        description="'stream' (the Income stream's own forecast) or 'lease_derived' (netted of, or "
+        "taken from, an existing lease's portions; the text names the lease and its portion)."
+    )
 
 
 class TaxEstimateViewOut(BaseModel):
@@ -496,6 +501,7 @@ def _view_out(body: saved.Body, header: saved.EstimateHeader | None) -> TaxEstim
                 value=_stored_value(p["value"]),
                 status=p["status"],
                 text=p["text"],
+                source=p.get("source", "stream"),
             )
             for p in body.provenance.get("prefill", [])
         ],

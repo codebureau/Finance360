@@ -227,8 +227,9 @@ export function LeaseCard({ lease, stream }: { lease: Lease; stream: IncomeStrea
           testId="lease-pay-flow"
         />
         <p className="text-sm text-muted-foreground">
-          One pay period of the Salary, as entered. Tax and other is the balance, not a tax calculation: the lease does
-          not change your tax estimate or take-home yet (coming later).
+          One pay period of the Salary, as entered. Tax and other is the balance, not a tax calculation: the Income
+          reconciliation works the real tax out. The lease lowers the Tax estimate&apos;s prefilled salary; it does not change
+          take-home or the projection yet (coming later).
         </p>
       </ViewCard>
       <DeleteLeaseDialog

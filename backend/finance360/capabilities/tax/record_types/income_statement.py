@@ -5,8 +5,8 @@ The figures of an employer's income statement, in the ATO's own fields. Three ki
 * **Return label figures** feed a Return label: gross payments as salary, tax withheld, allowances
   (Item 2), the lump sums that are not tax-free (Item 3 and the unmodelled labels beside it),
   reportable fringe benefits and reportable employer super.
-* **Memo figures** feed the five memo labels that are on no return and drive the Income
-  reconciliation (employer super, novated lease costs paid from pay, other deductions, net pay
+* **Memo figures** feed the memo labels that are on no return and drive the Income reconciliation
+  (employer super, pre-tax packaging, novated lease costs paid from pay, other deductions, net pay
   received and insurance premiums paid from the super balance).
 * **Information-only figures** feed nothing. They are on the statement and worth keeping (the gross
   amount, bonuses, paid leave and salary sacrifice that make up the total gross amount; the tax-free
@@ -61,6 +61,10 @@ class IncomeStatement:
     reportable_fringe_benefits: Money = _ZERO
     reportable_employer_super: Money = _ZERO
     novated_lease_post_tax: Money = _ZERO
+    #: Pre-tax packaging (a novated lease's pre-tax part, ADR-0037 section 3): pay taken out
+    #: *before* tax. ``gross_payments`` is after it, so the Income reconciliation adds it back to
+    #: show total pay before packaging. A memo figure: on no return.
+    pre_tax_packaging: Money = _ZERO
     other_deductions: Money = _ZERO
     super_insurance_premiums: Money = _ZERO
     # Income, Salary and wages: the parts of the total gross amount. Information only.
@@ -125,6 +129,8 @@ FEEDS: tuple[tuple[str, str], ...] = (
 #: * Lump sum D (early retirement scheme and genuine redundancy): tax-free, not included in the
 #:   return, so it feeds nothing.
 OPTIONAL_FEEDS: tuple[tuple[str, str], ...] = (
+    # Pre-tax packaging: a memo label (ADR-0037 section 3), so an older statement is unchanged.
+    ("pre_tax_packaging", "pre_tax_packaging"),
     ("allowances", "allowances"),
     ("lump_sum_a", "employer_lump_sum"),
     ("lump_sum_b", "employer_lump_sum"),

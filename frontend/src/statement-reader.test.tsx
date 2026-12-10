@@ -136,6 +136,7 @@ function fakeBackend(
           financial_year_label: "2096-97",
           members: [],
           household: null,
+          modelled: [],
         });
       }
       if (path === "/api/library/check") return json({ checked: 0, problems: [] });

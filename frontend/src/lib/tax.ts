@@ -544,6 +544,7 @@ export const STATEMENT_GROUPS: readonly {
     heading: "For the reconciliation",
     fields: [
       { key: "net_pay", name: "Net pay received" },
+      { key: "pre_tax_packaging", name: "Pre-tax packaging (a novated lease's pre-tax part)" },
       {
         key: "novated_lease_post_tax",
         name: "Novated lease costs paid from pay",
@@ -580,6 +581,7 @@ export const REQUIRED_STATEMENT_FIGURES: readonly string[] = [
 
 export type IncomeReconciliations =
   components["schemas"]["IncomeReconciliationsOut"];
+export type ModelledPay = components["schemas"]["ModelledPayOut"];
 export type IncomeReconciliation =
   components["schemas"]["IncomeReconciliationOut"];
 export type IncomeSlice = components["schemas"]["IncomeSliceOut"];

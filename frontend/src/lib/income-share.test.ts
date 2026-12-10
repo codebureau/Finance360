@@ -49,3 +49,17 @@ test("a part with no amount is left out, and no gap means no Unreconciled part",
 test("the headline leads with take-home and names the next largest part", () => {
   expect(packageHeadline(packageShareRows(alex))).toBe("Take-home is 61.6% of the package; tax withheld is the next largest.");
 });
+
+test("the packaging slice is its own part, named apart from the post-tax lease, and both wear the lease colour", () => {
+  const rows = packageShareRows(
+    item([
+      slice("super", "Super", "14400.00"),
+      slice("packaging", "Pre-tax packaging", "5000.00"),
+      slice("lease", "Novated lease costs (post-tax)", "6000.00"),
+      slice("take_home", "Take-home", "84100.00"),
+    ]),
+  );
+  expect(rows.map((r) => r.name)).toEqual(["Super", "Pre-tax packaging", "Post-tax lease costs", "Take-home"]);
+  const [, packaging, lease] = rows;
+  expect(packaging.tone).toEqual(lease.tone); // no seventh hue (ADR-0031 section 5)
+});
