@@ -51,7 +51,7 @@ function stubBackend(health: Response) {
             maintenance: null,
           }),
         );
-      if (path === "/api/accounts" || path === "/api/tags" || path === "/api/instruments")
+      if (path === "/api/accounts" || path === "/api/tags" || path === "/api/instruments" || path === "/api/leases")
         return Promise.resolve(json([]));
       if (/^\/api\/accounts\/\d+$/.test(path)) return Promise.resolve(json({ message: "Account not found." }, 404));
       if (path === "/api/due")

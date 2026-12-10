@@ -123,6 +123,8 @@ def without_income_streams(client: TestClient) -> TestClient:
     55,000.00 from ten years on; 85,000.00 in the custom Scenario). Their figures are then exactly
     the pre-B7 ones, which also shows that a household with no stream projects as it did.
     """
+    for lease in client.get("/api/leases").json():  # a Salary with a lease cannot be deleted
+        assert client.delete(f"/api/leases/{lease['id']}").status_code == 204
     for stream in client.get("/api/income-streams").json():
         assert client.delete(f"/api/income-streams/{stream['id']}").status_code == 204
 

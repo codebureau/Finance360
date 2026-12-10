@@ -88,6 +88,7 @@ A year-to-date total from your records and a full-year forecast from an Income s
 - The estimate lists every Income stream line under *Prefilled from Income streams*, with what it adds or why it is **not counted** (for example: the register already has records for that income and year).
 - A prefilled figure can be overridden. In a [Tax what-if](/tax/whatifs), **state a total** for that Member and label (the stated amount replaces the forecast, absolutely) or **leave out the total**. Leaving out the only record that covers a salary also lets the Income stream count, because the rule looks at the records the what-if keeps.
 - Only salary is prefilled today. Investment income and capital gains are not prefilled.
+- A Salary's gross pay is **before packaging**. A [novated lease](/income-streams) stated on it is shown there but does **not yet** reduce the prefilled salary, so for a Member with a lease the prefill still counts the packaged pay as taxable (the tax effect is coming later). Until then, an income statement for the year is the better source, or state the total in a Tax what-if.
 - A saved estimate keeps the prefilled figure and where it came from, so deleting or changing the Income stream later changes nothing in it.
 
 ## Depreciating assets: one purchase, a deduction each year

@@ -890,7 +890,7 @@
       "owner": "Alex Sample",
       "gross_annual": "120000.00",
       "take_home_annual": "91000.00",
-      "notes": "Invented. Ends at Alex's retirement."
+      "notes": "Invented. Ends at Alex's retirement. Gross is before packaging."
     },
     {
       "name": "Jordan salary (Sample Employer)",
@@ -899,6 +899,22 @@
       "gross_annual": "85000.00",
       "take_home_annual": "66000.00",
       "notes": "Invented. Ends at Jordan's retirement."
+    }
+  ],
+  "leases": [
+    {
+      "income_stream": "Alex salary (Sample Employer)",
+      "name": "Alex novated lease (Sample Lessor)",
+      "frequency": "fortnightly",
+      "payment": "423.08",
+      "pre_tax_portion": "192.31",
+      "post_tax_portion": "230.77",
+      "running_costs": "110.00",
+      "residual": "21500.00",
+      "taxable_value": "9000.00",
+      "start_on": "2024-11-25",
+      "end_on": "2028-11-24",
+      "notes": "Invented. About 5,000.00 a year before tax and 6,000.00 after tax, as on Alex's income statement."
     }
   ],
   "tax_records": [

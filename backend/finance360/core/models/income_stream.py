@@ -84,6 +84,10 @@ class IncomeStream(Base):
     end_event: Mapped[str | None] = mapped_column(String(30))
     #: The Category whose line the stream credits.
     credit_category: Mapped[str] = mapped_column(String(30), default="cash", server_default="cash")
+    #: Whether employer super is paid on pay before or after non-super packaging (ADR-0037 section
+    #: 5). Stored now so the projection slice (#172) needs no migration; nothing reads it yet. No
+    #: CHECK: SQLite cannot drop a column a CHECK names, and #172's service validates it.
+    sg_base: Mapped[str] = mapped_column(String(20), server_default="after_packaging")
 
     owners: Mapped[list[IncomeStreamOwner]] = relationship(
         cascade="all, delete-orphan", order_by="IncomeStreamOwner.member_id"

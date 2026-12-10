@@ -159,6 +159,7 @@ def test_the_review_fixture_is_loaded_on_first_start(tmp_path: Path) -> None:
             ("assumption", "create", "fixture"),
             ("spending_phase", "create", "fixture"),
             ("income_stream", "create", "fixture"),
+            ("obligation", "create", "fixture"),
             ("tax_record", "create", "fixture"),
             ("rule_capture", "create", "fixture"),
             ("super_statement", "create", "fixture"),

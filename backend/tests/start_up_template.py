@@ -72,6 +72,7 @@ def build_template_without_income_streams(folder: Path, household_template: Path
     path = folder / "household.json"
     household = json.loads(path.read_text(encoding="utf-8"))
     household.pop("income_streams", None)
+    household.pop("leases", None)  # a lease is packaged from a stream: it goes with them
     path.write_text(json.dumps(household, indent=2), encoding="utf-8")
     fold_wal(folder)
     return folder

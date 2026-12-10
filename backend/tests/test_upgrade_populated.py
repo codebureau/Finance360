@@ -757,6 +757,14 @@ def _seed_target_allocation(session: Session, data_dir: Path) -> None:
     assert target.load_fixture_target(session, data_dir) == 7
 
 
+def _seed_leases(session: Session, data_dir: Path) -> None:
+    """Revision 0044 created ``obligation`` and ``obligation_lease``: the fixture's one lease,
+    through the real service, so a populated database holds one."""
+    from finance360.capabilities.projection import obligations
+
+    assert obligations.load_fixture_leases(session, data_dir) == 1
+
+
 def _seed_access_token(session: Session, data_dir: Path) -> None:
     """Revision 0040 created ``access_token``: one token for the owner Login (invented; only its
     hash is stored). The row is written directly, not through ``tokens.create``, because that also
@@ -818,6 +826,7 @@ SEEDERS: dict[str, Callable[[Session, Path], None]] = {
     "0037": _seed_investment_option_links,
     "0040": _seed_access_token,
     "0042": _seed_target_allocation,
+    "0044": _seed_leases,
 }
 
 
@@ -1125,11 +1134,25 @@ def head_as_of_0027(data_dir: Path) -> Snapshot:
     return Snapshot(tables, head.triggers, head.indexes)
 
 
+def head_as_of_0043(data_dir: Path) -> Snapshot:
+    """The head snapshot as 0043 held it, for the downgrade tests that pass back through 0044: no
+    ``obligation`` or ``obligation_lease`` table, and ``income_stream`` has no ``sg_base`` (its
+    last column)."""
+    head = snapshot(data_dir)
+    tables = {
+        name: t for name, t in head.tables.items() if name not in ("obligation", "obligation_lease")
+    }
+    stream = head.tables["income_stream"]
+    assert stream.columns[-1][0] == "sg_base"
+    tables["income_stream"] = Table(stream.columns[:-1], tuple(r[:-1] for r in stream.rows))
+    return Snapshot(tables, head.triggers, head.indexes)
+
+
 def head_as_of_0041(data_dir: Path) -> Snapshot:
     """The head snapshot as 0041 held it, for the downgrade tests that pass back through 0042: no
     ``target_allocation`` table, and ``household`` has no ``concentration_threshold_ppm`` (its last
     column)."""
-    head = snapshot(data_dir)
+    head = head_as_of_0043(data_dir)
     tables = {name: t for name, t in head.tables.items() if name != "target_allocation"}
     household = head.tables["household"]
     assert household.columns[-1][0] == "concentration_threshold_ppm"
@@ -2535,3 +2558,114 @@ def test_downgrading_0043_keeps_every_assumption_but_the_asset_class_ones(tmp_pa
     command.upgrade(config, "head")
     command.check(config)
     assert snapshot(tmp_path).tables["assumption"].rows == kept
+
+
+# --- 0044: obligation, lease terms and income_stream.sg_base -----------------------------------
+
+
+def test_upgrading_to_0044_gives_every_income_stream_the_default_base_and_keeps_its_figures(
+    tmp_path: Path,
+) -> None:
+    """The one change to an existing table: ``sg_base`` is added in place with its default, so each
+    stream keeps every value it had (amounts are exact integers, none touched) and the fixture's
+    lease (seeded at this step) sits beside them."""
+    _baseline, final = upgrade_populated(tmp_path)
+    streams = final.tables["income_stream"]
+    names = [str(c[0]) for c in streams.columns]
+    assert names[-1] == "sg_base" and len(streams.rows) == 2
+    assert {r[-1] for r in streams.rows} == {"after_packaging"}
+    gross = names.index("gross_annual_minor")
+    assert sorted(int(str(r[gross])) for r in streams.rows) == [8_500_000, 12_000_000]
+    [lease] = final.tables["obligation_lease"].rows
+    columns = [str(c[0]) for c in final.tables["obligation_lease"].columns]
+    row = dict(zip(columns, lease, strict=True))
+    assert (row["payment_minor"], row["pre_tax_portion_minor"], row["post_tax_portion_minor"]) == (
+        42308,
+        19231,
+        23077,
+    )
+    assert (row["residual_minor"], row["running_costs_minor"], row["taxable_value_minor"]) == (
+        2_150_000,
+        11000,
+        900_000,
+    )
+    assert all(isinstance(v, int) for k, v in row.items() if k.endswith("_minor"))
+    assert row["frequency"] == "fortnightly" and row["payment_ccy"] == "AUD"
+    [obligation] = final.tables["obligation"].rows
+    assert "existing" in obligation
+
+
+def test_downgrading_0044_drops_the_lease_tables_and_the_base_and_keeps_every_other_row(
+    tmp_path: Path,
+) -> None:
+    upgrade_populated(tmp_path)
+    before = head_as_of_0043(tmp_path)
+    config = alembic_config(tmp_path, MIGRATIONS_DIR)
+    command.downgrade(config, "0043")
+    after = snapshot(tmp_path)
+    assert "obligation" not in after.tables and "obligation_lease" not in after.tables
+    assert "sg_base" not in [c[0] for c in after.tables["income_stream"].columns]
+    for name, table in after.tables.items():
+        width = len(table.columns)
+        # the lease's audit row stays in the trail (append-only), as the head snapshot has it
+        assert table.rows == tuple(r[:width] for r in before.tables[name].rows), name
+    assert after.triggers == before.triggers
+    command.upgrade(config, "head")
+    command.check(config)
+    assert {r[-1] for r in snapshot(tmp_path).tables["income_stream"].rows} == {"after_packaging"}
+
+
+def test_the_database_refuses_a_lease_that_breaks_its_own_rules(tmp_path: Path) -> None:
+    """The constraints the service relies on hold in the schema itself: a status or frequency out
+    of the set, a payment of nothing, a negative portion, an amount without its currency, and an
+    end on or before the start."""
+    upgrade_populated(tmp_path)
+    conn = sqlite3.connect(db_path(tmp_path))
+    try:
+        conn.execute("PRAGMA foreign_keys=ON")
+        member = conn.execute("SELECT id FROM member ORDER BY id LIMIT 1").fetchone()[0]
+        stream = conn.execute("SELECT id FROM income_stream ORDER BY id LIMIT 1").fetchone()[0]
+
+        def obligation(status: str = "existing", end: str = "2029-01-01") -> int:
+            cursor = conn.execute(
+                "INSERT INTO obligation (name, kind_key, member_id, status, start_on, end_on) "
+                "VALUES ('Sample', 'novated_lease', ?, ?, '2026-01-01', ?)",
+                (member, status, end),
+            )
+            assert cursor.lastrowid is not None
+            return cursor.lastrowid
+
+        def lease(oid: int, **changes: object) -> None:
+            values: dict[str, object] = {
+                "obligation_id": oid, "income_stream_id": stream, "frequency": "weekly",
+                "payment_minor": 100, "payment_ccy": "AUD", "pre_tax_portion_minor": 60,
+                "pre_tax_portion_ccy": "AUD", "post_tax_portion_minor": 40,
+                "post_tax_portion_ccy": "AUD", "residual_minor": 500, "residual_ccy": "AUD",
+            }  # fmt: skip
+            values |= changes
+            conn.execute(
+                f"INSERT INTO obligation_lease ({', '.join(values)}) "  # noqa: S608
+                f"VALUES ({', '.join('?' for _ in values)})",
+                tuple(values.values()),
+            )
+
+        for oid_args, match in (
+            ({"status": "maybe"}, "status_known"),
+            ({"end": "2026-01-01"}, "end_after"),
+        ):
+            with pytest.raises(sqlite3.IntegrityError, match=match):
+                obligation(**oid_args)
+        oid = obligation()
+        for changes, match in (
+            ({"frequency": "daily"}, "frequency_known"),
+            ({"payment_minor": 0}, "payment_positive"),
+            ({"pre_tax_portion_minor": -1}, "pre_tax_not_negative"),
+            ({"residual_ccy": "AU"}, "residual_ccy_len"),
+            ({"running_costs_minor": 5}, "running_costs_pair"),
+            ({"taxable_value_minor": -1, "taxable_value_ccy": "AUD"}, "taxable_value_not_negative"),
+        ):
+            with pytest.raises(sqlite3.IntegrityError, match=match):
+                lease(oid, **changes)
+        lease(oid)  # the valid one goes in
+    finally:
+        conn.close()

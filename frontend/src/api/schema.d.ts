@@ -1716,6 +1716,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/leases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Leases
+         * @description Existing leases, optionally those packaged from one Salary. Quotes are never listed.
+         */
+        get: operations["listLeases"];
+        put?: never;
+        /** Create Lease */
+        post: operations["createLease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/leases/{lease_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Lease */
+        get: operations["getLease"];
+        /** Update Lease */
+        put: operations["updateLease"];
+        post?: never;
+        /** Delete Lease */
+        delete: operations["deleteLease"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/check": {
         parameters: {
             query?: never;
@@ -5935,6 +5975,130 @@ export interface components {
              */
             scenario_id: number | null;
         };
+        /** LeaseIn */
+        LeaseIn: {
+            /** End On */
+            end_on?: string | null;
+            /**
+             * Frequency
+             * @description weekly, fortnightly or monthly (the pay period).
+             * @default
+             */
+            frequency: string;
+            /**
+             * Income Stream Id
+             * @description The Salary the lease is packaged from.
+             * @default 0
+             */
+            income_stream_id: number;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Payment
+             * @description Per pay period, a decimal amount.
+             * @default
+             */
+            payment: string;
+            /**
+             * Post Tax Portion
+             * @description Per pay period, from net pay.
+             * @default
+             */
+            post_tax_portion: string;
+            /**
+             * Pre Tax Portion
+             * @description Per pay period, before tax.
+             * @default
+             */
+            pre_tax_portion: string;
+            /**
+             * Residual
+             * @description Due on the end date.
+             * @default
+             */
+            residual: string;
+            /**
+             * Running Costs
+             * @description Per pay period, already included in the payment.
+             */
+            running_costs?: string | null;
+            /** Start On */
+            start_on?: string | null;
+            /**
+             * Taxable Value
+             * @description Annual, as the employer states it.
+             */
+            taxable_value?: string | null;
+        };
+        /** LeaseOut */
+        LeaseOut: {
+            /**
+             * End On
+             * Format: date
+             */
+            end_on: string;
+            flow: components["schemas"]["PayFlowOut"];
+            /** Frequency */
+            frequency: string;
+            /** Id */
+            id: number;
+            /** Income Stream Id */
+            income_stream_id: number;
+            /** Income Stream Name */
+            income_stream_name: string;
+            /** Kind Key */
+            kind_key: string;
+            /** Member Id */
+            member_id: number;
+            /** Member Name */
+            member_name: string;
+            /** Name */
+            name: string;
+            /** Notes */
+            notes: string | null;
+            /**
+             * Payment
+             * @description Per pay period: pre-tax portion plus post-tax portion.
+             */
+            payment: string;
+            /** Post Tax Portion */
+            post_tax_portion: string;
+            /** Pre Tax Portion */
+            pre_tax_portion: string;
+            /**
+             * Residual
+             * @description Due on the end date; not part of the payment.
+             */
+            residual: string;
+            /**
+             * Running Costs
+             * @description Per pay period, included in the payment.
+             */
+            running_costs: string | null;
+            /**
+             * Start On
+             * Format: date
+             */
+            start_on: string;
+            /**
+             * Status
+             * @description existing, or quote (never listed here).
+             */
+            status: string;
+            /**
+             * Taxable Value
+             * @description Annual taxable value, as entered.
+             */
+            taxable_value: string | null;
+            term: components["schemas"]["TermOut"];
+            /** Warnings */
+            warnings: string[];
+        };
         /** LibraryAddedOut */
         LibraryAddedOut: {
             /**
@@ -6874,6 +7038,39 @@ export interface components {
              * Format: password
              */
             new_password: string;
+        };
+        /** PayFlowOut */
+        PayFlowOut: {
+            /**
+             * Consistent
+             * @description False when the balance is negative.
+             */
+            consistent: boolean;
+            /**
+             * Gross
+             * @description One pay period of the Salary, before packaging.
+             */
+            gross: string;
+            /**
+             * Post Tax
+             * @description The post-tax portion taken out of net pay.
+             */
+            post_tax: string;
+            /**
+             * Pre Tax
+             * @description The pre-tax portion taken out of gross.
+             */
+            pre_tax: string;
+            /**
+             * Take Home
+             * @description One pay period of the entered take-home pay.
+             */
+            take_home: string;
+            /**
+             * Tax And Other
+             * @description The balance: gross less both portions and take-home. Not a tax calculation.
+             */
+            tax_and_other: string;
         };
         /** PositionCategoryOut */
         PositionCategoryOut: {
@@ -11025,6 +11222,26 @@ export interface components {
             origin: string;
             /** Overrides */
             overrides: components["schemas"]["TaxOverrideOut"][];
+        };
+        /** TermOut */
+        TermOut: {
+            /**
+             * As At
+             * Format: date
+             */
+            as_at: string;
+            /**
+             * Payments Left
+             * @description Whole pay periods to the end date, from dates.
+             */
+            payments_left: number | null;
+            /** Payments Total */
+            payments_total: number | null;
+            /**
+             * State
+             * @description not_started, in_force, ended or undated.
+             */
+            state: string;
         };
         /** ThresholdIn */
         ThresholdIn: {
@@ -16443,6 +16660,237 @@ export interface operations {
             path: {
                 instrument_id: number;
                 price_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listLeases: {
+        parameters: {
+            query?: {
+                income_stream_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaseOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    createLease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeaseIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaseOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getLease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lease_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaseOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateLease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lease_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeaseIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaseOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    deleteLease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lease_id: number;
             };
             cookie?: never;
         };

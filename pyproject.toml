@@ -132,6 +132,7 @@ source_modules = [
     "finance360.capabilities.projection.life_events",
     "finance360.capabilities.projection.spending",
     "finance360.capabilities.projection.income",
+    "finance360.capabilities.projection.lease",
     "finance360.capabilities.projection.age_pension",
     "finance360.capabilities.projection.age_pension_used",
     "finance360.capabilities.projection.returns",
