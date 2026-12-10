@@ -26,6 +26,7 @@ export const INCOME_SIMPLIFICATIONS = [
   "Take-home pay is the amount you enter: tax is not calculated yet. It is credited to Cash each year the stream is in force, grown by the real wage growth Assumption (0% keeps pace with inflation).",
   "Employer super (the Superannuation Guarantee rate, less the flat contributions tax, both from the Rule pack) is added to the owner's Superannuation on top of the salary.",
   "Not modelled: Division 293 tax, concessional contribution caps, the maximum contribution base, salary sacrifice and fund fees.",
+  "A novated lease is recorded as you state it, and shown beside the Position. It does not yet change the tax estimate, take-home pay, employer super or the projection (coming later).",
   "While anyone is paid a salary from the projection start, spending needs a phase that starts at the projection start (working-years spending).",
   "An annual saving Assumption is not applied to a Member with a salary stream: they save what their salary leaves after spending.",
 ] as const;

@@ -23,7 +23,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from finance360.capabilities.household import service as household
-from finance360.capabilities.projection import assumptions, income
+from finance360.capabilities.projection import assumptions, income, obligations
 from finance360.core import audit
 from finance360.core.audit import AuditContext
 from finance360.core.errors import FieldError, NotFoundError, ValidationError
@@ -319,6 +319,14 @@ def update_stream(
 def delete_stream(session: Session, context: AuditContext, stream_id: int) -> None:
     """Remove a stream. Saved runs keep the amounts they used (they snapshot the input)."""
     stream = get_stream(session, stream_id)
+    if obligations.lease_count_for_stream(session, stream_id):
+        raise ValidationError(
+            [
+                FieldError(
+                    "income_stream", "Delete this Salary's lease first: it is packaged from it."
+                )
+            ]
+        )
     before = _snapshot(stream)
     summary = f"Deleted income stream {_summary(stream)}"
     session.delete(stream)

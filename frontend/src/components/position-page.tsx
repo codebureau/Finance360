@@ -5,6 +5,7 @@ import { useMemo, useState, type CSSProperties } from "react";
 
 import { FiguresDisclosure } from "@/components/figures-disclosure";
 import { GeneralError, inputClass } from "@/components/form-fields";
+import { LeaseCommitments } from "@/components/lease-commitments";
 import { PositionHistory } from "@/components/position-history";
 import { ShareChart } from "@/components/share-chart";
 import { StatTile } from "@/components/stat-tile";
@@ -493,6 +494,7 @@ export function PositionPage({
         <div className="flex flex-col gap-4">
           <NetTile p={p} view={view} />
           <MadeOf p={p} view={view} />
+          <LeaseCommitments />
           <PositionHistory tag={tag} view={view} />
           <section aria-label="Position figures">
             <FiguresDisclosure key={layout} defaultOpen={layout === "table"} label="all accounts">

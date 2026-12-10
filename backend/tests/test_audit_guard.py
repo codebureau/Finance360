@@ -72,7 +72,7 @@ from finance360.capabilities.library import registry as link_kinds
 from finance360.capabilities.library import service as library
 from finance360.capabilities.notices import service as notices
 from finance360.capabilities.position import accounts, super_statements, valuations
-from finance360.capabilities.projection import income_streams, scenarios
+from finance360.capabilities.projection import income_streams, obligations, scenarios
 from finance360.capabilities.reference import (
     exposure_profiles,
     fetch,
@@ -303,6 +303,25 @@ def _stream(member_id: int, gross: str = "90000.00") -> income_streams.StreamInp
         take_home_annual="70000.00",
         owners=[income_streams.OwnerInput(member_id)],
     )
+
+
+def _lease_input(stream_id: int, payment: str = "400.00") -> obligations.LeaseInput:
+    return obligations.LeaseInput(
+        name="Sample lease",
+        income_stream_id=stream_id,
+        frequency="fortnightly",
+        payment=payment,
+        pre_tax_portion="250.00",
+        post_tax_portion="150.00",
+        residual="15000.00",
+        start_on=date(2026, 1, 5),
+        end_on=date(2029, 1, 4),
+    )
+
+
+def _lease(s: Session, member_id: int) -> int:
+    stream = income_streams.create_stream(s, CTX, _stream(member_id))
+    return obligations.create_lease(s, CTX, _lease_input(stream.id)).id
 
 
 def _with_fixture(env: Env) -> None:
@@ -669,6 +688,25 @@ MUTATORS: dict[str, tuple[dict[str, bool | str], Exerciser]] = {
             s, CTX, income_streams.create_stream(s, CTX, _stream(i["alex"])).id
         ),
     ),
+    "projection.obligations.create_lease": (
+        {},
+        lambda s, e, i: obligations.create_lease(
+            s, CTX, _lease_input(income_streams.create_stream(s, CTX, _stream(i["alex"])).id)
+        ),
+    ),
+    "projection.obligations.update_lease": (
+        {},
+        lambda s, e, i: obligations.update_lease(
+            s,
+            CTX,
+            _lease(s, i["alex"]),
+            _lease_input(income_streams.list_streams(s)[0].id, payment="410.00"),
+        ),
+    ),
+    "projection.obligations.delete_lease": (
+        {},
+        lambda s, e, i: obligations.delete_lease(s, CTX, _lease(s, i["alex"])),
+    ),
     "projection.runs.save_run": (
         {},
         lambda s, e, i: _save_sample_run(s, i),
@@ -799,6 +837,7 @@ LOADERS: dict[str, Exerciser] = {
     "projection.income_streams.load_fixture_income_streams": (
         lambda s, e, i: income_streams.load_fixture_income_streams(s, e.data_dir)
     ),
+    "projection.obligations.load_fixture_leases": lambda s, e, i: _load_leases(s, e),
     "imports.fixture_imports.load_fixture_imports": lambda s, e, i: _load_fixture_imports(s, e),
     "tax.service.load_fixture_tax_records": (
         lambda s, e, i: tax.load_fixture_tax_records(s, e.data_dir)
@@ -898,6 +937,10 @@ EXPECTED: dict[str, tuple[str, str]] = {
     "projection.income_streams.update_stream": ("income_stream", "update"),
     "projection.income_streams.delete_stream": ("income_stream", "delete"),
     "projection.income_streams.load_fixture_income_streams": ("income_stream", "create"),
+    "projection.obligations.create_lease": ("obligation", "create"),
+    "projection.obligations.update_lease": ("obligation", "update"),
+    "projection.obligations.delete_lease": ("obligation", "delete"),
+    "projection.obligations.load_fixture_leases": ("obligation", "create"),
     "projection.runs.save_run": ("projection_run", "create"),
     "projection.runs.rerun_with_current_engine": ("projection_run", "create"),
     "tax.service.create_record": ("tax_record", "create"),
@@ -1066,6 +1109,13 @@ def _load_tax_whatifs(s: Session, env: Env) -> None:
     shutil.copy(FIXTURE.parent / "tax_whatifs.json", env.data_dir / "tax_whatifs.json")
     tax.load_fixture_tax_records(s, env.data_dir)
     tax_saved.load_fixture_tax_whatifs(s, env.data_dir)
+
+
+def _load_leases(s: Session, env: Env) -> None:
+    """The fixture's lease needs its Salary, so the streams load first."""
+    shutil.copy(FIXTURE, env.data_dir / household.FIXTURE_FILENAME)
+    income_streams.load_fixture_income_streams(s, env.data_dir)
+    obligations.load_fixture_leases(s, env.data_dir)
 
 
 def _load_lodged_results(s: Session, env: Env) -> None:
@@ -1386,6 +1436,9 @@ NOT_AUDITED: dict[str, str] = {
     "projection.scenarios.override_counts": "read",
     "projection.scenarios.overriding_scenarios": "read",
     "projection.scenarios.resolve_for": "read",
+    "projection.obligations.get_lease": "read",
+    "projection.obligations.list_leases": "read (existing leases; quotes only when asked for)",
+    "projection.obligations.lease_count_for_stream": "read (a guard on deleting a Salary)",
     "projection.income_streams.get_stream": "read",
     "projection.income_streams.list_streams": "read",
     "projection.income_streams.projection_streams": "read (streams as the projection uses them)",

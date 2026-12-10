@@ -1,0 +1,294 @@
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { AlertTriangle, MoreHorizontal, Plus } from "lucide-react";
+import { useRef, useState } from "react";
+
+import { BuildUpChart } from "@/components/build-up-chart";
+import { GeneralError } from "@/components/form-fields";
+import { LeaseSheet } from "@/components/lease-form";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Money } from "@/components/ui/money";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ViewCard } from "@/components/view-card";
+import { longDate } from "@/lib/due-cards";
+import {
+  deleteLease,
+  fetchLeases,
+  payFlowHeadline,
+  payFlowModel,
+  periodNoun,
+  termText,
+  type Lease,
+} from "@/lib/leases";
+import type { IncomeStream } from "@/lib/income-streams";
+import { useRefreshLeases } from "@/lib/use-refresh-leases";
+
+const PERIODS: Record<string, number> = { weekly: 52, fortnightly: 26, monthly: 12 };
+
+type FigureRow = { label: string; amount?: string | null; text?: string; source: string };
+
+/** Every figure with where it came from: entered on the lease, taken from the Salary, or worked out. */
+export function leaseFigures(lease: Lease, stream: Pick<IncomeStream, "name">): FigureRow[] {
+  const noun = periodNoun(lease.frequency);
+  const periods = PERIODS[lease.frequency] ?? 0;
+  const entered = "Entered on this lease";
+  const fromSalary = `${stream.name}: the figure a year divided by ${periods}`;
+  const f = lease.flow;
+  const total = lease.term.payments_total;
+  return [
+    { label: `Pay before packaging a ${noun}`, amount: f.gross, source: `${fromSalary} (gross pay)` },
+    { label: "Pre-tax packaging", amount: lease.pre_tax_portion, source: entered },
+    {
+      label: "Tax and other deductions",
+      amount: f.tax_and_other,
+      source: "Worked out: what is left of pay after the other lines. Not a tax calculation",
+    },
+    { label: "Post-tax lease", amount: lease.post_tax_portion, source: entered },
+    { label: `Take-home a ${noun}`, amount: f.take_home, source: `${fromSalary} (take-home pay)` },
+    { label: `Lease payment a ${noun}`, amount: lease.payment, source: `${entered}. The two portions should add up to it` },
+    {
+      label: "Running costs (included in the payment)",
+      amount: lease.running_costs,
+      text: lease.running_costs === null ? "Not entered" : undefined,
+      source: entered,
+    },
+    {
+      label: "Taxable value a year",
+      amount: lease.taxable_value,
+      text: lease.taxable_value === null ? "Not entered" : undefined,
+      source: `${entered}. Not used in any calculation yet`,
+    },
+    { label: "Starts", text: longDate(lease.start_on), source: entered },
+    { label: "Ends", text: longDate(lease.end_on), source: entered },
+    {
+      label: "Payments left",
+      text: termText(lease) + (total === null ? "" : ` of ${total}`),
+      source: `Worked out from the dates, as at ${longDate(lease.term.as_at)}`,
+    },
+    {
+      label: `Residual due ${longDate(lease.end_on)}`,
+      amount: lease.residual,
+      source: `${entered}. Not part of the payments`,
+    },
+  ];
+}
+
+function FiguresTable({ lease, stream }: { lease: Lease; stream: Pick<IncomeStream, "name"> }) {
+  return (
+    <Table aria-label={`Figures for ${lease.name}`}>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Figure</TableHead>
+          <TableHead className="text-right">Amount</TableHead>
+          <TableHead>Where it comes from</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {leaseFigures(lease, stream).map((r) => (
+          <TableRow key={r.label}>
+            <TableCell>{r.label}</TableCell>
+            <TableCell className="text-right">
+              {r.text ?? <Money amount={r.amount ?? null} />}
+            </TableCell>
+            <TableCell className="text-xs text-muted-foreground">{r.source}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+/** Delete lease, always confirmed: it names the lease and says what stays. */
+function DeleteLeaseDialog({
+  lease,
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
+}: {
+  lease: Lease;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus: (e: Event) => void;
+}) {
+  const refresh = useRefreshLeases();
+  const remove = useMutation({
+    mutationFn: () => deleteLease(lease.id),
+    onSuccess: () => {
+      onOpenChange(false);
+      refresh();
+    },
+  });
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) remove.reset();
+        onOpenChange(next);
+      }}
+    >
+      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete {lease.name}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            The Salary stays as it is. The deletion is recorded in the Audit trail, which keeps what the lease said.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <GeneralError error={remove.error} />
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            disabled={remove.isPending}
+            onClick={(e) => {
+              e.preventDefault(); // stay open until the server accepts, so errors show here
+              remove.mutate();
+            }}
+          >
+            Delete lease
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/**
+ * "One pay period" (view `lease.pay-flow`, shape `build-up`, form `waterfall`, no switch): where a
+ * pay period's gross goes, from pay before packaging to take-home. The headline leads; the exact
+ * figures (running costs, term, payments left, the residual) sit behind "Show figures", each with
+ * where it came from. Warnings about figures that disagree are always visible, never a rejection.
+ */
+export function LeaseCard({ lease, stream }: { lease: Lease; stream: IncomeStream }) {
+  const refresh = useRefreshLeases();
+  const [deleting, setDeleting] = useState(false);
+  const menuRef = useRef<HTMLButtonElement>(null);
+  const headline = payFlowHeadline(lease);
+  return (
+    <>
+      <ViewCard
+        title={lease.name}
+        headline={headline}
+        toolbar={
+          <>
+            <LeaseSheet
+              lease={lease}
+              streamId={stream.id}
+              onSaved={refresh}
+              trigger={<Button variant="outline">Edit lease</Button>}
+            />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button ref={menuRef} variant="outline" aria-label={`More actions for ${lease.name}`} className="px-2">
+                  <MoreHorizontal size={16} aria-hidden />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <DropdownMenuItem destructive onSelect={() => setDeleting(true)}>
+                  Delete lease
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        }
+        figures={<FiguresTable lease={lease} stream={stream} />}
+        figuresName={lease.name}
+      >
+        {lease.warnings.map((w) => (
+          <p
+            key={w}
+            role="alert"
+            className="flex gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm break-words"
+          >
+            <AlertTriangle size={16} aria-hidden className="mt-0.5 shrink-0 text-warning" />
+            {w}
+          </p>
+        ))}
+        {!lease.flow.consistent && (
+          <p role="alert" className="flex gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
+            <AlertTriangle size={16} aria-hidden className="mt-0.5 shrink-0 text-warning" />
+            Take-home pay is more than pay less the packaging, so the tax and other bar is drawn as a rise. Check the
+            Salary&apos;s gross and take-home against this lease.
+          </p>
+        )}
+        <BuildUpChart
+          model={payFlowModel(lease)}
+          what={`one ${periodNoun(lease.frequency)} of pay for ${lease.name}`}
+          headline={headline}
+          testId="lease-pay-flow"
+        />
+        <p className="text-sm text-muted-foreground">
+          One pay period of the Salary, as entered. Tax and other is the balance, not a tax calculation: the lease does
+          not change your tax estimate or take-home yet (coming later).
+        </p>
+      </ViewCard>
+      <DeleteLeaseDialog
+        key={lease.id}
+        lease={lease}
+        open={deleting}
+        onOpenChange={setDeleting}
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          menuRef.current?.focus();
+        }}
+      />
+    </>
+  );
+}
+
+/** The leases packaged from a Salary, each a card, with the way to state one. */
+export function LeasesSection({ stream }: { stream: IncomeStream }) {
+  const refresh = useRefreshLeases();
+  const leases = useQuery({ queryKey: ["leases", { stream: stream.id }], queryFn: () => fetchLeases(stream.id) });
+  const rows = leases.data ?? [];
+  return (
+    <section aria-label="Novated leases" className="flex flex-col gap-3">
+      {leases.error && <p className="text-destructive">Could not load the leases: {leases.error.message}</p>}
+      {rows.map((l) => (
+        <LeaseCard key={l.id} lease={l} stream={stream} />
+      ))}
+      {leases.data && rows.length === 0 && (
+        <Card>
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 text-sm">
+            <p className="text-muted-foreground">
+              No novated lease on this Salary. State one to see how a pay period splits.
+            </p>
+            <LeaseSheet
+              streamId={stream.id}
+              onSaved={refresh}
+              trigger={
+                <Button variant="outline">
+                  <Plus size={16} aria-hidden />
+                  Add novated lease
+                </Button>
+              }
+            />
+          </CardContent>
+        </Card>
+      )}
+      {rows.length > 0 && (
+        <div>
+          <LeaseSheet
+            streamId={stream.id}
+            onSaved={refresh}
+            trigger={
+              <Button variant="ghost">
+                <Plus size={16} aria-hidden />
+                Add another lease
+              </Button>
+            }
+          />
+        </div>
+      )}
+    </section>
+  );
+}

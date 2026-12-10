@@ -33,6 +33,7 @@ from finance360.api import (
     imports,
     income_streams,
     instruments,
+    leases,
     library,
     look_through,
     notices,
@@ -93,6 +94,8 @@ from finance360.capabilities.position import super_statement_fill_target as supe
 from finance360.capabilities.position import super_statements as position_super_statements
 from finance360.capabilities.position import valuations as position_valuations
 from finance360.capabilities.projection import income_streams as projection_income_streams
+from finance360.capabilities.projection import lease_fill_target, lease_link_kind
+from finance360.capabilities.projection import obligations as projection_obligations
 from finance360.capabilities.projection import questions as projection_questions
 from finance360.capabilities.projection import scenarios as projection_scenarios
 from finance360.capabilities.projection.seed import seed_assumptions
@@ -305,6 +308,7 @@ def create_app(
                 seed_assumptions(session)  # idempotent; never overwrites an edited Assumption
                 projection_scenarios.load_fixture_assumptions(session, settings.data_dir)
                 projection_income_streams.load_fixture_income_streams(session, settings.data_dir)
+                projection_obligations.load_fixture_leases(session, settings.data_dir)
                 tax_service.load_fixture_tax_records(session, settings.data_dir)
                 tax_saved.load_fixture_tax_whatifs(session, settings.data_dir)
                 tax_lodged.load_fixture_lodged_results(session, settings.data_dir)
@@ -400,6 +404,7 @@ def create_app(
     link_kinds.register(position_link_kinds.ACCOUNT_KIND)
     link_kinds.register(position_link_kinds.SUPER_STATEMENT_KIND)
     link_kinds.register(reference_link_kinds.EXPOSURE_PROFILE_KIND)
+    link_kinds.register(lease_link_kind.KIND)
     document_profiles.register_target(  # so do Fill targets (ADR-0026 section 4), before profiles
         document_profiles.FillTarget(
             key=tax_fill_target.KEY,
@@ -409,7 +414,7 @@ def create_app(
             link_kind=tax_fill_target.LINK_KIND,
         )
     )
-    for fill in (super_fill_target, exposure_fill_target):
+    for fill in (super_fill_target, exposure_fill_target, lease_fill_target):
         document_profiles.register_target(_fill_target(fill))
     document_profiles.register(ATO_INCOME_STATEMENT)  # and Document profiles (ADR-0024)
     register_rule_pack(AU_RULE_PACK)  # so do Rule packs (ADR-0018 section 1)
@@ -444,6 +449,7 @@ def create_app(
     app.include_router(position.router, dependencies=signed_in)
     app.include_router(projection.router, dependencies=signed_in)
     app.include_router(income_streams.router, dependencies=signed_in)
+    app.include_router(leases.router, dependencies=signed_in)
     app.include_router(scenarios.router, dependencies=signed_in)
     app.include_router(tax.router, dependencies=signed_in)
     app.include_router(tax_estimates.router, dependencies=signed_in)

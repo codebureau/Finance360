@@ -84,6 +84,8 @@ def credited(row: dict[str, Any], category: str) -> int:
 
 
 def delete_all_streams(client: TestClient) -> None:
+    for lease in client.get("/api/leases").json():  # a Salary cannot go while a lease is on it
+        assert client.delete(f"/api/leases/{lease['id']}").status_code == 204
     for stream in client.get("/api/income-streams").json():
         assert client.delete(f"/api/income-streams/{stream['id']}").status_code == 204
 

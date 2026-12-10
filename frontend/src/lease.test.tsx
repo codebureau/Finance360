@@ -1,0 +1,240 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { reconciles } from "@/lib/charts/build-up";
+import type { IncomeStream } from "@/lib/income-streams";
+import { payFlowHeadline, payFlowModel, residualTotal, termText, type Lease } from "@/lib/leases";
+import type { Position } from "@/lib/position";
+import { renderAppAt } from "@/test-utils";
+
+// jsdom has no canvas: stand in for the ECharts host and keep the option it was given.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const options: { label: string; current: any }[] = [];
+vi.mock("@/components/echart", () => ({
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  default: ({ option, label }: { option: any; label: string }) => {
+    options.push({ label, current: option });
+    return <div data-testid="mock-echart" role="img" aria-label={label} />;
+  },
+}));
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+// Invented, as in the synthetic household: Alex's salary and the fixture's lease.
+const alex: IncomeStream = {
+  id: 1,
+  name: "Alex salary (Sample Employer)",
+  notes: null,
+  type_key: "salary",
+  type_label: "Salary",
+  tax_kind: "employment",
+  ownership: "sole",
+  owners: [{ member_id: 1, member_name: "Alex Sample", share_bp: 10000 }],
+  gross_annual: "120000.00",
+  take_home_annual: "91000.00",
+  start_on: null,
+  start_event: null,
+  end_on: null,
+  end_event: "retirement",
+  credit_category: "cash",
+};
+const lease: Lease = {
+  id: 7,
+  name: "Alex novated lease (Sample Lessor)",
+  notes: null,
+  kind_key: "novated_lease",
+  status: "existing",
+  member_id: 1,
+  member_name: "Alex Sample",
+  income_stream_id: 1,
+  income_stream_name: alex.name,
+  frequency: "fortnightly",
+  payment: "423.08",
+  pre_tax_portion: "192.31",
+  post_tax_portion: "230.77",
+  running_costs: "110.00",
+  residual: "21500.00",
+  taxable_value: "9000.00",
+  start_on: "2024-11-25",
+  end_on: "2028-11-24",
+  warnings: [],
+  flow: {
+    gross: "4615.38",
+    pre_tax: "192.31",
+    tax_and_other: "692.30",
+    post_tax: "230.77",
+    take_home: "3500.00",
+    consistent: true,
+  },
+  term: { state: "in_force", payments_total: 104, payments_left: 50, as_at: "2026-12-09" },
+};
+
+test("the pay flow is a waterfall that reconciles to the cent and the headline names the figures", () => {
+  const model = payFlowModel(lease);
+  expect(model.steps.map((s) => s.name)).toEqual([
+    "Pay before packaging",
+    "Pre-tax packaging",
+    "Tax and other",
+    "Post-tax lease",
+    "Take-home",
+  ]);
+  expect(reconciles(model)).toBe(true);
+  expect(model.steps[1].amount).toBe("-192.31");
+  expect(payFlowHeadline(lease)).toBe(
+    "Of Alex's 4,615.38 a fortnight before packaging, 192.31 comes out before tax and 230.77 after it, leaving 3,500.00 take-home.",
+  );
+});
+
+test("a take-home above pay less packaging still reconciles, drawn as a rise rather than hidden", () => {
+  const odd = { ...lease, flow: { ...lease.flow, tax_and_other: "-10.00", take_home: "4202.30", consistent: false } };
+  const model = payFlowModel(odd);
+  expect(model.steps[2].amount).toBe("10.00");
+  expect(reconciles(model)).toBe(true);
+});
+
+test("the remaining term is worded from the dates and the residuals add exactly", () => {
+  expect(termText(lease)).toBe("About 50 fortnights left");
+  expect(termText({ ...lease, term: { ...lease.term, payments_left: 1 } })).toBe("About 1 fortnight left");
+  expect(termText({ ...lease, term: { ...lease.term, state: "ended", payments_left: 0 } })).toBe(
+    "Ended on 24 November 2028",
+  );
+  expect(residualTotal([{ residual: "21500.10" }, { residual: "0.20" }])).toBe("21500.30");
+});
+
+type Call = { method: string; path: string; body?: Record<string, unknown> };
+
+function fakeBackend(opts: { leases?: Lease[]; save?: (body: Record<string, unknown>) => Response } = {}) {
+  const calls: Call[] = [];
+  const leases = opts.leases ?? [lease];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (request: Request) => {
+      const url = new URL(request.url);
+      const path = url.pathname;
+      const body = ["POST", "PUT"].includes(request.method) ? await request.json() : undefined;
+      calls.push({ method: request.method, path, body });
+      if (path === "/api/income-streams/1") return json(alex);
+      if (path === "/api/leases" && request.method === "GET") return json(leases);
+      if (path === "/api/leases" && request.method === "POST")
+        return opts.save ? opts.save(body ?? {}) : json({ ...lease, id: 8 }, 201);
+      if (path === "/api/leases/7" && request.method === "PUT") return json({ ...lease, ...body });
+      if (path === "/api/leases/7" && request.method === "DELETE") return new Response(null, { status: 204 });
+      if (path === "/api/household")
+        return json({
+          name: "The Sample Household",
+          time_zone: "Australia/Melbourne",
+          members: [{ id: 1, name: "Alex Sample", date_of_birth: "1984-03-12" }],
+        });
+      if (path === "/api/position") {
+        const none = {
+          household: "0.00",
+          joint: "0.00",
+          members: [{ member_id: 1, sole: "0.00", joint_share: "0.00", total: "0.00" }],
+        };
+        const position: Position = {
+          as_at: "2026-12-09",
+          tag: null,
+          members: [{ id: 1, name: "Alex Sample" }],
+          tags: [],
+          classes: [
+            { class: "asset", figures: none, flagged: 0, categories: [] },
+            { class: "liability", figures: none, flagged: 0, categories: [] },
+          ],
+          net: none,
+          flagged: 0,
+        } as Position;
+        return json(position);
+      }
+      if (path === "/health") return json({ status: "ok" });
+      return json({ message: "not mocked" }, 404);
+    }),
+  );
+  return calls;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+test("the Salary's page leads with the lease headline and a one-period flow chart, figures behind a disclosure", async () => {
+  fakeBackend();
+  await renderAppAt("/income-streams/1");
+  const chart = await screen.findByTestId("lease-pay-flow");
+  expect(chart).toBeInTheDocument();
+  expect(screen.getByText(/Of Alex's 4,615.38 a fortnight before packaging/)).toBeInTheDocument();
+  // exact figures, the term and the residual are one click away, each with where it came from
+  expect(screen.queryByRole("table", { name: /Figures for/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Show figures: Alex novated lease/ }));
+  const table = await screen.findByRole("table", { name: "Figures for Alex novated lease (Sample Lessor)" });
+  expect(within(table).getByText("Running costs (included in the payment)").closest("tr")).toHaveTextContent("110.00");
+  expect(within(table).getByText(/Payments left/).closest("tr")).toHaveTextContent("About 50 fortnights left of 104");
+  expect(within(table).getByText(/Residual due 24 November 2028/).closest("tr")).toHaveTextContent("21,500.00");
+  expect(within(table).getByText("Tax and other deductions").closest("tr")).toHaveTextContent("Not a tax calculation");
+});
+
+test("a lease whose split disagrees shows its warning in the card, not a rejection", async () => {
+  fakeBackend({ leases: [{ ...lease, warnings: ["The portions add up to 10.00 less than the payment."] }] });
+  await renderAppAt("/income-streams/1");
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("10.00 less than the payment");
+});
+
+test("a lease is stated in a sheet and sent as exact decimal text", async () => {
+  const calls = fakeBackend({ leases: [] });
+  await renderAppAt("/income-streams/1");
+  fireEvent.click(await screen.findByRole("button", { name: "Add novated lease" }));
+  const form = await screen.findByRole("form", { name: "New lease" });
+  const field = (label: RegExp) => within(form).getByLabelText(label);
+  fireEvent.change(field(/^Name/), { target: { value: "Alex novated lease (Sample Lessor)" } });
+  fireEvent.change(field(/^Lease payment/), { target: { value: "423.08" } });
+  fireEvent.change(field(/^Pre-tax portion/), { target: { value: "192.31" } });
+  fireEvent.change(field(/^Post-tax portion/), { target: { value: "230.77" } });
+  fireEvent.change(field(/^Residual/), { target: { value: "21500.00" } });
+  fireEvent.change(field(/^Starts/), { target: { value: "2024-11-25" } });
+  fireEvent.change(field(/^Ends/), { target: { value: "2028-11-24" } });
+  fireEvent.click(within(form).getByRole("button", { name: "Create lease" }));
+  await waitFor(() => expect(calls.find((c) => c.method === "POST")).toBeDefined());
+  expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({
+    income_stream_id: 1,
+    frequency: "fortnightly",
+    payment: "423.08",
+    pre_tax_portion: "192.31",
+    post_tax_portion: "230.77",
+    running_costs: null,
+    residual: "21500.00",
+    taxable_value: null,
+    start_on: "2024-11-25",
+    end_on: "2028-11-24",
+  });
+});
+
+test("deleting a lease is confirmed in a dialog that names it", async () => {
+  const calls = fakeBackend();
+  await renderAppAt("/income-streams/1");
+  fireEvent.keyDown(await screen.findByRole("button", { name: /More actions for Alex novated lease/ }), {
+    key: "Enter",
+  });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Delete lease" }));
+  const dialog = await screen.findByRole("alertdialog");
+  expect(dialog).toHaveTextContent("Delete Alex novated lease (Sample Lessor)?");
+  expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Delete lease" }));
+  await waitFor(() => expect(calls.find((c) => c.method === "DELETE")?.path).toBe("/api/leases/7"));
+});
+
+test("the Position shows the residual as a stated, dated commitment beside it, and nothing without a lease", async () => {
+  fakeBackend();
+  await renderAppAt("/position");
+  const note = await screen.findByTestId("lease-commitments");
+  expect(note).toHaveTextContent("Stated commitments: lease residual");
+  expect(note).toHaveTextContent("21,500.00");
+  expect(note).toHaveTextContent("due 24 November 2028");
+  expect(note).toHaveTextContent("not an Account");
+  expect(within(note).getByRole("link", { name: lease.name })).toHaveAttribute("href", "/income-streams/1");
+});
+
+test("the Position has no commitment note while there is no lease", async () => {
+  fakeBackend({ leases: [] });
+  await renderAppAt("/position");
+  await screen.findByRole("heading", { name: "Position" });
+  await waitFor(() => expect(screen.queryByTestId("lease-commitments")).not.toBeInTheDocument());
+});

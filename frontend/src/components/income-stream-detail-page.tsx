@@ -3,8 +3,9 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, MoreHorizontal } from "lucide-react";
 import { useRef, useState } from "react";
 
-import { GeneralError } from "@/components/form-fields";
+import { FieldMessage, GeneralError } from "@/components/form-fields";
 import { IncomeStreamSheet } from "@/components/income-stream-form";
+import { LeasesSection } from "@/components/lease-card";
 import { useRefreshIncomeStreams } from "@/components/income-streams-page";
 import {
   AlertDialog,
@@ -93,6 +94,7 @@ function DeleteDialog({
             used. The deletion is recorded in the Audit trail.
           </AlertDialogDescription>
         </AlertDialogHeader>
+        <FieldMessage error={remove.error} field="income_stream" />
         <GeneralError error={remove.error} />
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
@@ -156,7 +158,7 @@ function StreamDetail({ stream }: { stream: IncomeStream }) {
         </CardHeader>
         <CardContent>
           <dl className="grid gap-4 sm:grid-cols-2">
-            <Detail label="Gross pay a year">
+            <Detail label="Gross pay a year (before packaging)">
               <Money amount={stream.gross_annual} />
             </Detail>
             <Detail label="Take-home pay a year">
@@ -169,6 +171,7 @@ function StreamDetail({ stream }: { stream: IncomeStream }) {
           </dl>
         </CardContent>
       </Card>
+      <LeasesSection stream={stream} />
       <div>
         <Link
           to="/audit"
