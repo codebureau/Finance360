@@ -5608,7 +5608,10 @@ export interface components {
         IncomeReconciliationOut: {
             /** Employer Super */
             employer_super: string;
-            /** Gross Pay */
+            /**
+             * Gross Pay
+             * @description Gross payments on the statements: after packaging.
+             */
             gross_pay: string;
             /**
              * Member Id
@@ -5619,9 +5622,14 @@ export interface components {
             name: string;
             /**
              * Package
-             * @description Gross pay plus employer super: the whole, 100%.
+             * @description Total pay before packaging plus employer super: the whole, 100%.
              */
             package: string;
+            /**
+             * Pre Tax Packaging
+             * @description Pay a lease took before tax (0.00 when none).
+             */
+            pre_tax_packaging: string;
             /**
              * Reportable Fringe Benefits
              * @description Beside the chart, not in it.
@@ -5629,7 +5637,7 @@ export interface components {
             reportable_fringe_benefits: string;
             /**
              * Slices
-             * @description What is drawn: the five slices, then Unreconciled when it is positive.
+             * @description What is drawn: the slices, then Unreconciled when it is positive.
              */
             slices: components["schemas"]["IncomeSliceOut"][];
             /**
@@ -5643,8 +5651,13 @@ export interface components {
              */
             take_home_worked_out: string;
             /**
+             * Total Pay
+             * @description Total pay before packaging: gross pay plus packaging.
+             */
+            total_pay: string;
+            /**
              * Unreconciled
-             * @description Package minus the five slices, signed. Always given. A negative one is not a slice: the shares then divide the slices alone.
+             * @description Package minus the slices, signed. Always given. A negative one is not a slice: the shares then divide the slices alone.
              */
             unreconciled: string;
         };
@@ -5657,6 +5670,11 @@ export interface components {
             household: components["schemas"]["IncomeReconciliationOut"] | null;
             /** Members */
             members: components["schemas"]["IncomeReconciliationOut"][];
+            /**
+             * Modelled
+             * @description One per Member whose Salary has an existing lease in force in the year.
+             */
+            modelled: components["schemas"]["ModelledPayOut"][];
         };
         /** IncomeSliceOut */
         IncomeSliceOut: {
@@ -5664,7 +5682,7 @@ export interface components {
             amount: string;
             /**
              * Key
-             * @description 'tax', 'super', 'lease', 'other', 'take_home' or 'unreconciled'.
+             * @description 'tax', 'super', 'packaging' (pre-tax; only when there is some), 'lease' (post-tax), 'other', 'take_home' or 'unreconciled'.
              */
             key: string;
             /** Name */
@@ -6693,6 +6711,65 @@ export interface components {
         MessageOut: {
             /** Message */
             message: string;
+        };
+        /**
+         * ModelledPayOut
+         * @description A leased Salary's take-home worked out, beside what was entered and what is stated.
+         */
+        ModelledPayOut: {
+            /**
+             * Entered Take Home
+             * @description The Salary's entered take-home, if any.
+             */
+            entered_take_home: string | null;
+            /** Member Id */
+            member_id: number;
+            /** Name */
+            name: string;
+            /**
+             * Net Pay Received
+             * @description Net pay an income statement states, if any.
+             */
+            net_pay_received: string | null;
+            /** Post Tax Lease */
+            post_tax_lease: string;
+            /** Pre Tax Packaging */
+            pre_tax_packaging: string;
+            /**
+             * Take Home
+             * @description Modelled take-home; null when tax is.
+             */
+            take_home: string | null;
+            /**
+             * Tax
+             * @description Tax on the taxable salary alone (no deductions, HELP or other income). Null when it cannot be estimated for the year; see tax_note.
+             */
+            tax: string | null;
+            /**
+             * Tax Note
+             * @description Why tax is null; empty otherwise.
+             */
+            tax_note: string;
+            /**
+             * Taxable Salary
+             * @description Total pay less the pre-tax packaging.
+             */
+            taxable_salary: string;
+            /**
+             * Total Pay
+             * @description The Salary's gross for the year, before packaging.
+             */
+            total_pay: string;
+            /**
+             * Unreconciled Vs Entered
+             * @description Entered take-home less modelled, signed. Null when either is missing.
+             */
+            unreconciled_vs_entered: string | null;
+            /**
+             * Unreconciled Vs Received
+             * @description Net pay received less modelled, signed. Null when either is missing.
+             */
+            unreconciled_vs_received: string | null;
         };
         /** MoneyOut */
         MoneyOut: {
@@ -10565,6 +10642,11 @@ export interface components {
             /** Member Name */
             member_name: string;
             /**
+             * Source
+             * @description 'stream' (the Income stream's own forecast) or 'lease_derived' (netted of, or taken from, an existing lease's portions; the text names the lease and its portion).
+             */
+            source: string;
+            /**
              * Status
              * @description 'counted'; 'records_win' (the register has records for this income, so the forecast is not counted); 'overridden' (a what-if replaced or left out the total); 'no_label' (not counted, see text).
              */
@@ -10934,6 +11016,11 @@ export interface components {
              * @description Paid leave amount. Information only.
              */
             paid_leave_amount?: string | null;
+            /**
+             * Pre Tax Packaging
+             * @description Pay a novated lease took before tax. Gross payments are after it; the Income reconciliation adds it back.
+             */
+            pre_tax_packaging?: string | null;
             /** Reportable Employer Super */
             reportable_employer_super?: string | null;
             /**
@@ -11006,6 +11093,8 @@ export interface components {
             other_deductions: string;
             /** Paid Leave Amount */
             paid_leave_amount: string;
+            /** Pre Tax Packaging */
+            pre_tax_packaging: string;
             /** Reportable Employer Super */
             reportable_employer_super: string;
             /** Reportable Fringe Benefits */
@@ -11057,7 +11146,7 @@ export interface components {
             return_item: string;
             /**
              * Source
-             * @description Where the figure came from: 'records' (the Tax register), 'prefill' (an Income stream's forecast, never a Record) or 'stated' (a what-if set it).
+             * @description Where the figure came from: 'records' (the Tax register), 'prefill' (an Income stream's forecast, never a Record), 'lease_derived' (that forecast net of an existing lease's pre-tax portion) or 'stated' (a what-if set it).
              */
             source: string;
             value: components["schemas"]["TaxValueOut"];

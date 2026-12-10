@@ -383,6 +383,11 @@ def _provenance(
     counted = {
         (line.member_id, line.label) for line in built.prefill if line.status == prefill.COUNTED
     }
+    from_lease = {
+        (line.member_id, line.label)
+        for line in built.prefill
+        if line.status == prefill.COUNTED and line.source == prefill.SOURCE_LEASE
+    }
     return {
         "version": 1,
         "members": [{"member_id": m, "name": n} for m, n in sorted(built.member_names.items())],
@@ -393,10 +398,13 @@ def _provenance(
                 "label": t.label,
                 "overridden": (t.member_id, t.label) in stated,
                 # Where the figure came from: the register's records, an Income stream's
-                # forecast (prefill), or a total a what-if stated.
+                # forecast (prefill), that forecast netted of a lease (lease_derived), or a total
+                # a what-if stated.
                 "source": (
                     "stated"
                     if (t.member_id, t.label) in stated
+                    else "lease_derived"
+                    if (t.member_id, t.label) in from_lease
                     else "prefill"
                     if (t.member_id, t.label) in counted
                     else "records"
@@ -428,6 +436,7 @@ def _provenance(
                     else line.status
                 ),
                 "text": line.text,
+                "source": line.source,
             }
             for line in built.prefill
         ],

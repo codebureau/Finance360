@@ -64,6 +64,7 @@ from finance360.core.models.account import Account
 from finance360.core.models.imports import Import
 from finance360.core.models.income_stream import IncomeStream, IncomeStreamOwner
 from finance360.core.models.library import DocumentLink
+from finance360.core.models.obligation import Obligation, ObligationLease
 from finance360.core.models.tax_record import DESCRIPTION_MAX, NOTES_MAX, TaxRecord
 from finance360.core.models.transaction import Transaction
 from finance360.core.money import (
@@ -636,6 +637,9 @@ class Reconciliation:
     members: tuple[tuple[str, reconcile.IncomeReconciliation], ...]
     #: The Household: its Members' figures summed. ``None`` when no Member has a statement.
     household: reconcile.IncomeReconciliation | None
+    #: Each Member (name, figures) whose Salary has an existing lease in force in the year, with the
+    #: take-home worked out from it beside what the household entered or a statement states.
+    modelled: tuple[tuple[str, reconcile.ModelledPay], ...] = ()
 
 
 def income_reconciliation(session: Session, financial_year: int) -> Reconciliation:
@@ -680,7 +684,79 @@ def income_reconciliation(session: Session, financial_year: int) -> Reconciliati
         if ordered
         else None
     )
-    return Reconciliation(financial_year, members, household)
+    modelled = _modelled_pay(session, financial_year, names, by_member)
+    return Reconciliation(financial_year, members, household, modelled)
+
+
+def _modelled_pay(
+    session: Session,
+    financial_year: int,
+    names: dict[int, str],
+    by_member: dict[int, dict[str, Money]],
+) -> tuple[tuple[str, reconcile.ModelledPay], ...]:
+    """The take-home each leased Salary works out to, compared with what the household entered and
+    what an income statement states. Streams are used whole (a lease is packaged from one Salary),
+    quotes never. The tax is the engine's on that salary alone: no deductions, offsets, HELP or
+    other income, so it is a model, and the difference is shown, never hidden."""
+    ids = set(names)
+    by_owner: dict[int, list[prefill_module.YearPay]] = {}
+    for facts in _stream_facts(session, ids):
+        pay = prefill_module.year_pay(facts, financial_year)
+        if pay is None:
+            continue
+        for member_id, _bp in facts.shares:
+            if member_id in ids:
+                by_owner.setdefault(member_id, []).append(pay)
+                break  # a lease belongs to one Member; the Salary's first owner holds it
+    if not by_owner:
+        return ()
+    pack = _pack(session)
+    rules: Any = None
+    why = ""
+    try:
+        if pack is None:
+            raise pack_rules.TaxRulesError("There is no Rule pack for tax.")
+        rules = pack_rules.build_rules(pack, financial_year)
+    except pack_rules.TaxRulesError as error:
+        why = str(error)
+    born = {m.id: m.date_of_birth for m in household.list_members(session)}
+    zero = Money.zero(BASE_CURRENCY)
+    out: list[tuple[str, reconcile.ModelledPay]] = []
+    for member_id in sorted(by_owner, key=lambda m: list(names).index(m)):
+        pays = by_owner[member_id]
+        total = sum((p.gross for p in pays), zero)
+        pre_tax = sum((p.pre_tax for p in pays), zero)
+        post_tax = sum((p.post_tax for p in pays), zero)
+        entered = (
+            sum((p.take_home for p in pays if p.take_home is not None), zero)
+            if all(p.take_home is not None for p in pays)
+            else None
+        )
+        taxable = max(total - pre_tax, zero, key=lambda m: m.amount_minor)
+        tax: Money | None = None
+        if rules is not None:
+            try:
+                tax_input = TaxInput(
+                    TAX_INPUT_VERSION,
+                    financial_year,
+                    (MemberInput(member_id, born[member_id], ((SALARY_LABEL, taxable),)),),
+                    0,
+                    rules,
+                    (Provenance("rule_pack", pack.version_label if pack else ""),),
+                )
+                tax = engine.estimate(tax_input).members[0].total_tax
+            except tinput.InputError as error:
+                why = str(error)
+        received = by_member.get(member_id, {}).get("net_pay_received")
+        out.append(
+            (
+                names[member_id],
+                reconcile.model_pay(
+                    member_id, total, pre_tax, post_tax, tax, why, entered, received
+                ),
+            )
+        )
+    return tuple(out)
 
 
 # --- the register: audit snapshots ----------------------------------------------------------
@@ -1537,9 +1613,18 @@ def build(
 
     computed = record_types.label_totals(kept, financial_year, record_rules)
     # Income streams prefill the base where the register has no records for that income.
+    # A Member with an income statement for the year is wholly Records: no lease line counts.
+    with_statement = {
+        r.member_id
+        for r in kept
+        if r.record_type == record_types.INCOME_STATEMENT
+        and r.member_id is not None
+        and record_types.overlaps(r, financial_year)
+    }
     lines = prefill_module.decide(
         prefill_module.forecast(_stream_facts(session, seen), financial_year, seen),
         computed.keys(),
+        with_statement,
     )
     for (member_id, label), amount in prefill_module.totals(lines).items():
         computed[(member_id, label)] = record_types.LabelTotal(member_id, label, amount, ())
@@ -1594,12 +1679,7 @@ def build(
                 ),
                 Provenance("totals", "register"),
                 *(
-                    Provenance(
-                        "prefill"
-                        if line.status == prefill_module.COUNTED
-                        else "prefill_not_counted",
-                        f"{names[line.member_id]}: {line.text}",
-                    )
+                    Provenance(_prefill_kind(line), f"{names[line.member_id]}: {line.text}")
                     for line in lines
                 ),
                 *extra,
@@ -1611,15 +1691,60 @@ def build(
     return Built(tax_input, result, names, pack, tuple(final), descriptions, effects, lines)
 
 
+#: The Obligation status that feeds household figures; a ``quote`` never does (ADR-0037).
+EXISTING_LEASE = "existing"
+#: The Return label a Salary's pay is entered on.
+SALARY_LABEL = "salary"
+
+
+def _prefill_kind(line: prefill_module.PrefillLine) -> str:
+    """The pinned input's provenance key for a prefill line."""
+    if line.status != prefill_module.COUNTED:
+        return "prefill_not_counted"
+    return "prefill_lease" if line.source == prefill_module.SOURCE_LEASE else "prefill"
+
+
+def _lease_facts(
+    session: Session, stream_ids: Sequence[int]
+) -> dict[int, list[prefill_module.LeaseFacts]]:
+    """The **existing** leases packaged from each stream, as plain facts. A Lease quote is never
+    here (ADR-0037 section 1): ``status`` gates this read, so no household figure can see one."""
+    rows = session.execute(
+        select(Obligation, ObligationLease)
+        .join(ObligationLease, ObligationLease.obligation_id == Obligation.id)
+        .where(
+            ObligationLease.income_stream_id.in_(stream_ids),
+            Obligation.status == EXISTING_LEASE,
+        )
+        .order_by(Obligation.id)
+    )
+    found: dict[int, list[prefill_module.LeaseFacts]] = {}
+    for obligation, terms in rows:
+        found.setdefault(terms.income_stream_id, []).append(
+            prefill_module.LeaseFacts(
+                obligation.name,
+                terms.frequency,
+                terms.pre_tax_portion,
+                terms.post_tax_portion,
+                obligation.start_on,
+                obligation.end_on,
+            )
+        )
+    return found
+
+
 def _stream_facts(session: Session, member_ids: set[int]) -> list[prefill_module.StreamFacts]:
     """The Income streams owned by any of the Members, as plain facts for the prefill."""
-    rows = session.scalars(
-        select(IncomeStream)
-        .join(IncomeStreamOwner, IncomeStreamOwner.stream_id == IncomeStream.id)
-        .where(IncomeStreamOwner.member_id.in_(member_ids))
-        .order_by(IncomeStream.id)
-        .distinct()
+    rows = list(
+        session.scalars(
+            select(IncomeStream)
+            .join(IncomeStreamOwner, IncomeStreamOwner.stream_id == IncomeStream.id)
+            .where(IncomeStreamOwner.member_id.in_(member_ids))
+            .order_by(IncomeStream.id)
+            .distinct()
+        )
     )
+    leases = _lease_facts(session, [row.id for row in rows])
     return [
         prefill_module.StreamFacts(
             row.id,
@@ -1630,6 +1755,8 @@ def _stream_facts(session: Session, member_ids: set[int]) -> list[prefill_module
             row.start_on,
             row.end_on,
             row.start_event is not None or row.end_event is not None,
+            tuple(leases.get(row.id, ())),
+            row.take_home_annual,
         )
         for row in rows
     ]

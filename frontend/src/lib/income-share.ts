@@ -19,7 +19,8 @@ export const PACKAGE_FORMS: ShareForm[] = ["stacked-bar", "donut", "bars"];
 const NAMES: Record<string, string> = {
   tax: "Tax withheld",
   super: "Super",
-  lease: "Novated lease costs",
+  packaging: "Pre-tax packaging",
+  lease: "Post-tax lease costs",
   other: "Other deductions",
   take_home: "Take-home",
   unreconciled: "Unreconciled",

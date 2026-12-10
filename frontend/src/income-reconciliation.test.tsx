@@ -29,6 +29,8 @@ const alex = {
   member_id: 1,
   name: "Alex Sample",
   gross_pay: "100000.00",
+  pre_tax_packaging: "0.00",
+  total_pay: "100000.00",
   employer_super: "12000.00",
   package: "112000.00",
   slices: [
@@ -48,6 +50,8 @@ const jordan = {
   member_id: 2,
   name: "Jordan Sample",
   gross_pay: "50000.00",
+  pre_tax_packaging: "0.00",
+  total_pay: "50000.00",
   employer_super: "6000.00",
   package: "56000.00",
   slices: [
@@ -63,7 +67,7 @@ const jordan = {
   take_home_worked_out: "0.00",
 };
 
-function fakeBackend(members: unknown[]) {
+function fakeBackend(members: unknown[], modelled: unknown[] = []) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (request: Request) => {
@@ -74,6 +78,7 @@ function fakeBackend(members: unknown[]) {
           financial_year_label: "2096-97",
           members,
           household: members.length ? { ...alex, member_id: null, name: "Household" } : null,
+          modelled,
         });
       }
       if (path === "/api/tax/setup") return json({ rule_pack_version: "x", years: [], sections: [], labels: [] });
@@ -169,7 +174,7 @@ test("a positive Unreconciled is drawn as its own segment, last, and a part with
   expect(bar.series.map((x: { name: string }) => x.name)).toEqual([
     "Tax withheld",
     "Super",
-    "Novated lease costs",
+    "Post-tax lease costs",
     "Other deductions",
     "Take-home",
     "Unreconciled",
@@ -201,4 +206,72 @@ test("every card starts on the stacked bar, each with its own chart-type switch"
   const selected = screen.getAllByRole("radio", { name: "Stacked bar" });
   expect(selected).toHaveLength(3);
   selected.forEach((r) => expect(r).toBeChecked());
+});
+
+const packaged = {
+  ...alex,
+  gross_pay: "120000.00",
+  pre_tax_packaging: "5000.00",
+  total_pay: "125000.00",
+  employer_super: "14400.00",
+  package: "139400.00",
+  slices: [
+    slice("tax", "Tax withheld (includes Medicare levy)", "28500.00", "20.4448"),
+    slice("super", "Super", "14400.00", "10.3299"),
+    slice("packaging", "Pre-tax packaging", "5000.00", "3.5868"),
+    slice("lease", "Novated lease costs (post-tax)", "6000.00", "4.3041"),
+    slice("other", "Other deductions", "1200.00", "0.8608"),
+    slice("take_home", "Take-home", "84100.00", "60.3299"),
+    slice("unreconciled", "Unreconciled", "200.00", "0.1435"),
+  ],
+  unreconciled: "200.00",
+};
+
+test("a packaged Member's card adds total pay before packaging, a packaging slice and an Unreconciled tile", async () => {
+  fakeBackend([packaged]);
+  await renderAppAt("/tax/reconciliation?fy=2097");
+  const card = await screen.findByLabelText("Income reconciliation for Alex Sample");
+  expect(within(card).getByRole("region", { name: "Unreconciled" })).toHaveTextContent("200.00");
+  openFigures(card);
+  expect(within(card).getByTestId("total-pay")).toHaveTextContent("125,000.00");
+  const table = within(card).getByRole("table");
+  expect(within(table).getByRole("row", { name: /Pre-tax packaging/ })).toHaveTextContent("5,000.00");
+  expect(within(table).getByRole("row", { name: /Novated lease costs \(post-tax\)/ })).toHaveTextContent("6,000.00");
+});
+
+const modelled = {
+  member_id: 1,
+  name: "Alex Sample",
+  total_pay: "120000.00",
+  pre_tax_packaging: "5000.06",
+  taxable_salary: "114999.94",
+  tax: "27588.00",
+  tax_note: "",
+  post_tax_lease: "6000.02",
+  take_home: "81411.92",
+  entered_take_home: "91000.00",
+  net_pay_received: "84100.00",
+  unreconciled_vs_entered: "9588.08",
+  unreconciled_vs_received: "2688.08",
+};
+
+test("a leased Salary shows its modelled take-home with both differences, signed, and the figures behind a disclosure", async () => {
+  fakeBackend([packaged], [modelled]);
+  await renderAppAt("/tax/reconciliation?fy=2097");
+  const card = await screen.findByTestId("modelled-pay");
+  expect(within(card).getByText(/lease model works out take-home of \$?81,411\.92/)).toBeInTheDocument();
+  expect(within(card).getByRole("region", { name: "Unreconciled against net pay received" })).toHaveTextContent("2,688.08");
+  expect(within(card).getByRole("region", { name: "Unreconciled against entered take-home" })).toHaveTextContent("9,588.08");
+  expect(within(card).queryByRole("table")).not.toBeInTheDocument();
+  openFigures(card);
+  expect(within(within(card).getByRole("table")).getByRole("row", { name: /Tax \(modelled\)/ })).toHaveTextContent("27,588.00");
+});
+
+test("where tax cannot be worked out the card says why and compares nothing", async () => {
+  fakeBackend([], [{ ...modelled, tax: null, tax_note: "There is no Rule pack for tax.", take_home: null, unreconciled_vs_entered: null, unreconciled_vs_received: null, net_pay_received: null }]);
+  await renderAppAt("/tax/reconciliation?fy=2097");
+  const card = await screen.findByTestId("modelled-pay");
+  expect(within(card).getByTestId("modelled-pay-no-tax")).toHaveTextContent("There is no Rule pack for tax.");
+  expect(within(card).queryByTestId("modelled-pay-chart")).not.toBeInTheDocument();
+  expect(within(card).getAllByText("Nothing to compare")).toHaveLength(2);
 });

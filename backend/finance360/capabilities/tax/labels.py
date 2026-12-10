@@ -377,6 +377,12 @@ _LABELS: tuple[Label, ...] = (
         "Super the employer paid on top of the pay. With gross pay it is the total package.",
     ),
     _memo(
+        "pre_tax_packaging",
+        "Pre-tax packaging (income statement)",
+        "Pay a novated lease took before tax. Gross pay on the statement is after it, so it is "
+        "added back to show the total pay before packaging.",
+    ),
+    _memo(
         "novated_lease_post_tax",
         "Novated lease costs paid from pay (post-tax)",
         "The lease costs taken from net pay. The reportable fringe benefits amount is a "

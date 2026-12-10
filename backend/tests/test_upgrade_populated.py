@@ -49,6 +49,7 @@ from finance360.capabilities.position import valuations as position_valuations
 from finance360.capabilities.reference import fx_rates as reference_fx_rates
 from finance360.capabilities.reference import instruments as reference_instruments
 from finance360.capabilities.reference import prices as reference_prices
+from finance360.capabilities.tax import service as tax_service
 from finance360.core import rulepack, rulepack_store
 from finance360.core.catalogue import seed_catalogue
 from finance360.core.db import Base, db_path, make_engine, make_session_factory
@@ -945,6 +946,13 @@ def _schema_as_it_stood(engine: Engine) -> Iterator[None]:
     if no_captures:
         rulepack_store.effective_pack = lambda _session, jurisdiction: rulepack.get(jurisdiction)
 
+    # Likewise a database from before 0044 has no ``obligation`` table, so it has no leases: the Tax
+    # estimate's prefill (which nets a lease off a Salary) reads none, as the query would find.
+    no_obligations = not have.has_table("obligation")
+    real_lease_facts = tax_service._lease_facts
+    if no_obligations:
+        tax_service._lease_facts = lambda _session, _stream_ids: {}
+
     def read_as_null(target: object, *_args: object) -> None:
         """A column the old database lacks reads as NULL, as it will once the migration has added
         it: the code under test may read it (``Import.profile_key``) and must not query for it."""
@@ -962,6 +970,7 @@ def _schema_as_it_stood(engine: Engine) -> Iterator[None]:
         yield
     finally:
         rulepack_store.effective_pack = real_effective_pack
+        tax_service._lease_facts = real_lease_facts
         event.remove(Session, "do_orm_execute", defer_absent)
         for cls in absent:
             event.remove(cls, "load", read_as_null)

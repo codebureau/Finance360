@@ -36,6 +36,9 @@ const FIXED: Partial<Record<Family, Record<string, number | "ink">>> = {
     tax: 0,
     super: 1,
     lease: 2,
+    // Pre-tax packaging is the same lease cost taken before tax, so it wears the lease colour:
+    // there is no seventh hue (the two are told apart by name and by the boundary between them).
+    packaging: 2,
     other_deductions: 3,
     take_home: 4,
     unreconciled: 5,

@@ -177,11 +177,10 @@ def test_a_hidden_column_never_leaks_into_the_window_whatever_the_text() -> None
 @settings(deadline=None)
 @given(
     st.lists(
-        st.text(
-            alphabet=string.ascii_letters + string.digits + " .-/@", min_size=40, max_size=90
-        ).map(
-            lambda t: "x" + t  # never a bare number, which is an amount column
-        ),
+        st.text(alphabet=string.ascii_letters + string.digits + " .-/@", min_size=40, max_size=90)
+        .map(lambda t: "x" + t)  # never a bare number, which is an amount column
+        # Over 40 characters once trimmed: trailing spaces don't count toward the length.
+        .filter(lambda t: len(t.strip()) > 40),
         min_size=1,
         max_size=40,
     )

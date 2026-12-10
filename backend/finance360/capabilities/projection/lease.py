@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from finance360.core.money import Money, format_amount, scale
+from finance360.core.packaging import PERIODS_PER_YEAR
 
 NOVATED_LEASE = "novated_lease"
 
@@ -27,8 +28,9 @@ class ObligationKind:
 #: registered; another kind (#26) adds its entry and its own child table.
 KINDS: dict[str, ObligationKind] = {NOVATED_LEASE: ObligationKind(NOVATED_LEASE, "Novated lease")}
 
-#: ``frequency -> pay periods in a year`` (the periods the lease is deducted in).
-PERIODS_PER_YEAR: dict[str, int] = {"weekly": 52, "fortnightly": 26, "monthly": 12}
+# ``PERIODS_PER_YEAR`` (frequency -> pay periods in a year) lives in ``core.packaging``, where Tax
+# can reach it too; it is re-exported here for the lease's callers.
+
 FREQUENCY_LABEL: dict[str, str] = {
     "weekly": "week",
     "fortnightly": "fortnight",
