@@ -234,7 +234,9 @@ def test_a_confirmed_value_is_validated_exactly_as_a_typed_one(on: TestClient) -
     r = on.post("/api/rule-figures", json=confirm_body(candidate, value="500000"))
     assert r.status_code == 422
     assert r.json()["errors"][0]["field"] == "value"
-    assert count(on, RuleCapture) == 1  # only the fixture's invented car rate
+    assert (
+        count(on, RuleCapture) == 3
+    )  # only the fixture's invented figures (the car rate and the FBT figures)
 
 
 def test_a_large_change_needs_the_explicit_tick_even_for_a_proposal(
@@ -290,7 +292,7 @@ def test_ai_provenance_that_does_not_hold_up_is_refused(
     r = on.post("/api/rule-figures", json=confirm_body(candidate, **changes))
     assert r.status_code == 422, r.text
     assert field in {e["field"] for e in r.json()["errors"]}
-    assert count(on, RuleCapture) == 1
+    assert count(on, RuleCapture) == 3
 
 
 def test_an_ask_log_row_cannot_stand_in_for_a_proposal(on: TestClient) -> None:
@@ -347,7 +349,7 @@ def test_with_no_model_the_page_is_read_by_matching_words_and_nothing_is_logged(
     )
     assert candidate["confidence"] is None and candidate["ai_log_id"] is None
     assert "confidence" not in {k for k, v in candidate["proposal"].items() if v is not None}
-    assert count(off, AiLog) == 0 and count(off, RuleCapture) == 1
+    assert count(off, AiLog) == 0 and count(off, RuleCapture) == 3
     status = off.get("/api/ai/status", params={"task": "rule_capture"}).json()
     assert (status["enabled"], status["answering"]) == (False, False)
 
@@ -395,7 +397,7 @@ def test_matched_provenance_that_does_not_hold_up_is_refused(
     r = off.post("/api/rule-figures", json=matched_body(candidate, **changes))
     assert r.status_code == 422, r.text
     assert field in {e["field"] for e in r.json()["errors"]}
-    assert count(off, RuleCapture) == 1
+    assert count(off, RuleCapture) == 3
 
 
 # --- capped, failing: the matcher reads the page instead --------------------------------------
@@ -459,4 +461,4 @@ def test_a_provider_failure_falls_back_to_the_matcher_with_a_calm_message(
     assert r.status_code == 200
     assert "sk-test" not in r.text and "boom" not in r.text
     assert r.json()["method"] == "matched" and "matching words" in r.json()["fallback"]
-    assert count(on, RuleCapture) == 1  # a proposal stores nothing
+    assert count(on, RuleCapture) == 3  # a proposal stores nothing

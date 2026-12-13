@@ -205,9 +205,9 @@ def cents(text: str) -> int:
 def test_the_reconciliation_adds_the_packaging_back_and_still_balances(sample: TestClient) -> None:
     body = reconciliation(sample, YEAR)
     alex = next(m for m in body["members"] if m["member_id"] == ALEX)
-    assert alex["gross_pay"] == "120000.00" and alex["pre_tax_packaging"] == "5000.00"
-    assert alex["total_pay"] == "125000.00"
-    assert alex["package"] == "139400.00"  # total pay before packaging + 14,400.00 super
+    assert alex["gross_pay"] == "115000.00" and alex["pre_tax_packaging"] == "5000.00"
+    assert alex["total_pay"] == "120000.00"  # the Salary's own gross, which is before packaging
+    assert alex["package"] == "134400.00"  # total pay before packaging + 14,400.00 super
     keys = [s["key"] for s in alex["slices"]]
     assert keys == ["tax", "super", "packaging", "lease", "other", "take_home", "unreconciled"]
     amounts = {s["key"]: s["amount"] for s in alex["slices"]}
@@ -234,8 +234,11 @@ def test_the_modelled_take_home_is_compared_with_the_statement_and_the_entered_f
     # modelled take-home = taxable salary - tax - post-tax lease, to the cent
     assert cents(m["take_home"]) == cents(SALARY_NETTED) - cents(m["tax"]) - 600_002
     # both differences are signed and always shown (received/entered less modelled)
-    assert m["net_pay_received"] == "84100.00" and m["entered_take_home"] == "91000.00"
-    assert cents(m["unreconciled_vs_received"]) == 8_410_000 - cents(m["take_home"])
+    assert m["net_pay_received"] == "79100.00" and m["entered_take_home"] == "91000.00"
+    assert cents(m["unreconciled_vs_received"]) == 7_910_000 - cents(m["take_home"])
+    # the statement and the Salary now share one gross convention, so what is left is the 1,200.00
+    # of other deductions the model does not take (to within about 40.00), not a packaging mismatch
+    assert m["unreconciled_vs_received"] == "-1162.25"
     assert cents(m["unreconciled_vs_entered"]) == 9_100_000 - cents(m["take_home"])
 
 

@@ -7,6 +7,7 @@ import { FinancialYearSelect, financialYears } from "@/components/financial-year
 import { TaxRecordSheet } from "@/components/tax-record-form";
 import { useRefreshTax } from "@/components/tax-records-page";
 import { ShareChart } from "@/components/share-chart";
+import { FringeBenefitCard } from "@/components/fringe-benefit-card";
 import { ModelledPayCard } from "@/components/modelled-pay-card";
 import { StatTile } from "@/components/stat-tile";
 import { Button } from "@/components/ui/button";
@@ -255,6 +256,7 @@ export function IncomeReconciliationPage({ fy, onYear }: { fy: number | undefine
       {result.data?.members.map((m) => <Reconciliation key={m.member_id} item={m} />)}
       {result.data?.household && result.data.members.length > 1 && <Reconciliation item={result.data.household} />}
       {result.data?.modelled.map((m) => <ModelledPayCard key={m.member_id} item={m} />)}
+      {result.data?.fringe.map((f) => <FringeBenefitCard key={f.member_id} item={f} year={year} />)}
     </div>
   );
 }

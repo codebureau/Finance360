@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 
 from finance360.capabilities.tax.div293 import Div293Rules
+from finance360.capabilities.tax.fringe import FbtRules
 from finance360.capabilities.tax.record_types import (
     car_kilometres,
     depreciating_asset,
@@ -26,7 +27,7 @@ from finance360.capabilities.tax.record_types import (
 )
 from finance360.capabilities.tax.record_types.base import RecordRules
 from finance360.capabilities.tax.rules import Band, TaxRules
-from finance360.core.money import Money, format_amount
+from finance360.core.money import BASE_CURRENCY, Money, format_amount
 from finance360.core.rate import Rate
 from finance360.core.rulepack import (
     FROZEN,
@@ -301,6 +302,36 @@ def build_rules(pack: RulePack, fy: int) -> TaxRules:
         provisional=provisional_notes(pack, fy),
         **values,  # type: ignore[arg-type]
     )
+
+
+#: The FBT figures for the FBT year (1 April to 31 March) **ending in** the financial year, so the
+#: figures of FY 2025-26 are those of the FBT year ending 31 March 2026 (ADR-0037 section 4). Held
+#: only once a person has captured them: nothing is shipped.
+FBT_GROSS_UP = "tax.fbt.gross_up_rate"
+FBT_THRESHOLD = "tax.fbt.reporting_threshold"
+FBT_KEYS: tuple[str, ...] = (FBT_GROSS_UP, FBT_THRESHOLD)
+
+
+def fbt_capture_hint(fy: int) -> str:
+    """What to do when the FBT figures are not held: shown beside the prediction."""
+    return f"Capture the FBT figures on Rule figures (FY {fy_label(fy)})."
+
+
+def fbt_rules(pack: RulePack | None, fy: int) -> FbtRules | None:
+    """The FBT gross-up rate and reporting threshold for exactly ``fy``, or ``None`` when the pack
+    does not hold both (nothing is carried from another year, and nothing is guessed)."""
+    if pack is None:
+        return None
+    held = pack.years.get(fy, {})
+    gross_up, threshold = held.get(FBT_GROSS_UP), held.get(FBT_THRESHOLD)
+    if not (
+        isinstance(gross_up, int)
+        and not isinstance(gross_up, bool)
+        and isinstance(threshold, Money)
+        and threshold.currency == BASE_CURRENCY
+    ):
+        return None
+    return FbtRules(gross_up, threshold)
 
 
 def _money_or_none(value: Value | None, key: str = OPTIONAL_KEY) -> Money | None:

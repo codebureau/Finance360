@@ -186,12 +186,14 @@ class TaxPrefillOut(BaseModel):
     status: str = Field(
         description="'counted'; 'records_win' (the register has records for this income, so the "
         "forecast is not counted); 'overridden' (a what-if replaced or left out the total); "
-        "'no_label' (not counted, see text)."
+        "'no_label' (not counted, see text); 'not_captured' (a lease-derived figure that needs "
+        "Rule figures not yet captured, so none is given)."
     )
     text: str = Field(description="How the amount was reached, or why it is not counted.")
     source: str = Field(
         description="'stream' (the Income stream's own forecast) or 'lease_derived' (netted of, or "
-        "taken from, an existing lease's portions; the text names the lease and its portion)."
+        "taken from, an existing lease: its portions, or its reportable fringe benefits from the "
+        "taxable value; the text names the lease and the working)."
     )
 
 

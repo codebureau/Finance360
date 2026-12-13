@@ -4904,6 +4904,138 @@ export interface components {
              */
             value: string;
         };
+        /**
+         * FringeBenefitOut
+         * @description A Member's reportable fringe benefits for the year, source-marked.
+         */
+        FringeBenefitOut: {
+            /**
+             * Amount
+             * @description The figure in use; null when not captured.
+             */
+            amount: string | null;
+            /**
+             * Figures
+             * @description The Rule pack's FBT figures used, with where each came from.
+             */
+            figures: components["schemas"]["TaxFigureUsedOut"][];
+            /** Member Id */
+            member_id: number;
+            /** Name */
+            name: string;
+            /**
+             * Note
+             * @description Why the figure is what it is, or what to capture; may be empty.
+             */
+            note: string;
+            /** @description The working from the lease; null when the FBT figures are not captured. */
+            prediction: components["schemas"]["FringePredictionOut"] | null;
+            /**
+             * Recorded
+             * @description The income statement's figure, when there is one.
+             */
+            recorded: string | null;
+            /**
+             * Source
+             * @description 'record': the year's income statement states it and wins. 'lease_derived': worked out from the lease. 'not_captured': the Rule pack lacks the FBT figures, so no figure is given.
+             * @enum {string}
+             */
+            source: "record" | "lease_derived" | "not_captured";
+            /**
+             * Warnings
+             * @description Each shortfall, stated and never adjusted.
+             */
+            warnings: string[];
+        };
+        /**
+         * FringeLeaseOut
+         * @description One lease's working for the FBT year.
+         */
+        FringeLeaseOut: {
+            /**
+             * Annual Taxable Value
+             * @description The annual taxable value entered on the lease; null when none is.
+             */
+            annual_taxable_value: string | null;
+            /**
+             * Contribution
+             * @description Post-tax portion x pay periods in force.
+             */
+            contribution: string;
+            /**
+             * Days
+             * @description Days the lease is in force in the FBT year.
+             */
+            days: number;
+            /** Name */
+            name: string;
+            /**
+             * Note
+             * @description Why it is nil, when it is; empty otherwise.
+             */
+            note: string;
+            /**
+             * Shortfall
+             * @description Taxable value less contribution, never below nil.
+             */
+            shortfall: string;
+            /**
+             * Taxable Value
+             * @description That figure for the days in force (nil when none).
+             */
+            taxable_value: string;
+            /**
+             * Warning
+             * @description Set when there is a shortfall: stated, not adjusted.
+             */
+            warning: string | null;
+            /**
+             * Year Days
+             * @description Days in the FBT year.
+             */
+            year_days: number;
+        };
+        /**
+         * FringePredictionOut
+         * @description The reportable fringe benefits worked out from the Member's leases (the contribution
+         *     method, ADR-0037 section 4).
+         */
+        FringePredictionOut: {
+            /**
+             * Amount
+             * @description Nil under the threshold, else the shortfalls grossed up.
+             */
+            amount: string;
+            /** Below Threshold */
+            below_threshold: boolean;
+            /**
+             * Fbt Year End
+             * Format: date
+             */
+            fbt_year_end: string;
+            /**
+             * Fbt Year Start
+             * Format: date
+             */
+            fbt_year_start: string;
+            /**
+             * Gross Up Rate
+             * @description The captured gross-up rate, such as 2.0802.
+             */
+            gross_up_rate: string;
+            /** Leases */
+            leases: components["schemas"]["FringeLeaseOut"][];
+            /**
+             * Taxable After Contribution
+             * @description The leases' shortfalls added.
+             */
+            taxable_after_contribution: string;
+            /**
+             * Threshold
+             * @description At or below it nothing is reported.
+             */
+            threshold: string;
+        };
         /** FxRateIn */
         FxRateIn: {
             /**
@@ -5667,6 +5799,11 @@ export interface components {
             financial_year: number;
             /** Financial Year Label */
             financial_year_label: string;
+            /**
+             * Fringe
+             * @description One per Member with an existing lease in force in the year's FBT year.
+             */
+            fringe: components["schemas"]["FringeBenefitOut"][];
             household: components["schemas"]["IncomeReconciliationOut"] | null;
             /** Members */
             members: components["schemas"]["IncomeReconciliationOut"][];
@@ -10680,12 +10817,12 @@ export interface components {
             member_name: string;
             /**
              * Source
-             * @description 'stream' (the Income stream's own forecast) or 'lease_derived' (netted of, or taken from, an existing lease's portions; the text names the lease and its portion).
+             * @description 'stream' (the Income stream's own forecast) or 'lease_derived' (netted of, or taken from, an existing lease: its portions, or its reportable fringe benefits from the taxable value; the text names the lease and the working).
              */
             source: string;
             /**
              * Status
-             * @description 'counted'; 'records_win' (the register has records for this income, so the forecast is not counted); 'overridden' (a what-if replaced or left out the total); 'no_label' (not counted, see text).
+             * @description 'counted'; 'records_win' (the register has records for this income, so the forecast is not counted); 'overridden' (a what-if replaced or left out the total); 'no_label' (not counted, see text); 'not_captured' (a lease-derived figure that needs Rule figures not yet captured, so none is given).
              */
             status: string;
             /** Stream Id */

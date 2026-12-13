@@ -31,19 +31,31 @@ def days_in_year(financial_year: int) -> int:
     return (last - first).days + 1
 
 
-def days_in_force(financial_year: int, *spans: tuple[date | None, date | None]) -> int:
-    """Days of the financial year on which every given ``(start_on, end_on)`` span is in force.
+def fbt_year_bounds(financial_year: int) -> tuple[date, date]:
+    """First and last day of the FBT year **ending in** the financial year ending 30 June
+    ``financial_year``: 1 April to 31 March (ADR-0037 section 4). Structural, not a Rule figure."""
+    return date(financial_year - 1, 4, 1), date(financial_year, 3, 31)
 
-    A missing date is open on that side. The spans are the lease's and its Salary's own, so a lease
-    packaged from a Salary that ends mid-year stops with it.
-    """
-    start, end = fy_bounds(financial_year)
+
+def days_between(first: date, last: date, *spans: tuple[date | None, date | None]) -> int:
+    """Days from ``first`` to ``last`` (both inclusive) on which every given span is in force.
+    A missing date is open on that side."""
+    start, end = first, last
     for span_start, span_end in spans:
         if span_start is not None:
             start = max(start, span_start)
         if span_end is not None:
             end = min(end, span_end)
     return max(0, (end - start).days + 1)
+
+
+def days_in_force(financial_year: int, *spans: tuple[date | None, date | None]) -> int:
+    """Days of the financial year on which every given ``(start_on, end_on)`` span is in force.
+
+    A missing date is open on that side. The spans are the lease's and its Salary's own, so a lease
+    packaged from a Salary that ends mid-year stops with it.
+    """
+    return days_between(*fy_bounds(financial_year), *spans)
 
 
 def annual_amount(per_period: Money, frequency: str, days: int, year_days: int) -> Money:

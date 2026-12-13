@@ -137,6 +137,7 @@ function fakeBackend(
           members: [],
           household: null,
           modelled: [],
+          fringe: [],
         });
       }
       if (path === "/api/library/check") return json({ checked: 0, problems: [] });

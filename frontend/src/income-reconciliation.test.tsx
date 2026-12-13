@@ -67,7 +67,7 @@ const jordan = {
   take_home_worked_out: "0.00",
 };
 
-function fakeBackend(members: unknown[], modelled: unknown[] = []) {
+function fakeBackend(members: unknown[], modelled: unknown[] = [], fringe: unknown[] = []) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (request: Request) => {
@@ -79,6 +79,7 @@ function fakeBackend(members: unknown[], modelled: unknown[] = []) {
           members,
           household: members.length ? { ...alex, member_id: null, name: "Household" } : null,
           modelled,
+          fringe,
         });
       }
       if (path === "/api/tax/setup") return json({ rule_pack_version: "x", years: [], sections: [], labels: [] });
@@ -274,4 +275,97 @@ test("where tax cannot be worked out the card says why and compares nothing", as
   expect(within(card).getByTestId("modelled-pay-no-tax")).toHaveTextContent("There is no Rule pack for tax.");
   expect(within(card).queryByTestId("modelled-pay-chart")).not.toBeInTheDocument();
   expect(within(card).getAllByText("Nothing to compare")).toHaveLength(2);
+});
+
+// The reportable fringe benefits of a Member with a lease in force (issue #14). Invented figures.
+const figure = (key: string, name: string, value: string) => ({
+  key,
+  name,
+  financial_year: 2097,
+  financial_year_label: "2096-97",
+  value,
+  source: "ATO, Fringe benefits tax: reportable fringe benefits",
+  url: "https://example.com/invented-fbt-rates",
+  url_confirmed: true,
+  retrieved: "2097-01-01",
+  provisional: false,
+  provisional_note: null,
+  rule_pack_version: "au/test",
+  origin: "captured",
+  capture_id: 1,
+  quote: "INVENTED for the test.",
+  captured_by: "owner",
+  captured_at: "2097-01-02T00:00:00",
+  shipped_value: null,
+  method: "typed",
+});
+const warning =
+  "The contribution $6,000.02 is $2,999.98 less than the taxable value $9,000.00 for 'Sample lease'. The shortfall is stated here and never adjusted; it is reported only when the total is above the reporting threshold.";
+const fringe = {
+  member_id: 1,
+  name: "Alex Sample",
+  source: "lease_derived",
+  amount: "5849.96",
+  recorded: null,
+  note: "",
+  warnings: [warning],
+  figures: [figure("tax.fbt.gross_up_rate", "FBT gross-up rate", "19500"), figure("tax.fbt.reporting_threshold", "FBT reporting threshold", "1500.00 a year")],
+  prediction: {
+    fbt_year_start: "2096-04-01",
+    fbt_year_end: "2097-03-31",
+    leases: [
+      {
+        name: "Sample lease",
+        days: 365,
+        year_days: 365,
+        annual_taxable_value: "9000.00",
+        taxable_value: "9000.00",
+        contribution: "6000.02",
+        shortfall: "2999.98",
+        note: "",
+        warning,
+      },
+    ],
+    taxable_after_contribution: "2999.98",
+    threshold: "1500.00",
+    below_threshold: false,
+    gross_up_rate: "1.9500",
+    amount: "5849.96",
+  },
+};
+
+test("the reportable fringe benefits are a stat tile with the shortfall warning and a why-this-figure disclosure", async () => {
+  fakeBackend([], [], [fringe]);
+  await renderAppAt("/tax/reconciliation?fy=2097");
+  const card = await screen.findByTestId("fringe-benefit");
+  expect(within(card).getByTestId("stat-hero")).toHaveTextContent("5,849.96");
+  expect(within(card).getByTestId("fringe-source")).toHaveTextContent("Lease-derived");
+  expect(within(card).getByTestId("fringe-warning")).toHaveTextContent("never adjusted");
+  expect(within(card).queryByRole("table")).not.toBeInTheDocument();
+  fireEvent.click(within(card).getByRole("button", { name: /Show why this figure/ }));
+  const table = within(card).getByRole("table");
+  expect(within(table).getByRole("row", { name: /Employee contribution/ })).toHaveTextContent("6,000.02");
+  expect(within(table).getByRole("row", { name: /^Shortfall.*never below nil/ })).toHaveTextContent("2,999.98");
+  expect(within(table).getByRole("row", { name: /Gross-up rate/ })).toHaveTextContent("1.9500");
+  expect(within(card).getByText("FBT gross-up rate")).toBeInTheDocument();
+  expect(within(card).getAllByText(/INVENTED for the test/)).toHaveLength(2);
+});
+
+test("a Record's figure is the one in use and the lease's is shown beside it", async () => {
+  fakeBackend([], [], [{ ...fringe, source: "record", amount: "9000.00", recorded: "9000.00", note: "An income statement is recorded for this Member and year." }]);
+  await renderAppAt("/tax/reconciliation?fy=2097");
+  const card = await screen.findByTestId("fringe-benefit");
+  expect(within(card).getByTestId("stat-hero")).toHaveTextContent("9,000.00");
+  expect(within(card).getByTestId("fringe-source")).toHaveTextContent("From the income statement");
+  expect(within(card).getByRole("region", { name: /reportable fringe benefits/ })).toHaveTextContent("5,849.96");
+});
+
+test("without the FBT figures nothing is worked out and the card links to Rule figures", async () => {
+  fakeBackend([], [], [{ ...fringe, source: "not_captured", amount: null, prediction: null, warnings: [], figures: [], note: "Capture the FBT figures on Rule figures (FY 2096-97)." }]);
+  await renderAppAt("/tax/reconciliation?fy=2097");
+  const card = await screen.findByTestId("fringe-benefit");
+  expect(within(card).getByTestId("stat-hero")).toHaveTextContent("Not worked out");
+  expect(within(card).getByTestId("fringe-source")).toHaveTextContent("Not worked out");
+  expect(within(card).getByRole("link", { name: "Capture the FBT figures" })).toHaveAttribute("href", expect.stringContaining("/rule-figures"));
+  expect(within(card).queryByRole("button", { name: /why this figure/ })).not.toBeInTheDocument();
 });

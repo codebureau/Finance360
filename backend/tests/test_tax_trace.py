@@ -87,7 +87,7 @@ def test_the_home_office_record_names_the_rate_it_used(sample: TestClient) -> No
     assert used["retrieved"] == figures.RETRIEVED[2026][RATE_KEY]
     assert used["provisional"] is False and used["provisional_note"] is None
     # the sample household's invented captured figure adds "+1:<digest>" to the label
-    assert used["rule_pack_version"] == f"{PACK.version_label}+1:5be77e"
+    assert used["rule_pack_version"] == f"{PACK.version_label}+3:42b8b5"
 
 
 def test_the_camera_names_the_multiplier_it_used(sample: TestClient) -> None:

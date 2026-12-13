@@ -392,7 +392,7 @@ def test_the_statement_is_compared_with_last_years_for_the_same_employer(
         "change": "4000.00",
     }
     assert by_figure["salary_sacrifice_amount"]["change"] == "2000.00"
-    assert by_figure["gross_payments"]["change"] == "8000.00"
+    assert by_figure["gross_payments"]["change"] == "3000.00"
     assert by_figure["lump_sum_a"] == {
         "figure": "lump_sum_a",
         "current": "0.00",
@@ -425,7 +425,7 @@ def test_a_fall_is_a_negative_change(sample: TestClient) -> None:
     )
     page = opened(sample, alex[2026]["id"])
     by_figure = {c["figure"]: c for c in page["previous_year"]["changes"]}
-    assert by_figure["gross_payments"]["change"] == "-10000.00"
+    assert by_figure["gross_payments"]["change"] == "-15000.00"
 
 
 def test_there_is_no_comparison_without_a_previous_statement(sample: TestClient) -> None:

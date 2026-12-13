@@ -494,4 +494,4 @@ def test_the_estimate_screen_reads_the_registers_totals(sample: TestClient) -> N
     again = sample.post(
         "/api/tax/estimate", json={"financial_year": FY, "dependants": 0, "member_ids": [ALEX]}
     ).json()
-    assert again["members"][0]["total_income"] == "245651.00"
+    assert again["members"][0]["total_income"] == "250651.00"

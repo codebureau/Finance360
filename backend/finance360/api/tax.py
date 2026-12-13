@@ -16,7 +16,15 @@ from pydantic import BaseModel, Field, StrictBool, StrictInt
 
 from finance360.api.household import ERRORS, ContextDep, SessionDep
 from finance360.capabilities.household import service as household
-from finance360.capabilities.tax import div293, engine, labels, pack_rules, reconcile, service
+from finance360.capabilities.tax import (
+    div293,
+    engine,
+    fringe,
+    labels,
+    pack_rules,
+    reconcile,
+    service,
+)
 from finance360.capabilities.tax.input import Total
 from finance360.capabilities.tax.record_types import home_office_hours as hours_type
 from finance360.capabilities.tax.record_types.base import Operand
@@ -1125,6 +1133,58 @@ class ModelledPayOut(BaseModel):
     )
 
 
+class FringeLeaseOut(BaseModel):
+    """One lease's working for the FBT year."""
+
+    name: str
+    days: int = Field(description="Days the lease is in force in the FBT year.")
+    year_days: int = Field(description="Days in the FBT year.")
+    annual_taxable_value: str | None = Field(
+        description="The annual taxable value entered on the lease; null when none is."
+    )
+    taxable_value: str = Field(description="That figure for the days in force (nil when none).")
+    contribution: str = Field(description="Post-tax portion x pay periods in force.")
+    shortfall: str = Field(description="Taxable value less contribution, never below nil.")
+    note: str = Field(description="Why it is nil, when it is; empty otherwise.")
+    warning: str | None = Field(description="Set when there is a shortfall: stated, not adjusted.")
+
+
+class FringePredictionOut(BaseModel):
+    """The reportable fringe benefits worked out from the Member's leases (the contribution
+    method, ADR-0037 section 4)."""
+
+    fbt_year_start: date
+    fbt_year_end: date
+    leases: list[FringeLeaseOut]
+    taxable_after_contribution: str = Field(description="The leases' shortfalls added.")
+    threshold: str = Field(description="At or below it nothing is reported.")
+    below_threshold: bool
+    gross_up_rate: str = Field(description="The captured gross-up rate, such as 2.0802.")
+    amount: str = Field(description="Nil under the threshold, else the shortfalls grossed up.")
+
+
+class FringeBenefitOut(BaseModel):
+    """A Member's reportable fringe benefits for the year, source-marked."""
+
+    member_id: int
+    name: str
+    source: Literal["record", "lease_derived", "not_captured"] = Field(
+        description="'record': the year's income statement states it and wins. 'lease_derived': "
+        "worked out from the lease. 'not_captured': the Rule pack lacks the FBT figures, so no "
+        "figure is given."
+    )
+    amount: str | None = Field(description="The figure in use; null when not captured.")
+    recorded: str | None = Field(description="The income statement's figure, when there is one.")
+    prediction: FringePredictionOut | None = Field(
+        description="The working from the lease; null when the FBT figures are not captured."
+    )
+    warnings: list[str] = Field(description="Each shortfall, stated and never adjusted.")
+    figures: list[TaxFigureUsedOut] = Field(
+        description="The Rule pack's FBT figures used, with where each came from."
+    )
+    note: str = Field(description="Why the figure is what it is, or what to capture; may be empty.")
+
+
 class IncomeReconciliationsOut(BaseModel):
     financial_year: int
     financial_year_label: str
@@ -1132,6 +1192,9 @@ class IncomeReconciliationsOut(BaseModel):
     household: IncomeReconciliationOut | None
     modelled: list[ModelledPayOut] = Field(
         description="One per Member whose Salary has an existing lease in force in the year."
+    )
+    fringe: list[FringeBenefitOut] = Field(
+        description="One per Member with an existing lease in force in the year's FBT year."
     )
 
 
@@ -1154,6 +1217,45 @@ def _modelled_out(name: str, m: reconcile.ModelledPay) -> ModelledPayOut:
         net_pay_received=_opt_amount(m.net_pay_received),
         unreconciled_vs_entered=_opt_amount(m.unreconciled_vs_entered),
         unreconciled_vs_received=_opt_amount(m.unreconciled_vs_received),
+    )
+
+
+def _fringe_out(v: service.FringeView) -> FringeBenefitOut:
+    p = v.predicted
+    return FringeBenefitOut(
+        member_id=v.member_id,
+        name=v.name,
+        source=v.source,  # type: ignore[arg-type]
+        amount=_opt_amount(v.amount),
+        recorded=_opt_amount(v.recorded),
+        prediction=None
+        if p is None
+        else FringePredictionOut(
+            fbt_year_start=p.fbt_start,
+            fbt_year_end=p.fbt_end,
+            leases=[
+                FringeLeaseOut(
+                    name=b.name,
+                    days=b.days,
+                    year_days=b.year_days,
+                    annual_taxable_value=_opt_amount(b.annual_taxable_value),
+                    taxable_value=amount_out(b.taxable_value),
+                    contribution=amount_out(b.contribution),
+                    shortfall=amount_out(b.shortfall),
+                    note=b.note,
+                    warning=b.warning,
+                )
+                for b in p.benefits
+            ],
+            taxable_after_contribution=amount_out(p.taxable_after_contribution),
+            threshold=amount_out(p.threshold),
+            below_threshold=p.below_threshold,
+            gross_up_rate=fringe.gross_up_text(p.gross_up),
+            amount=amount_out(p.amount),
+        ),
+        warnings=list(p.warnings) if p is not None else [],
+        figures=[_figure_out(f) for f in v.figures],
+        note=v.note,
     )
 
 
@@ -1206,6 +1308,7 @@ def get_income_reconciliation(
         if result.household is not None
         else None,
         modelled=[_modelled_out(name, m) for name, m in result.modelled],
+        fringe=[_fringe_out(v) for v in result.fringe],
     )
 
 
