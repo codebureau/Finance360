@@ -206,6 +206,17 @@ def _income_payload(used: income.IncomeUsed) -> dict[str, Any]:
                 "member_id": u.stream.member_id,
                 "name": u.stream.name,
                 "real_wage_growth": u.growth.to_percent(),
+                "sg_base": u.stream.sg_base,
+                "leases": [
+                    {
+                        "end_on": lease.end_on.isoformat() if lease.end_on else None,
+                        "frequency": lease.frequency,
+                        "name": lease.name,
+                        "pre_tax": _value_out(lease.pre_tax),
+                        "start_on": lease.start_on.isoformat() if lease.start_on else None,
+                    }
+                    for lease in u.stream.leases
+                ],
                 "start_event": u.stream.start_event,
                 "start_on": u.stream.start_on.isoformat() if u.stream.start_on else None,
                 "take_home_annual": _value_out(u.stream.take_home_annual),
@@ -384,6 +395,18 @@ def _income_from(provenance: Mapping[str, Any]) -> income.IncomeUsed | None:
                 s["start_event"],
                 day(s["end_on"]),
                 s["end_event"],
+                # A run saved before the setting existed was worked out on full pay.
+                s.get("sg_base", income.BEFORE_PACKAGING),
+                tuple(
+                    income.LeasePackaging(
+                        lease["name"],
+                        Money(lease["pre_tax"]["minor"], lease["pre_tax"]["ccy"]),
+                        lease["frequency"],
+                        day(lease["start_on"]),
+                        day(lease["end_on"]),
+                    )
+                    for lease in s.get("leases", [])
+                ),
             ),
             income.Span(s["from_year"], s["until_year"]),
             Rate.from_percent(s["real_wage_growth"]),

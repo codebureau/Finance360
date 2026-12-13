@@ -34,6 +34,7 @@ const alex: IncomeStream = {
   end_on: null,
   end_event: "retirement",
   credit_category: "cash",
+  sg_base: "after_packaging",
 };
 const jordan: IncomeStream = {
   ...alex,
@@ -175,7 +176,23 @@ test("a new salary is sent with the Member, amounts as text and the default end 
     end_on: null,
     end_event: "retirement",
     notes: null,
+    sg_base: "after_packaging",
   });
+});
+
+test("the SG base is chosen on the form and sent; the default is after packaging", async () => {
+  const calls = fakeBackend();
+  await renderAppAt("/income-streams");
+  fireEvent.click(await screen.findByRole("button", { name: /Add income stream/ }));
+  fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Sample side job" } });
+  fireEvent.change(screen.getByLabelText(/Gross pay a year/), { target: { value: "20000" } });
+  fireEvent.change(screen.getByLabelText(/Take-home pay a year/), { target: { value: "18000" } });
+  const base = screen.getByLabelText(/Employer super is worked out on/);
+  expect(base).toHaveValue("after_packaging");
+  fireEvent.change(base, { target: { value: "before_packaging" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create income stream" }));
+  await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(1));
+  expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ sg_base: "before_packaging" });
 });
 
 test("a stream's dates can be a financial year (a shortcut) or any custom dates", async () => {
@@ -296,6 +313,10 @@ const projection = (): ScenarioProjection => ({
         from_year: 0,
         until_year: 1,
         real_wage_growth: "1.5",
+        sg_base: "after_packaging",
+        leases: [
+          { name: "Alex novated lease (Sample Lessor)", pre_tax_portion: "192.31", frequency: "fortnightly", start_on: "2024-11-25", end_on: "2028-11-24" },
+        ],
       },
       {
         id: 2,
@@ -312,6 +333,8 @@ const projection = (): ScenarioProjection => ({
         from_year: 0,
         until_year: 0,
         real_wage_growth: "1.5",
+        sg_base: "before_packaging",
+        leases: [],
       },
     ],
     rates: [
@@ -381,6 +404,12 @@ test("the Projection lists the streams it used with their years and the Rule pac
   expect(alexRow).toHaveTextContent("91,000.00");
   expect(alexRow).toHaveTextContent("Real wage growth 1.5%");
   expect(alexRow).toHaveTextContent("Paid from 2026-10-25 until 2027-10-25");
+  // The SG base each Salary used, and what is not modelled.
+  expect(within(used).getByTestId("sg-base-1")).toHaveTextContent(
+    "pay after packaging: full pay less the pre-tax part of Alex novated lease (Sample Lessor) while it runs",
+  );
+  expect(within(used).getByTestId("sg-base-2")).toHaveTextContent("full pay, before any packaging");
+  expect(used).toHaveTextContent("Not modelled: the maximum contribution base, concessional caps");
   expect(within(used).getByTestId("income-stream-2")).toHaveTextContent("Not paid: the Member has already retired");
   const rates = within(used).getByTestId("income-rates");
   expect(rates).toHaveTextContent("Superannuation Guarantee rate from 2026-27");

@@ -59,6 +59,8 @@ class StreamInput:
     end_on: date | None = None
     end_event: str | None = None
     credit_category: str = "cash"
+    #: The base employer super is worked out on (ADR-0037 section 5).
+    sg_base: str = income.AFTER_PACKAGING
 
 
 # --- reads ---------------------------------------------------------------------------------
@@ -79,9 +81,23 @@ def _owner_id(stream: IncomeStream) -> int:
     return stream.owners[0].member_id
 
 
+def _packaging_by_stream(session: Session) -> dict[int, tuple[income.LeasePackaging, ...]]:
+    """Each stream's existing leases as the projection reads them (quotes are never listed)."""
+    out: dict[int, list[income.LeasePackaging]] = {}
+    for row in obligations.list_leases(session):
+        terms = obligations.terms_of(row)
+        out.setdefault(terms.income_stream_id, []).append(
+            income.LeasePackaging(
+                row.name, terms.pre_tax_portion, terms.frequency, row.start_on, row.end_on
+            )
+        )
+    return {k: tuple(v) for k, v in out.items()}
+
+
 def projection_streams(session: Session) -> list[income.Stream]:
     """Every stored stream as the plain value the projection uses (M3: all are salaries)."""
     out: list[income.Stream] = []
+    leases = _packaging_by_stream(session)
     for s in list_streams(session):
         take_home = s.take_home_annual
         if take_home is None:  # the service requires it for a salary; a manual edit could drop it
@@ -99,6 +115,8 @@ def projection_streams(session: Session) -> list[income.Stream]:
                 s.start_event,
                 s.end_on,
                 s.end_event,
+                s.sg_base,
+                leases.get(s.id, ()),
             )
         )
     return out
@@ -135,6 +153,7 @@ def _snapshot(stream: IncomeStream) -> dict[str, Any]:
         "end_on": stream.end_on.isoformat() if stream.end_on else None,
         "end_event": stream.end_event,
         "credit_category": stream.credit_category,
+        "sg_base": stream.sg_base,
         "notes": stream.notes,
     }
 
@@ -155,6 +174,7 @@ class _Checked:
     end_on: date | None
     end_event: str | None
     credit_category: str
+    sg_base: str
 
 
 def _amount(text: str | None, field: str, errors: list[FieldError], *, required: bool) -> Money:
@@ -235,6 +255,11 @@ def _check(session: Session, given: StreamInput) -> _Checked:
     if given.credit_category not in assumptions.PROJECTED_CATEGORIES:
         errors.append(FieldError("credit_category", "This Category is not projected."))
 
+    if given.sg_base not in income.SG_BASES:
+        errors.append(
+            FieldError("sg_base", "Choose whether super is worked out after or before packaging.")
+        )
+
     if errors:
         raise ValidationError(errors)
     return _Checked(
@@ -249,6 +274,7 @@ def _check(session: Session, given: StreamInput) -> _Checked:
         given.end_on,
         end_event,
         given.credit_category,
+        given.sg_base,
     )
 
 
@@ -263,6 +289,7 @@ def _apply(stream: IncomeStream, c: _Checked) -> None:
     stream.start_on, stream.start_event = c.start_on, c.start_event
     stream.end_on, stream.end_event = c.end_on, c.end_event
     stream.credit_category = c.credit_category
+    stream.sg_base = c.sg_base
 
 
 def _summary(stream: IncomeStream) -> str:

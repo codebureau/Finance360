@@ -21,6 +21,7 @@ concessional cap 30,000.00; SG 12%):
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -429,3 +430,31 @@ def test_an_unknown_payer_is_refused(sample: TestClient) -> None:
     res = state(sample, scenario, ("div293_payer", "member", str(ALEX), "fund"))
     assert res.status_code == 422
     assert "Choose one of: own, super" in res.text
+
+
+def _div293_for_year_0(st: income.Stream) -> Money:
+    est = tax_income.estimate(
+        pack=PACK,
+        first_fy=2026,
+        years=1,
+        inflation=Rate.zero(),
+        members=[(ALEX, date(1984, 3, 12))],
+        streams=[st],
+        spans=[income.Span(0, None)],
+        growth={ALEX: Rate.zero()},
+        rates=income.RatesFor([Rate.from_percent("12")], [Rate.from_percent("15")]),
+        payers={ALEX: tax_income.PayerUsed(ALEX, assumptions.PAYER_OWN, "default")},
+    )
+    return next(p.amount for p in est.used.payments if p.for_fy == 2026)
+
+
+def test_division_293_counts_employer_super_on_the_salarys_sg_base() -> None:
+    """ADR-0037 section 5: Division 293's employer super follows the base the contribution uses."""
+    # 500.00 a fortnight pre-tax for the whole of FY 2026-27: 13,000.00 a year.
+    lease = income.LeasePackaging("Sample lease", aud(50_000), "fortnightly")
+    base = stream(10, ALEX, 23_000_000)  # 230,000.00, below the Division 293 threshold alone
+    after = replace(base, sg_base=income.AFTER_PACKAGING, leases=(lease,))
+    before = replace(base, sg_base=income.BEFORE_PACKAGING, leases=(lease,))
+    assert _div293_for_year_0(before) == _div293_for_year_0(base)
+    # 15% of the 12% SG on 13,000.00 less: 234.00.
+    assert _div293_for_year_0(base) - _div293_for_year_0(after) == aud(23_400)

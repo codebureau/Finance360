@@ -513,6 +513,9 @@ export function IncomeUsedList({ p, scenarioName }: { p: ScenarioProjection; sce
                     ? "Not paid: the Member has already retired."
                     : `Paid from ${startsOn(s.from_year) ?? "the start"} ${until ? `until ${until}` : "to the horizon"}.`}
                 </p>
+                <p className="text-xs text-muted-foreground" data-testid={`sg-base-${s.id}`}>
+                  SG base: {sgBaseText(s)}
+                </p>
               </li>
             );
           })}
@@ -548,11 +551,20 @@ export function IncomeUsedList({ p, scenarioName }: { p: ScenarioProjection; sce
       )}
       <p className="text-xs text-muted-foreground">
         Employer super is added to the owner&apos;s Superannuation on top of the salary: gross pay times the Super
-        Guarantee rate, less the contributions tax. These rates come from the Rule pack and, like the amounts above,
-        are kept with a saved run.
+        Guarantee rate on the SG base above, less the contributions tax. These rates come from the Rule pack and, like
+        the amounts above, are kept with a saved run. Not modelled: the maximum contribution base, concessional caps and
+        Division 293 on any extra contributions, and a lease ending does not raise take-home pay.
       </p>
     </div>
   );
+}
+
+/** Which pay employer super was worked out on for a Salary, and why (ADR-0037 section 5). */
+export function sgBaseText(s: { sg_base: string; leases: { name: string }[] }): string {
+  if (s.sg_base === "before_packaging") return "full pay, before any packaging.";
+  if (s.leases.length === 0) return "pay after packaging, which is full pay: no lease is packaged from this Salary.";
+  const names = s.leases.map((l) => l.name).join(", ");
+  return `pay after packaging: full pay less the pre-tax part of ${names} while it runs, so super rises again when it ends.`;
 }
 
 const PAYER_LABEL: Record<string, string> = { own: "Paid by the household", super: "Paid from super" };

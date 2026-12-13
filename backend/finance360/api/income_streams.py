@@ -42,6 +42,10 @@ class IncomeStreamOut(BaseModel):
     end_on: date | None
     end_event: str | None
     credit_category: str
+    sg_base: str = Field(
+        description="The base employer super is worked out on: 'after_packaging' (pay less "
+        "the pre-tax part of a lease) or 'before_packaging' (full pay)."
+    )
 
 
 class OwnerIn(BaseModel):
@@ -66,6 +70,10 @@ class IncomeStreamIn(BaseModel):
         default=None, description="Omit both end fields: a salary ends at 'retirement'."
     )
     credit_category: str = "cash"
+    sg_base: str = Field(
+        default="after_packaging",
+        description="'after_packaging' (the default) or 'before_packaging'.",
+    )
 
 
 def _out(stream: IncomeStream) -> IncomeStreamOut:
@@ -90,6 +98,7 @@ def _out(stream: IncomeStream) -> IncomeStreamOut:
         end_on=stream.end_on,
         end_event=stream.end_event,
         credit_category=stream.credit_category,
+        sg_base=stream.sg_base,
     )
 
 
@@ -107,6 +116,7 @@ def _input(body: IncomeStreamIn) -> income_streams.StreamInput:
         end_on=body.end_on,
         end_event=body.end_event,
         credit_category=body.credit_category,
+        sg_base=body.sg_base,
     )
 
 

@@ -34,6 +34,7 @@ function StreamForm({
   const [startOn, setStartOn] = useState(initial?.start_on ?? "");
   const [endOn, setEndOn] = useState(initial?.end_on ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [sgBase, setSgBase] = useState(initial?.sg_base ?? "after_packaging");
 
   const save = useMutation({
     mutationFn: () => {
@@ -50,6 +51,7 @@ function StreamForm({
         end_on: endOn || null,
         end_event: endOn ? null : "retirement",
         notes: notes.trim() === "" ? null : notes.trim(),
+        sg_base: sgBase,
       };
       return initial ? updateIncomeStream(initial.id, input) : createIncomeStream(input);
     },
@@ -116,6 +118,19 @@ function StreamForm({
           After tax. You enter it: tax is not calculated yet. This is what funds spending.
         </span>
         <FieldMessage error={save.error} field="take_home_annual" />
+      </label>
+      <label className="flex flex-col gap-1 text-sm">
+        Employer super is worked out on
+        <select className={inputClass} value={sgBase} onChange={(e) => setSgBase(e.target.value)}>
+          <option value="after_packaging">Pay after packaging (the usual rule)</option>
+          <option value="before_packaging">Full pay, before packaging</option>
+        </select>
+        <span className="text-xs text-muted-foreground">
+          Only matters if a novated lease is packaged from this salary. Pay after packaging is the legal minimum: the
+          lease&apos;s pre-tax part comes off the pay super is worked out on. Choose full pay if your employer pays super
+          on it. Salary sacrificed to super never lowers it.
+        </span>
+        <FieldMessage error={save.error} field="sg_base" />
       </label>
       <PeriodField
         legend="When it runs"

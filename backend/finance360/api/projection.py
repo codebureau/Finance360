@@ -248,6 +248,14 @@ class SpendingUsedOut(BaseModel):
     phases: list[SpendingPhaseUsedOut] = Field(description="In the order they start.")
 
 
+class LeasePackagingUsedOut(BaseModel):
+    name: str
+    pre_tax_portion: str = Field(description="A decimal amount per pay period.")
+    frequency: str
+    start_on: date | None
+    end_on: date | None
+
+
 class IncomeStreamUsedOut(BaseModel):
     id: int
     name: str
@@ -265,6 +273,15 @@ class IncomeStreamUsedOut(BaseModel):
         description="The year it stops (the first year it is not in force); null: the horizon."
     )
     real_wage_growth: str = Field(description="The real wage growth applied, as a percent.")
+    sg_base: str = Field(
+        description="The base employer super was worked out on: 'after_packaging' or "
+        "'before_packaging'. A run saved before the setting existed used full pay, so reads "
+        "'before_packaging'."
+    )
+    leases: list[LeasePackagingUsedOut] = Field(
+        description="The existing leases whose pre-tax portion was taken off the base while "
+        "'after_packaging'."
+    )
 
 
 class IncomeRateUsedOut(BaseModel):
@@ -620,6 +637,17 @@ def _income_out(used: income.IncomeUsed | None) -> IncomeUsedOut | None:
                 from_year=u.span.from_year,
                 until_year=u.span.until_year,
                 real_wage_growth=u.growth.to_percent(),
+                sg_base=u.stream.sg_base,
+                leases=[
+                    LeasePackagingUsedOut(
+                        name=lease.name,
+                        pre_tax_portion=format_amount(lease.pre_tax),
+                        frequency=lease.frequency,
+                        start_on=lease.start_on,
+                        end_on=lease.end_on,
+                    )
+                    for lease in u.stream.leases
+                ],
             )
             for u in used.streams
         ],

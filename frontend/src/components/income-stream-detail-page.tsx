@@ -166,6 +166,9 @@ function StreamDetail({ stream }: { stream: IncomeStream }) {
             </Detail>
             <Detail label="Starts">{startText(stream)}</Detail>
             <Detail label="Ends">{endText(stream)}</Detail>
+            <Detail label="Employer super is worked out on">
+              {stream.sg_base === "before_packaging" ? "Full pay, before packaging" : "Pay after packaging"}
+            </Detail>
             <Detail label="Paid into">{CATEGORY_LABEL[stream.credit_category] ?? stream.credit_category}</Detail>
             {stream.notes && <Detail label="Notes">{stream.notes}</Detail>}
           </dl>

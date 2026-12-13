@@ -38,6 +38,7 @@ const alex: IncomeStream = {
   end_on: null,
   end_event: "retirement",
   credit_category: "cash",
+  sg_base: "after_packaging",
 };
 const lease: Lease = {
   id: 7,

@@ -318,7 +318,10 @@ def estimate(
             if rates is not None:
                 for st, _sp, gross in live:
                     if st.member_id == member_id and income_types.TYPES[st.type_key].employer_super:
-                        paid = paid + scale(gross, rates.sg[t].ppm, PPM)
+                        # The SG base the contribution itself uses (ADR-0037 section 5).
+                        base = gross - income.sg_packaging(st, first_fy, t)
+                        if base.amount_minor > 0:
+                            paid = paid + scale(base, rates.sg[t].ppm, PPM)
             calc = div293.calculate(
                 div293.Div293Input(
                     member_id,

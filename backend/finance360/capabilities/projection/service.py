@@ -408,7 +408,7 @@ def _income_flows(
         for st, span in zip(streams, spans, strict=True):
             growth = growth_of[st.member_id]
             pay = estimated.take_home.get(st.id) if estimated is not None else None
-            flows.extend(income.flows(st, span, growth, years, rates, pay))
+            flows.extend(income.flows(st, span, growth, years, rates, pay, rulepack.fy_of(as_at)))
             used.append(income.StreamUsed(st, span, growth))
     except (MoneyError, income.IncomeError, tax_income.TaxIncomeError) as error:
         if isinstance(error, income.IncomeError | tax_income.TaxIncomeError):

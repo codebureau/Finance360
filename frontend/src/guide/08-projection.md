@@ -24,6 +24,16 @@ The screen leads with the answer, then the picture, and keeps the working one cl
 - If the Assumptions are incomplete, the screen says what is missing. A salary with no spending phase from the start is the usual cause.
 - A [saved run](/projection/runs) shows exactly the same screen from what it stored.
 
+## Employer super and the SG base
+Each year an income stream is paid, the projection adds **employer super** to its owner's Superannuation: the **SG base** times the Super Guarantee rate (from the Rule pack), less the contributions tax. The **SG base** is the pay the rate is applied to. Each stream has a setting for it on its form under [Income streams](/income-streams), **Employer super is worked out on**:
+
+- **Pay after packaging** (the default, and the usual rule): gross pay for the year **less the pre-tax portion** of any novated lease packaged from the stream, for the days the lease is in force that year (the portion times the pay periods in a year, rounded once). While the lease runs, super is lower by the rate times that portion. When the lease ends the base rises back by itself, in the first year it is no longer in force. A lease marked as a quote never counts.
+- **Full pay, before packaging**: choose this if your employer pays super on full pay. A lease then changes nothing.
+
+Pay sacrificed **to super** never lowers the base, whatever the setting. Super contributions by sacrifice are not an input yet, so nothing is added back today. The **Assumptions in use** disclosure states the SG base each stream used and which leases it took off, and a [saved run](/projection/runs) keeps it. A run saved before this existed was worked out on full pay, and says so.
+
+Not modelled: the maximum contribution base, concessional caps, sacrifice contributions, and take-home pay rising when a lease ends (take-home stays as stated, or as the tax estimate gives it on full gross). Where the rule comes from: the Australian Taxation Office's super guarantee guidance on ordinary time earnings and salary sacrifice, and the Superannuation Guarantee (Administration) Act 1992. Check your own employment terms, because for packaging other than super the base depends on them.
+
 ## Returns by asset class
 By default each Category earns the one return you set for it. Set **Returns weighted by** to **asset class** (in the Household defaults, or in one Scenario) and each Category instead earns the blend of what its Accounts hold: from the [Exposure profiles](/guide/exposure), each Member's money in the Category is split by asset class, and each asset class earns the **Return per year** stated for it (edit these under Returns by asset class). Best, Likely and Worst start with figures for Australian shares, International shares, Property, Fixed income and Cash, based on long-run historical returns (the Vanguard Index Chart for the 30 years to June 2023); review them like any other Assumption.
 
