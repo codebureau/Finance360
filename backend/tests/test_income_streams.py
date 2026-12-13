@@ -229,7 +229,10 @@ def test_year_zero_credits_take_home_to_cash_and_employer_super_to_each_owners_l
     out = live(sample)
     first = out["rows"][0]
     assert credited(first, "cash") == 9_100_000 + 6_600_000
-    assert credited(first, "superannuation") == 1_224_000 + 867_000  # 12,240.00 + 8,670.00
+    # Alex's SG base is after the fixture lease's pre-tax portion (192.31 x 26 = 5,000.06 for the
+    # whole year): (120,000.00 - 5,000.06) x 0.12 x 0.85 = 11,729.99 (ADR-0037 section 5). Jordan,
+    # with no lease, is 85,000.00 x 0.12 x 0.85 = 8,670.00.
+    assert credited(first, "superannuation") == 1_172_999 + 867_000
     assert credited(first, "investments") == 0  # annual_saving is not applied to salaried Members
 
 
@@ -311,7 +314,9 @@ def test_a_scenario_overriding_the_sg_rate_uses_it_and_says_so(sample: TestClien
         json={"changes": [{"key": "rule.sg_rate", "scope_type": "household", "value": "11"}]},
     )
     out = live(sample)
-    assert credited(out["rows"][0], "superannuation") == 1_224_000 // 12 * 11 + 867_000 // 12 * 11
+    # At 11% and 15% contributions tax: Alex (11,499,994 base, after the lease) 10,752.49 and
+    # Jordan (8,500,000) 7,947.50.
+    assert credited(out["rows"][0], "superannuation") == 1_075_249 + 794_750
     sg = next(r for r in out["income"]["rates"] if r["key"] == "sg_rate")
     assert (sg["value"], sg["layer"], sg["from_year"]) == ("11", "household", 0)
 

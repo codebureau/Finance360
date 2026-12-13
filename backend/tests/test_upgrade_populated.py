@@ -46,6 +46,7 @@ from finance360.capabilities.household.service import bootstrap
 from finance360.capabilities.imports import account_identifiers
 from finance360.capabilities.position import accounts as position_accounts
 from finance360.capabilities.position import valuations as position_valuations
+from finance360.capabilities.projection import income_streams
 from finance360.capabilities.reference import fx_rates as reference_fx_rates
 from finance360.capabilities.reference import instruments as reference_instruments
 from finance360.capabilities.reference import prices as reference_prices
@@ -348,6 +349,10 @@ def _facts_before_revision_0033(session: Session, today: date | None = None) -> 
     members = len(household_service.list_members(session))
     open_homes = frozenset(a.id for a in household_service.open_property_accounts(session, today))
     return resolve_facts(StoredFacts(), members, open_homes)
+
+
+#: Columns the service always writes, and the value a database before their migration stands for.
+WRITTEN_DEFAULTS = {("income_stream", "sg_base"): "after_packaging"}
 
 
 def _seed_income_streams(session: Session, data_dir: Path) -> None:
@@ -876,7 +881,13 @@ def _schema_as_it_stood(engine: Engine) -> Iterator[None]:
         assert all(g.split(", ").count("?") == len(cols) for g in groups), statement
 
         def trim(row: tuple[Any, ...]) -> tuple[Any, ...]:
-            assert all(row[i] is None for i in range(len(cols)) if i not in keep)
+            # NULL, or the column's migration default where the service now states it (``sg_base``
+            # is always written, so it is the default a database before 0044 would have given).
+            assert all(
+                row[i] is None or row[i] == WRITTEN_DEFAULTS.get((table, cols[i]))
+                for i in range(len(cols))
+                if i not in keep
+            )
             return tuple(row[i] for i in keep)
 
         rows = (
@@ -952,6 +963,10 @@ def _schema_as_it_stood(engine: Engine) -> Iterator[None]:
     real_lease_facts = tax_service._lease_facts
     if no_obligations:
         tax_service._lease_facts = lambda _session, _stream_ids: {}
+    # And the projection's SG base reads those leases too (none to take off the base).
+    real_packaging = income_streams._packaging_by_stream  # pyright: ignore[reportPrivateUsage]
+    if no_obligations:
+        income_streams._packaging_by_stream = lambda _session: {}  # pyright: ignore[reportPrivateUsage]
 
     def read_as_null(target: object, *_args: object) -> None:
         """A column the old database lacks reads as NULL, as it will once the migration has added
@@ -971,6 +986,7 @@ def _schema_as_it_stood(engine: Engine) -> Iterator[None]:
     finally:
         rulepack_store.effective_pack = real_effective_pack
         tax_service._lease_facts = real_lease_facts
+        income_streams._packaging_by_stream = real_packaging  # pyright: ignore[reportPrivateUsage]
         event.remove(Session, "do_orm_execute", defer_absent)
         for cls in absent:
             event.remove(cls, "load", read_as_null)

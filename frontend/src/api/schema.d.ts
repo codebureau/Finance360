@@ -5730,6 +5730,12 @@ export interface components {
              * @default sole
              */
             ownership: string;
+            /**
+             * Sg Base
+             * @description 'after_packaging' (the default) or 'before_packaging'.
+             * @default after_packaging
+             */
+            sg_base: string;
             /** Start Event */
             start_event?: string | null;
             /** Start On */
@@ -5769,6 +5775,11 @@ export interface components {
             owners: components["schemas"]["StreamOwnerOut"][];
             /** Ownership */
             ownership: string;
+            /**
+             * Sg Base
+             * @description The base employer super is worked out on: 'after_packaging' (pay less the pre-tax part of a lease) or 'before_packaging' (full pay).
+             */
+            sg_base: string;
             /**
              * Start Event
              * @description A Life event of the owner, such as 'retirement'.
@@ -5811,6 +5822,11 @@ export interface components {
             gross_annual: string;
             /** Id */
             id: number;
+            /**
+             * Leases
+             * @description The existing leases whose pre-tax portion was taken off the base while 'after_packaging'.
+             */
+            leases: components["schemas"]["LeasePackagingUsedOut"][];
             /** Member Id */
             member_id: number;
             /** Name */
@@ -5820,6 +5836,11 @@ export interface components {
              * @description The real wage growth applied, as a percent.
              */
             real_wage_growth: string;
+            /**
+             * Sg Base
+             * @description The base employer super was worked out on: 'after_packaging' or 'before_packaging'. A run saved before the setting existed used full pay, so reads 'before_packaging'.
+             */
+            sg_base: string;
             /** Start Event */
             start_event: string | null;
             /** Start On */
@@ -6116,6 +6137,22 @@ export interface components {
             term: components["schemas"]["TermOut"];
             /** Warnings */
             warnings: string[];
+        };
+        /** LeasePackagingUsedOut */
+        LeasePackagingUsedOut: {
+            /** End On */
+            end_on: string | null;
+            /** Frequency */
+            frequency: string;
+            /** Name */
+            name: string;
+            /**
+             * Pre Tax Portion
+             * @description A decimal amount per pay period.
+             */
+            pre_tax_portion: string;
+            /** Start On */
+            start_on: string | null;
         };
         /** LibraryAddedOut */
         LibraryAddedOut: {
