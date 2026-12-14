@@ -582,6 +582,7 @@ export const REQUIRED_STATEMENT_FIGURES: readonly string[] = [
 export type IncomeReconciliations =
   components["schemas"]["IncomeReconciliationsOut"];
 export type ModelledPay = components["schemas"]["ModelledPayOut"];
+export type FringeBenefit = components["schemas"]["FringeBenefitOut"];
 export type IncomeReconciliation =
   components["schemas"]["IncomeReconciliationOut"];
 export type IncomeSlice = components["schemas"]["IncomeSliceOut"];

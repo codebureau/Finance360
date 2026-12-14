@@ -151,6 +151,7 @@ def test_every_figure_an_estimate_needs_is_declared_for_capture() -> None:
         | {pack_rules.OPTIONAL_KEY, pack_rules.FOREIGN_OFFSET_CAP_KEY}
         | set(pack_rules.RECORD_KEYS)  # a Record type reads it; only a record using it needs it
         | set(DIV293_KEYS)  # the Division 293 working reads them; an estimate does not
+        | set(pack_rules.FBT_KEYS)  # the lease's reportable fringe benefits read them (#14)
     )
     assert needed == declared
 
@@ -185,8 +186,9 @@ def test_with_no_captured_year_the_setup_says_so(sample: TestClient) -> None:
 
 def test_the_setup_lists_the_shipped_pack_s_captured_year(sample: TestClient) -> None:
     data = sample.get("/api/tax/setup").json()
-    # the sample household's one invented captured figure (FY 2026-27 car rate) adds "+1:<digest>"
-    assert data["rule_pack_version"].startswith(f"{PACK.version_label}+1:")
+    # the sample household's invented captured figures (FY 2026-27 car rate and FBT figures) add
+    # "+3:<digest>"
+    assert data["rule_pack_version"].startswith(f"{PACK.version_label}+3:")
     held = {y["financial_year"]: y["complete"] for y in data["years"]}
     assert held[2026] is True
 

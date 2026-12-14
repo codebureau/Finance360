@@ -78,6 +78,11 @@ _DIV293_PAGE = _ATO + "tax-rates-and-codes/key-superannuation-rates-and-threshol
 _DIV293 = "ATO, Division 293 tax on concessional contributions"
 _CAP = "ATO, Key superannuation rates and thresholds: contributions caps"
 
+_FBT = (
+    "ATO, Fringe benefits tax: reportable fringe benefits (Fringe Benefits Tax Assessment Act 1986)"
+)
+_FBT_PAGE = _ATO + "tax-rates-and-codes/fringe-benefits-tax-rates-and-thresholds"
+
 _DOLLAR = 100  # minor units per dollar
 
 
@@ -459,5 +464,27 @@ SPECS: tuple[FigureSpec, ...] = (
         _SUPER_RATES,
         "The general concessional contributions cap for the financial year.",
         200_000,
+    ),
+    FigureSpec(
+        "tax.fbt.gross_up_rate",
+        INT,
+        CPI,
+        "FBT gross-up rate for reporting (ten-thousandths: 2.0802 is entered as 20802)",
+        _FBT,
+        _FBT_PAGE,
+        "The gross-up rate the employer uses to work out the reportable fringe benefits amount "
+        "for the FBT year (1 April to 31 March) ending in this financial year. Enter it as a whole "
+        "number of ten-thousandths: a rate of 2.0802 is 20802.",
+        10_000,
+        30_000,
+    ),
+    _money(
+        "tax.fbt.reporting_threshold",
+        "FBT reporting threshold",
+        _FBT,
+        _FBT_PAGE,
+        "The taxable value of an employee's fringe benefits in an FBT year at or below which the "
+        "employer does not report them on the income statement.",
+        20_000,
     ),
 )

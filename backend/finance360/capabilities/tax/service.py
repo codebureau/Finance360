@@ -30,6 +30,7 @@ from finance360.capabilities.position import super_statements
 from finance360.capabilities.tax import (
     div293,
     engine,
+    fringe,
     labels,
     link_kind,
     pack_rules,
@@ -640,6 +641,79 @@ class Reconciliation:
     #: Each Member (name, figures) whose Salary has an existing lease in force in the year, with the
     #: take-home worked out from it beside what the household entered or a statement states.
     modelled: tuple[tuple[str, reconcile.ModelledPay], ...] = ()
+    #: Each Member with an existing lease in force in the year's FBT year: the reportable fringe
+    #: benefits in use and how they were reached (ADR-0037 section 4).
+    fringe: tuple[FringeView, ...] = ()
+
+
+#: Where a Member's reportable fringe benefits came from.
+FRINGE_RECORD = "record"
+FRINGE_LEASE = "lease_derived"
+FRINGE_NOT_CAPTURED = "not_captured"
+
+
+@dataclass(frozen=True)
+class FringeView:
+    member_id: int
+    name: str
+    #: ``record`` (the year's income statement states it and wins), ``lease_derived`` (worked out
+    #: from the lease) or ``not_captured`` (the Rule pack lacks the FBT figures: nothing guessed).
+    source: str
+    #: The figure in use: the statement's, or the prediction; ``None`` when not captured.
+    amount: Money | None
+    #: The income statement's figure, when there is one.
+    recorded: Money | None
+    #: The working from the lease; ``None`` when the FBT figures are not captured.
+    predicted: fringe.Reportable | None
+    #: The FBT figures read, with their sources and captures (empty when not captured).
+    figures: tuple[pack_rules.FigureUsed, ...]
+    #: Why the figure is what it is, in words (the Records-win reason, or what to capture).
+    note: str
+
+
+def _fringe_views(
+    session: Session,
+    financial_year: int,
+    names: dict[int, str],
+    by_member: dict[int, dict[str, Money]],
+) -> tuple[FringeView, ...]:
+    """The reportable fringe benefits of each Member with an existing lease in force in the year's
+    FBT year. An income statement for the Member and year wins; otherwise the lease gives it."""
+    pack = _pack(session)
+    rules = pack_rules.fbt_rules(pack, financial_year)
+    reads = [(key, financial_year) for key in pack_rules.FBT_KEYS]
+    figures = pack_rules.figures_used(pack, reads) if rules is not None else ()
+    zero = Money.zero(BASE_CURRENCY)
+    by_lessee = prefill_module.fringe_leases(_stream_facts(session, set(names)), names)
+    out: list[FringeView] = []
+    for member_id in names:
+        leases = [lease for _, lease in by_lessee.get(member_id, [])]
+        if not any(fringe.lease_benefit(lease, financial_year) for lease in leases):
+            continue
+        predicted = (
+            fringe.reportable_fringe_benefits(leases, financial_year, rules)
+            if rules is not None
+            else None
+        )
+        statement = by_member.get(member_id)
+        recorded = statement.get(prefill_module.FRINGE_LABEL, zero) if statement else None
+        if recorded is not None:
+            source, amount = FRINGE_RECORD, recorded
+            note = (
+                "An income statement is recorded for this Member and year, so its figure is used "
+                "and the lease's is shown for comparison."
+            )
+        elif predicted is not None:
+            source, amount, note = FRINGE_LEASE, predicted.amount, ""
+        else:
+            source, amount = FRINGE_NOT_CAPTURED, None
+            note = pack_rules.fbt_capture_hint(financial_year)
+        out.append(
+            FringeView(
+                member_id, names[member_id], source, amount, recorded, predicted, figures, note
+            )
+        )
+    return tuple(out)
 
 
 def income_reconciliation(session: Session, financial_year: int) -> Reconciliation:
@@ -685,7 +759,8 @@ def income_reconciliation(session: Session, financial_year: int) -> Reconciliati
         else None
     )
     modelled = _modelled_pay(session, financial_year, names, by_member)
-    return Reconciliation(financial_year, members, household, modelled)
+    fringe_views = _fringe_views(session, financial_year, names, by_member)
+    return Reconciliation(financial_year, members, household, modelled, fringe_views)
 
 
 def _modelled_pay(
@@ -1621,8 +1696,18 @@ def build(
         and r.member_id is not None
         and record_types.overlaps(r, financial_year)
     }
+    streams = _stream_facts(session, seen)
     lines = prefill_module.decide(
-        prefill_module.forecast(_stream_facts(session, seen), financial_year, seen),
+        (
+            *prefill_module.forecast(streams, financial_year, seen),
+            *prefill_module.forecast_fringe(
+                streams,
+                financial_year,
+                seen,
+                pack_rules.fbt_rules(pack, financial_year),
+                pack_rules.fbt_capture_hint(financial_year),
+            ),
+        ),
         computed.keys(),
         with_statement,
     )
@@ -1728,6 +1813,8 @@ def _lease_facts(
                 terms.post_tax_portion,
                 obligation.start_on,
                 obligation.end_on,
+                terms.taxable_value,
+                obligation.member_id,
             )
         )
     return found

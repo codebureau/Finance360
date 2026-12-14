@@ -36,6 +36,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 
+from finance360.capabilities.tax import fringe
 from finance360.capabilities.tax.input import days_in_fy
 from finance360.core import income_types, packaging
 from finance360.core.money import BASE_CURRENCY, Money, allocate, scale
@@ -43,13 +44,17 @@ from finance360.core.money import BASE_CURRENCY, Money, allocate, scale
 COUNTED = "counted"
 RECORDS_WIN = "records_win"
 NO_LABEL = "no_label"
-STATUSES = (COUNTED, RECORDS_WIN, NO_LABEL)
+#: A lease-derived line that cannot be worked out because the Rule pack lacks the figures it needs.
+NOT_CAPTURED = "not_captured"
+STATUSES = (COUNTED, RECORDS_WIN, NO_LABEL, NOT_CAPTURED)
 
 #: Where a line's figure came from: the stream's own forecast, or one worked out from a lease.
 SOURCE_STREAM = "stream"
 SOURCE_LEASE = "lease_derived"
 #: The memo label the post-tax portion of a lease prefills (it is on no return).
 POST_TAX_LABEL = "novated_lease_post_tax"
+#: The Return label the reportable fringe benefits of a lease prefill (ADR-0037 section 4).
+FRINGE_LABEL = "reportable_fringe_benefits"
 
 #: The Return label each stream tax kind prefills. Other kinds have no label to prefill yet.
 LABEL_FOR_KIND: Mapping[str, str] = {income_types.EMPLOYMENT: "salary"}
@@ -65,6 +70,10 @@ class LeaseFacts:
     post_tax: Money
     start_on: date | None
     end_on: date | None
+    #: The annual taxable value entered on the lease, or ``None`` (reportable fringe benefits).
+    taxable_value: Money | None = None
+    #: The Member the lease belongs to (the fringe benefit is theirs), or ``None`` when unknown.
+    member_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -281,6 +290,88 @@ def _money(value: Money) -> str:
     return f"${major:,}.{minor:02d}"
 
 
+def fringe_leases(
+    streams: Iterable[StreamFacts], member_ids: Iterable[int]
+) -> dict[int, list[tuple[int, fringe.FringeLease]]]:
+    """Each Member's existing leases (quotes never reach here), as the fringe method needs them,
+    each with the id of the Salary it is packaged from. A lease belongs to its own Member; one with
+    none falls to the Salary's first owner."""
+    members = set(member_ids)
+    out: dict[int, list[tuple[int, fringe.FringeLease]]] = {}
+    for facts in streams:
+        for lease in facts.leases:
+            owner = lease.member_id if lease.member_id is not None else facts.shares[0][0]
+            if owner not in members:
+                continue
+            out.setdefault(owner, []).append(
+                (
+                    facts.stream_id,
+                    fringe.FringeLease(
+                        lease.name,
+                        lease.frequency,
+                        lease.post_tax,
+                        lease.taxable_value,
+                        lease.start_on,
+                        lease.end_on,
+                        facts.start_on,
+                        facts.end_on,
+                    ),
+                )
+            )
+    return out
+
+
+def forecast_fringe(
+    streams: Iterable[StreamFacts],
+    financial_year: int,
+    member_ids: Iterable[int],
+    rules: fringe.FbtRules | None,
+    capture_hint: str,
+) -> tuple[PrefillLine, ...]:
+    """One ``reportable_fringe_benefits`` line per Member with a lease in force in the FBT year,
+    marked lease-derived. Without the Rule pack's FBT figures the line is ``not_captured``, nil and
+    says what to capture: no figure is guessed. ``decide`` then applies Records-win to it."""
+    zero = Money.zero(BASE_CURRENCY)
+    out: list[PrefillLine] = []
+    for member_id, pairs in sorted(fringe_leases(streams, member_ids).items()):
+        leases = [lease for _, lease in pairs]
+        if not any(fringe.lease_benefit(lease, financial_year) for lease in leases):
+            continue
+        stream_id = pairs[0][0]
+        names = ", ".join(lease.name for lease in leases)
+        if rules is None:
+            out.append(
+                PrefillLine(
+                    member_id,
+                    FRINGE_LABEL,
+                    stream_id,
+                    names,
+                    zero,
+                    NOT_CAPTURED,
+                    "Not counted: the FBT figures for this year are not captured, so the "
+                    f"reportable fringe benefits of '{names}' are not worked out. {capture_hint}",
+                    SOURCE_LEASE,
+                )
+            )
+            continue
+        result = fringe.reportable_fringe_benefits(leases, financial_year, rules)
+        if result is None:
+            continue
+        out.append(
+            PrefillLine(
+                member_id,
+                FRINGE_LABEL,
+                stream_id,
+                names,
+                result.amount,
+                COUNTED,
+                f"Lease-derived reportable fringe benefits: {fringe.how(result)}",
+                SOURCE_LEASE,
+            )
+        )
+    return tuple(out)
+
+
 def decide(
     lines: Iterable[PrefillLine],
     recorded: Iterable[tuple[int | None, str]],
@@ -298,7 +389,10 @@ def decide(
     out: list[PrefillLine] = []
     for line in lines:
         by_statement = line.source == SOURCE_LEASE and line.member_id in statements
-        if line.status == COUNTED and (by_statement or (line.member_id, line.label) in held):
+        # A Record wins over a line that could not be worked out too: there is nothing to prompt.
+        if line.status in (COUNTED, NOT_CAPTURED) and (
+            by_statement or (line.member_id, line.label) in held
+        ):
             zero = Money.zero(BASE_CURRENCY)
             reason = (
                 "an income statement is recorded for this Member and year, so the lease is not "

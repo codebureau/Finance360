@@ -199,7 +199,9 @@ def test_records_win_for_one_member_and_the_forecast_fills_the_other(sample: Tes
     base = preview(sample, YEAR)
     # Alex's lease adds a post-tax lease line (records win too); the lease tests cover it fully
     assert {p["status"] for p in base["prefill"]} == {"records_win"}
-    assert len(base["prefill"]) == 3
+    assert (
+        len(base["prefill"]) == 4
+    )  # salary, post-tax lease and fringe benefits (#14), and Jordan's
     assert {t["source"] for t in base["totals"] if t["label_key"] == "salary"} == {"records"}
     # leave out Jordan's statement only: his forecast stands in, Alex's records still win
     view = preview(sample, YEAR, without_statement(sample, JORDAN))

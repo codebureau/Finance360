@@ -290,11 +290,12 @@ def test_the_sample_household_shows_one_invented_captured_figure_and_leaves_2025
     assert captured["capture"]["quote"].startswith("INVENTED")
     assert captured["capture"]["page_url"].startswith("https://example.com/")
     others = [k for k, f in figures(sample_as_shipped, 2027).items() if f["state"] == "captured"]
-    assert others == [RATE]  # one only
+    # the car rate and the two FBT figures (#14) only
+    assert sorted(others) == sorted([RATE, "tax.fbt.gross_up_rate", "tax.fbt.reporting_threshold"])
     # the shipped year is untouched
     assert figures(sample_as_shipped, 2026) == figures(sample, 2026)
     audit = sample_as_shipped.get("/api/audit", params={"entity_type": "rule_capture"}).json()
-    assert [(e["action"], e["source"]) for e in audit["items"]] == [("create", "fixture")]
+    assert [(e["action"], e["source"]) for e in audit["items"]] == [("create", "fixture")] * 3
 
 
 def test_the_fixture_capture_is_loaded_only_while_there_are_none(tmp_path: Path) -> None:
