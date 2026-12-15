@@ -3,6 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-12-09
 **Issue:** #170 (epic #169; amends ADR-0019 section 9 and ADR-0017 sections 2 and 4)
+**Amended by:** ADR-0038 (section 1: a Lease comparison is a third read-only reader of a quote)
 
 ## Context
 
@@ -42,7 +43,8 @@ projection's employer super base. The follow-on quote workspace (#174) must reus
   `payment`.
 - **A Lease quote is the same row with `status = 'quote'`.** That is the whole marker. A quote is excluded
   from every household figure (Position commitments, reconciliation, prefill, projection) and only a Tax
-  what-if or Scenario overlay (#174) may select it. Accepting a quote is a `status` change to `existing`,
+  what-if, a Scenario overlay or a Lease comparison (a read-only reader that writes nothing; amended by
+  ADR-0038) may select it. Accepting a quote is a `status` change to `existing`,
   audited. Comparing quotes, the baseline link and quote intake are #174's. **Alternative rejected:** a separate
   quote table (duplicates the shape and forces a copy on acceptance).
 - **Documents are data, not code.** The lease form is registered once as a **Fill target** (ADR-0026) with

@@ -10,23 +10,32 @@ real. Every epic hangs off the backlog index, [#1](https://github.com/codebureau
 
 ## Current milestone
 
-**Salary packaging** ([#169](https://github.com/codebureau/Finance360/issues/169); approved
-2026-12-07, scoped 2026-12-09): the household can enter an existing novated lease and see its effect
-on pay: pre-tax and post-tax portions, taxable salary, the Income reconciliation, the Tax estimate
-and reportable fringe benefits. The projection's Superannuation Guarantee uses each Salary's stated
-base.
+**Lease quotes** ([#174](https://github.com/codebureau/Finance360/issues/174), milestone 9; scoped
+2026-12-15): at quote time the household enters two or more Lease quotes on a Salary and compares them
+side by side with having no lease and with the current Lease, each worked through that Salary's real
+pay, Tax estimate, super and reportable fringe benefits. A chosen quote can be accepted, becoming the
+Lease.
 
-- **Definition of Done:** a synthetic Member with a Salary and a lease shows the pay flow from gross
-  to take-home, a reconciliation that balances with Unreconciled visible, and a Tax estimate whose
-  taxable salary is net of packaging; every figure traces to its inputs and source; the Guide pages
-  for each changed screen are updated.
-- **Sub-issues of [#169](https://github.com/codebureau/Finance360/issues/169), in order:** #170 the
-  ADR (ADR-0037); #32 the existing lease entered by hand; #171 the lease through the Income
-  reconciliation and the Tax estimate; #14 reportable fringe benefits (employee contribution method);
-  #172 the projection's SG base (any time after #32).
-- **Not in this milestone:** comparing Lease quotes (#174, the follow-on: a quote workspace reusing
-  the lease shape), payslip and lease schedule Document profiles (#173), the residual in the
-  projection, bank deposit matching.
+- **Definition of Done:** a synthetic Member with a Salary, a current Lease and two Lease quotes shows
+  one screen, reached from the Salary, with take-home, tax and taxable salary for a financial year per
+  option, then super, reportable fringe benefits and the residual, then the total cost over the term;
+  the comparison is a live view, and no quote reaches the Position, reconciliation, Tax estimate or
+  projection until accepted (a test proves it); every figure traces to its inputs and source, and a
+  missing Rule figure is stated, never guessed; accepting is audited; no new sidebar entry; the Guide
+  pages for each changed screen are updated.
+- **Sub-issues of [#174](https://github.com/codebureau/Finance360/issues/174), in order:** #180 the
+  ADR (ADR-0038); #181 quotes entered by hand and listed on the Salary (can start before #180); #182
+  take-home and tax for one financial year; #183 super, reportable fringe benefits, residual and cost
+  over the term; #184 year by year over the term (colour-in, may slide); #185 accept a quote (any time
+  after #181).
+- **Not in this milestone:** a quote Document profile (#173 follow-on), a Scenario or projection overlay
+  of a quote, Division 293 and HELP per quote, the EV exemption and taxable-value methods, how the
+  residual is settled, a saved comparison record, quotes for anything but a novated lease.
+
+**Salary packaging** ([#169](https://github.com/codebureau/Finance360/issues/169); closed 2026-12-14,
+v0.18.0): an existing novated lease is reflected in pay, taxable salary, the Income reconciliation, the
+Tax estimate and reportable fringe benefits, and the projection's Superannuation Guarantee uses each
+Salary's stated base (#170 ADR-0037, #32, #171, #14, #172).
 
 **M4 Look-through analytics** ([#5](https://github.com/codebureau/Finance360/issues/5)) closed
 2026-12-08 (v0.17.0), after #88, #6 and #89. It ran interleaved with the Visual layer and Document
@@ -100,7 +109,8 @@ document, checks run, the owner confirming; a new provider's layout needs no cod
 | V | Visual layer ([#94](https://github.com/codebureau/Finance360/issues/94); interleaved with M4 from 2026-11-23; closed 2026-12-07) | The main screens lead with a Designed view (headline card, chart or stat tile, figures one disclosure away); Home shows net Position and Question readiness; a write shows what it changed |
 | D | Document intake ([#95](https://github.com/codebureau/Finance360/issues/95); closed 2026-12-07) | A PDF the household already receives fills the Super statement or Exposure profile form through a Document profile, checked and owner-confirmed, with no code per provider |
 | M5 | Super import (closed 2026-12-06; v0.15.0, v0.15.1) ([#7](https://github.com/codebureau/Finance360/issues/7)) | Super fund statements and exports replace manual super Valuations and option mix |
-| SP | Salary packaging (current) ([#169](https://github.com/codebureau/Finance360/issues/169)) | An existing novated lease is reflected in pay, taxable salary, the Income reconciliation, the Tax estimate, reportable fringe benefits and the projection's SG base |
+| SP | Salary packaging (closed 2026-12-14; v0.18.0) ([#169](https://github.com/codebureau/Finance360/issues/169)) | An existing novated lease is reflected in pay, taxable salary, the Income reconciliation, the Tax estimate, reportable fringe benefits and the projection's SG base |
+| LQ | Lease quotes (current) ([#174](https://github.com/codebureau/Finance360/issues/174)) | Two or more Lease quotes on a Salary are compared with no lease and the current Lease through the Salary's real pay, Tax estimate, super and reportable fringe benefits; a chosen quote can be accepted |
 
 ## Candidate milestones (unordered)
 
