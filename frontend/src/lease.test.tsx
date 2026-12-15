@@ -71,6 +71,35 @@ const lease: Lease = {
   term: { state: "in_force", payments_total: 104, payments_left: 50, as_at: "2026-12-09" },
 };
 
+// Two invented quotes on the same Salary, as in the fixture: they differ in payment, split and term.
+const quoteA: Lease = {
+  ...lease,
+  id: 11,
+  name: "Quote A (Sample Lessor)",
+  status: "quote",
+  payment: "380.00",
+  pre_tax_portion: "240.00",
+  post_tax_portion: "140.00",
+  running_costs: "95.00",
+  residual: "18000.00",
+  start_on: "2027-02-01",
+  end_on: "2031-01-31",
+  flow: { ...lease.flow, pre_tax: "240.00", tax_and_other: "644.61", post_tax: "140.00" },
+  term: { state: "not_started", payments_total: 104, payments_left: 104, as_at: "2026-12-09" },
+};
+const quoteB: Lease = {
+  ...quoteA,
+  id: 12,
+  name: "Quote B (Sample Financier)",
+  payment: "455.00",
+  pre_tax_portion: "155.00",
+  post_tax_portion: "300.00",
+  running_costs: null,
+  residual: "26500.00",
+  end_on: "2030-01-31",
+  flow: { ...lease.flow, pre_tax: "155.00", tax_and_other: "559.61", post_tax: "300.00" },
+};
+
 test("the pay flow is a waterfall that reconciles to the cent and the headline names the figures", () => {
   const model = payFlowModel(lease);
   expect(model.steps.map((s) => s.name)).toEqual([
@@ -105,9 +134,10 @@ test("the remaining term is worded from the dates and the residuals add exactly"
 
 type Call = { method: string; path: string; body?: Record<string, unknown> };
 
-function fakeBackend(opts: { leases?: Lease[]; save?: (body: Record<string, unknown>) => Response } = {}) {
+function fakeBackend(opts: { leases?: Lease[]; quotes?: Lease[]; save?: (body: Record<string, unknown>) => Response } = {}) {
   const calls: Call[] = [];
   const leases = opts.leases ?? [lease];
+  const quotes = opts.quotes ?? [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (request: Request) => {
@@ -121,6 +151,9 @@ function fakeBackend(opts: { leases?: Lease[]; save?: (body: Record<string, unkn
         return opts.save ? opts.save(body ?? {}) : json({ ...lease, id: 8 }, 201);
       if (path === "/api/leases/7" && request.method === "PUT") return json({ ...lease, ...body });
       if (path === "/api/leases/7" && request.method === "DELETE") return new Response(null, { status: 204 });
+      if (path === "/api/lease-quotes" && request.method === "GET") return json(quotes);
+      if (path === "/api/lease-quotes" && request.method === "POST") return json({ ...quoteA, id: 12 }, 201);
+      if (path === "/api/lease-quotes/11" && request.method === "DELETE") return new Response(null, { status: 204 });
       if (path === "/api/household")
         return json({
           name: "The Sample Household",
@@ -238,4 +271,59 @@ test("the Position has no commitment note while there is no lease", async () => 
   await renderAppAt("/position");
   await screen.findByRole("heading", { name: "Position" });
   await waitFor(() => expect(screen.queryByTestId("lease-commitments")).not.toBeInTheDocument());
+});
+
+test("the Salary's Lease quotes each lead with a Quote badge and a pay-flow chart, figures behind a disclosure", async () => {
+  fakeBackend({ quotes: [quoteA, quoteB] });
+  await renderAppAt("/income-streams/1");
+  const section = await screen.findByRole("region", { name: "Lease quotes" });
+  expect(await within(section).findAllByTestId("lease-quote-pay-flow")).toHaveLength(2);
+  expect(within(section).getAllByText("Quote")).toHaveLength(2);
+  expect(within(section).getByText(/240.00 comes out before tax/)).toBeInTheDocument();
+  expect(within(section).queryByRole("table")).not.toBeInTheDocument();
+  fireEvent.click(within(section).getByRole("button", { name: /Show figures: Quote A/ }));
+  const table = await within(section).findByRole("table", { name: "Figures for Quote A (Sample Lessor)" });
+  expect(within(table).getByText(/Residual due 31 January 2031/).closest("tr")).toHaveTextContent("18,000.00");
+  expect(within(table).getByText("Pre-tax packaging").closest("tr")).toHaveTextContent("Entered on this quote");
+  // the existing lease card is unchanged and stays a separate section
+  expect(screen.getAllByTestId("lease-pay-flow")).toHaveLength(1);
+});
+
+test("a quote is stated in a sheet and sent to the quote route, not the lease route", async () => {
+  const calls = fakeBackend({ quotes: [] });
+  await renderAppAt("/income-streams/1");
+  const section = await screen.findByRole("region", { name: "Lease quotes" });
+  fireEvent.click(await within(section).findByRole("button", { name: "Add a quote" }));
+  const form = await screen.findByRole("form", { name: "New lease quote" });
+  const field = (label: RegExp) => within(form).getByLabelText(label);
+  fireEvent.change(field(/^Name/), { target: { value: "Quote A (Sample Lessor)" } });
+  fireEvent.change(field(/^Lease payment/), { target: { value: "380.00" } });
+  fireEvent.change(field(/^Pre-tax portion/), { target: { value: "240.00" } });
+  fireEvent.change(field(/^Post-tax portion/), { target: { value: "140.00" } });
+  fireEvent.change(field(/^Residual/), { target: { value: "18000.00" } });
+  fireEvent.change(field(/^Starts/), { target: { value: "2027-02-01" } });
+  fireEvent.change(field(/^Ends/), { target: { value: "2031-01-31" } });
+  fireEvent.click(within(form).getByRole("button", { name: "Create quote" }));
+  await waitFor(() => expect(calls.find((c) => c.method === "POST")).toBeDefined());
+  const post = calls.find((c) => c.method === "POST");
+  expect(post?.path).toBe("/api/lease-quotes");
+  expect(post?.body).toMatchObject({ income_stream_id: 1, payment: "380.00", residual: "18000.00" });
+});
+
+test("deleting a quote is confirmed in a dialog that names it and goes to the quote route", async () => {
+  const calls = fakeBackend({ quotes: [quoteA] });
+  await renderAppAt("/income-streams/1");
+  fireEvent.keyDown(await screen.findByRole("button", { name: /More actions for Quote A/ }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Delete quote" }));
+  const dialog = await screen.findByRole("alertdialog");
+  expect(dialog).toHaveTextContent("Delete Quote A (Sample Lessor)?");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Delete quote" }));
+  await waitFor(() => expect(calls.find((c) => c.method === "DELETE")?.path).toBe("/api/lease-quotes/11"));
+});
+
+test("with no quote the section says so and offers to add one", async () => {
+  fakeBackend({ quotes: [] });
+  await renderAppAt("/income-streams/1");
+  const section = await screen.findByRole("region", { name: "Lease quotes" });
+  expect(await within(section).findByText(/No quotes on this Salary/)).toBeInTheDocument();
 });

@@ -915,6 +915,34 @@
       "start_on": "2024-11-25",
       "end_on": "2028-11-24",
       "notes": "Invented. About 5,000.00 a year before tax and 6,000.00 after tax, as on Alex's income statement."
+    },
+    {
+      "status": "quote",
+      "income_stream": "Alex salary (Sample Employer)",
+      "name": "Quote A (Sample Lessor)",
+      "frequency": "fortnightly",
+      "payment": "380.00",
+      "pre_tax_portion": "240.00",
+      "post_tax_portion": "140.00",
+      "running_costs": "95.00",
+      "residual": "18000.00",
+      "taxable_value": "8000.00",
+      "start_on": "2027-02-01",
+      "end_on": "2031-01-31",
+      "notes": "Invented. A four year quote, mostly pre-tax. Not part of any household figure."
+    },
+    {
+      "status": "quote",
+      "income_stream": "Alex salary (Sample Employer)",
+      "name": "Quote B (Sample Financier)",
+      "frequency": "fortnightly",
+      "payment": "455.00",
+      "pre_tax_portion": "155.00",
+      "post_tax_portion": "300.00",
+      "residual": "26500.00",
+      "start_on": "2027-02-01",
+      "end_on": "2030-01-31",
+      "notes": "Invented. A three year quote, mostly post-tax, with a bigger residual."
     }
   ],
   "tax_records": [

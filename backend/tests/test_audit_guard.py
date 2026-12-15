@@ -1438,6 +1438,7 @@ NOT_AUDITED: dict[str, str] = {
     "projection.scenarios.resolve_for": "read",
     "projection.obligations.get_lease": "read",
     "projection.obligations.list_leases": "read (existing leases; quotes only when asked for)",
+    "projection.obligations.list_quotes": "read (Lease quotes only; no household figure reads it)",
     "projection.obligations.lease_count_for_stream": "read (a guard on deleting a Salary)",
     "projection.income_streams.get_stream": "read",
     "projection.income_streams.list_streams": "read",

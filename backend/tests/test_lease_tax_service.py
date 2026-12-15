@@ -9,14 +9,10 @@ tests prove the queries, the Records-win choice and the routes.
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Any
 
 import pytest
-from sqlalchemy.orm import Session, sessionmaker
 
-from finance360.core.models.obligation import Obligation, ObligationLease
-from finance360.core.money import Money
 from support import TestClient
 
 ALEX, JORDAN = 1, 2
@@ -151,45 +147,6 @@ def test_an_override_beats_a_lease_derived_value(sample: TestClient) -> None:
     assert lines_of(view, "salary")["status"] == "overridden"
     applied = next(o for o in view["overrides"] if o["op"] == "set")
     assert applied["replaced"]["amount"] == SALARY_NETTED
-
-
-def add_quote(client: TestClient, pre_tax_minor: int) -> None:
-    """A Lease quote on Alex's Salary: the same row with ``status = 'quote'``."""
-    factory: sessionmaker[Session] = client.app.state.session_factory  # type: ignore[attr-defined]
-    with factory() as session, session.begin():
-        existing = session.query(ObligationLease).one()
-        row = Obligation(
-            name="Quote only",
-            kind_key="novated_lease",
-            status="quote",
-            member_id=ALEX,
-            start_on=date(2025, 7, 1),
-            end_on=date(2029, 6, 30),
-        )
-        row.lease = ObligationLease(
-            income_stream_id=existing.income_stream_id,
-            frequency="fortnightly",
-            payment=Money(pre_tax_minor * 2, "AUD"),
-            pre_tax_portion=Money(pre_tax_minor, "AUD"),
-            post_tax_portion=Money(pre_tax_minor, "AUD"),
-            residual=Money(0, "AUD"),
-        )
-        session.add(row)
-
-
-def test_a_lease_quote_never_reaches_the_prefill_or_the_reconciliation(sample: TestClient) -> None:
-    made = without_alex_statement(sample)
-    before = preview(sample, made)
-    before_recon = sample.get("/api/tax/income-reconciliation", params={"financial_year": YEAR})
-    add_quote(sample, 900_000)  # 9,000.00 a fortnight pre-tax: it would be unmissable
-    after = preview(sample, made)
-    assert total(after, ALEX, "salary") == total(before, ALEX, "salary")
-    assert lines_of(after, "salary")["value"]["amount"] == SALARY_NETTED
-    assert lines_of(after, "novated_lease_post_tax")["value"]["amount"] == "6000.02"
-    assert (
-        sample.get("/api/tax/income-reconciliation", params={"financial_year": YEAR}).json()
-        == before_recon.json()
-    )
 
 
 def reconciliation(client: TestClient, year: int) -> dict[str, Any]:

@@ -23,25 +23,41 @@ export async function fetchLeases(incomeStreamId?: number): Promise<Lease[]> {
   return data;
 }
 
-export async function createLease(input: LeaseInput): Promise<Lease> {
-  const { data, error, response } = await client.POST("/api/leases", { body: input });
-  if (!data) throw toApiError(error, response.status);
-  return data;
-}
+/** Which of the two a form, card or request is for: a Lease in force, or a Lease quote (a candidate). */
+export type LeaseKind = "lease" | "quote";
 
-export async function updateLease(id: number, input: LeaseInput): Promise<Lease> {
-  const { data, error, response } = await client.PUT("/api/leases/{lease_id}", {
-    params: { path: { lease_id: id } },
-    body: input,
+/** Lease quotes on a Salary, never part of a household figure. */
+export async function fetchLeaseQuotes(incomeStreamId?: number): Promise<Lease[]> {
+  const { data, error, response } = await client.GET("/api/lease-quotes", {
+    params: { query: incomeStreamId === undefined ? {} : { income_stream_id: incomeStreamId } },
   });
   if (!data) throw toApiError(error, response.status);
   return data;
 }
 
-export async function deleteLease(id: number): Promise<void> {
-  const { error, response } = await client.DELETE("/api/leases/{lease_id}", {
-    params: { path: { lease_id: id } },
-  });
+export async function createLease(input: LeaseInput, kind: LeaseKind = "lease"): Promise<Lease> {
+  const { data, error, response } =
+    kind === "quote"
+      ? await client.POST("/api/lease-quotes", { body: input })
+      : await client.POST("/api/leases", { body: input });
+  if (!data) throw toApiError(error, response.status);
+  return data;
+}
+
+export async function updateLease(id: number, input: LeaseInput, kind: LeaseKind = "lease"): Promise<Lease> {
+  const { data, error, response } =
+    kind === "quote"
+      ? await client.PUT("/api/lease-quotes/{quote_id}", { params: { path: { quote_id: id } }, body: input })
+      : await client.PUT("/api/leases/{lease_id}", { params: { path: { lease_id: id } }, body: input });
+  if (!data) throw toApiError(error, response.status);
+  return data;
+}
+
+export async function deleteLease(id: number, kind: LeaseKind = "lease"): Promise<void> {
+  const { error, response } =
+    kind === "quote"
+      ? await client.DELETE("/api/lease-quotes/{quote_id}", { params: { path: { quote_id: id } } })
+      : await client.DELETE("/api/leases/{lease_id}", { params: { path: { lease_id: id } } });
   if (!response.ok) throw toApiError(error, response.status);
 }
 

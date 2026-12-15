@@ -5,7 +5,15 @@ import { FieldMessage, GeneralError, inputClass } from "@/components/form-fields
 import { Button } from "@/components/ui/button";
 import { useDirtyFormProps } from "@/components/ui/dismiss-guard";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { createLease, FREQUENCIES, periodNoun, updateLease, type Lease, type LeaseInput } from "@/lib/leases";
+import {
+  createLease,
+  FREQUENCIES,
+  periodNoun,
+  updateLease,
+  type Lease,
+  type LeaseInput,
+  type LeaseKind,
+} from "@/lib/leases";
 
 function AmountField({
   label,
@@ -35,10 +43,12 @@ function AmountField({
 function LeaseForm({
   initial,
   streamId,
+  kind,
   onSaved,
 }: {
   initial?: Lease;
   streamId: number;
+  kind: LeaseKind;
   onSaved: () => void;
 }) {
   const [name, setName] = useState(initial?.name ?? "");
@@ -70,7 +80,7 @@ function LeaseForm({
         end_on: endOn || null,
         notes: notes.trim() === "" ? null : notes.trim(),
       };
-      return initial ? updateLease(initial.id, input) : createLease(input);
+      return initial ? updateLease(initial.id, input, kind) : createLease(input, kind);
     },
     onSuccess: onSaved,
   });
@@ -79,7 +89,7 @@ function LeaseForm({
   return (
     <form
       {...dirtyProps}
-      aria-label={initial ? `Edit ${initial.name}` : "New lease"}
+      aria-label={initial ? `Edit ${initial.name}` : kind === "quote" ? "New lease quote" : "New lease"}
       className="flex flex-col gap-4 overflow-y-auto pb-2"
       onSubmit={(e) => {
         e.preventDefault();
@@ -175,7 +185,7 @@ function LeaseForm({
           <Button variant="ghost">Cancel</Button>
         </SheetClose>
         <Button type="submit" disabled={save.isPending}>
-          {initial ? "Save" : "Create lease"}
+          {initial ? "Save" : kind === "quote" ? "Create quote" : "Create lease"}
         </Button>
       </div>
     </form>
@@ -183,7 +193,7 @@ function LeaseForm({
 }
 
 /**
- * Create (no `lease`) or edit a novated lease packaged from the Salary `streamId`, in a Sheet opened
+ * Create (no `lease`) or edit a novated lease (or, with `kind="quote"`, a Lease quote) packaged from the Salary `streamId`, in a Sheet opened
  * from `trigger`. A split that disagrees with the payment is saved and warned about on the card, never
  * refused here.
  */
@@ -192,26 +202,32 @@ export function LeaseSheet({
   streamId,
   trigger,
   onSaved,
+  kind = "lease",
 }: {
   lease?: Lease;
   streamId: number;
   trigger: ReactNode;
   onSaved: () => void;
+  kind?: LeaseKind;
 }) {
   const [open, setOpen] = useState(false);
+  const isQuote = kind === "quote";
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>{trigger}</SheetTrigger>
       <SheetContent className="sm:max-w-md">
-        <SheetTitle className="text-lg font-semibold">{lease ? `Edit ${lease.name}` : "New novated lease"}</SheetTitle>
+        <SheetTitle className="text-lg font-semibold">{lease ? `Edit ${lease.name}` : isQuote ? "New lease quote" : "New novated lease"}</SheetTitle>
         <SheetDescription className="text-sm text-muted-foreground">
           {lease
-            ? "Changes apply to this lease only. The Audit trail keeps what it said before."
-            : "State the lease as it appears on your payslip or the lessor's statement. Nothing here changes your tax or take-home yet."}
+            ? `Changes apply to this ${isQuote ? "quote" : "lease"} only. The Audit trail keeps what it said before.`
+            : isQuote
+              ? "State the quote as the lessor or your employer gave it. It is not part of any of your figures."
+              : "State the lease as it appears on your payslip or the lessor's statement. Nothing here changes your tax or take-home yet."}
         </SheetDescription>
         <LeaseForm
           initial={lease}
           streamId={streamId}
+          kind={kind}
           onSaved={() => {
             setOpen(false);
             onSaved();

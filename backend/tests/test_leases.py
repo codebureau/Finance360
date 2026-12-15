@@ -193,6 +193,8 @@ def test_a_salary_with_a_lease_cannot_be_deleted_until_the_lease_is(sample: Test
     assert "lease" in errors["income_stream"]
     lease = sample.get("/api/leases").json()[0]
     assert sample.delete(f"/api/leases/{lease['id']}").status_code == 204
+    for quote in sample.get("/api/lease-quotes").json():  # the fixture's quotes block it too
+        assert sample.delete(f"/api/lease-quotes/{quote['id']}").status_code == 204
     assert sample.delete(f"/api/income-streams/{alex}").status_code == 204
 
 

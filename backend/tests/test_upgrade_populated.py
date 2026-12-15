@@ -768,7 +768,9 @@ def _seed_leases(session: Session, data_dir: Path) -> None:
     through the real service, so a populated database holds one."""
     from finance360.capabilities.projection import obligations
 
-    assert obligations.load_fixture_leases(session, data_dir) == 1
+    assert (
+        obligations.load_fixture_leases(session, data_dir) == 3
+    )  # one existing lease and two quotes
 
 
 def _seed_access_token(session: Session, data_dir: Path) -> None:
@@ -2601,9 +2603,10 @@ def test_upgrading_to_0044_gives_every_income_stream_the_default_base_and_keeps_
     assert {r[-1] for r in streams.rows} == {"after_packaging"}
     gross = names.index("gross_annual_minor")
     assert sorted(int(str(r[gross])) for r in streams.rows) == [8_500_000, 12_000_000]
-    [lease] = final.tables["obligation_lease"].rows
     columns = [str(c[0]) for c in final.tables["obligation_lease"].columns]
-    row = dict(zip(columns, lease, strict=True))
+    leases = [dict(zip(columns, r, strict=True)) for r in final.tables["obligation_lease"].rows]
+    assert len(leases) == 3  # the existing lease and the fixture's two quotes
+    row = leases[0]  # the existing lease is created first
     assert (row["payment_minor"], row["pre_tax_portion_minor"], row["post_tax_portion_minor"]) == (
         42308,
         19231,
@@ -2616,8 +2619,11 @@ def test_upgrading_to_0044_gives_every_income_stream_the_default_base_and_keeps_
     )
     assert all(isinstance(v, int) for k, v in row.items() if k.endswith("_minor"))
     assert row["frequency"] == "fortnightly" and row["payment_ccy"] == "AUD"
-    [obligation] = final.tables["obligation"].rows
-    assert "existing" in obligation
+    statuses = sorted(
+        str(r[[str(c[0]) for c in final.tables["obligation"].columns].index("status")])
+        for r in final.tables["obligation"].rows
+    )
+    assert statuses == ["existing", "quote", "quote"]
 
 
 def test_downgrading_0044_drops_the_lease_tables_and_the_base_and_keeps_every_other_row(

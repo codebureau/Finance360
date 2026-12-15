@@ -125,6 +125,8 @@ def without_income_streams(client: TestClient) -> TestClient:
     """
     for lease in client.get("/api/leases").json():  # a Salary with a lease cannot be deleted
         assert client.delete(f"/api/leases/{lease['id']}").status_code == 204
+    for quote in client.get("/api/lease-quotes").json():  # nor one with a quote
+        assert client.delete(f"/api/lease-quotes/{quote['id']}").status_code == 204
     for stream in client.get("/api/income-streams").json():
         assert client.delete(f"/api/income-streams/{stream['id']}").status_code == 204
 

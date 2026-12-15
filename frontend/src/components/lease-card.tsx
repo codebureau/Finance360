@@ -15,6 +15,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -24,12 +25,14 @@ import { ViewCard } from "@/components/view-card";
 import { longDate } from "@/lib/due-cards";
 import {
   deleteLease,
+  fetchLeaseQuotes,
   fetchLeases,
   payFlowHeadline,
   payFlowModel,
   periodNoun,
   termText,
   type Lease,
+  type LeaseKind,
 } from "@/lib/leases";
 import type { IncomeStream } from "@/lib/income-streams";
 import { useRefreshLeases } from "@/lib/use-refresh-leases";
@@ -42,7 +45,7 @@ type FigureRow = { label: string; amount?: string | null; text?: string; source:
 export function leaseFigures(lease: Lease, stream: Pick<IncomeStream, "name">): FigureRow[] {
   const noun = periodNoun(lease.frequency);
   const periods = PERIODS[lease.frequency] ?? 0;
-  const entered = "Entered on this lease";
+  const entered = lease.status === "quote" ? "Entered on this quote" : "Entered on this lease";
   const fromSalary = `${stream.name}: the figure a year divided by ${periods}`;
   const f = lease.flow;
   const total = lease.term.payments_total;
@@ -112,18 +115,21 @@ function FiguresTable({ lease, stream }: { lease: Lease; stream: Pick<IncomeStre
 /** Delete lease, always confirmed: it names the lease and says what stays. */
 function DeleteLeaseDialog({
   lease,
+  kind,
   open,
   onOpenChange,
   onCloseAutoFocus,
 }: {
   lease: Lease;
+  kind: LeaseKind;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus: (e: Event) => void;
 }) {
+  const noun = kind === "quote" ? "quote" : "lease";
   const refresh = useRefreshLeases();
   const remove = useMutation({
-    mutationFn: () => deleteLease(lease.id),
+    mutationFn: () => deleteLease(lease.id, kind),
     onSuccess: () => {
       onOpenChange(false);
       refresh();
@@ -141,7 +147,7 @@ function DeleteLeaseDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>Delete {lease.name}?</AlertDialogTitle>
           <AlertDialogDescription>
-            The Salary stays as it is. The deletion is recorded in the Audit trail, which keeps what the lease said.
+            The Salary stays as it is. The deletion is recorded in the Audit trail, which keeps what the {noun} said.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <GeneralError error={remove.error} />
@@ -154,7 +160,7 @@ function DeleteLeaseDialog({
               remove.mutate();
             }}
           >
-            Delete lease
+            Delete {noun}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -168,23 +174,42 @@ function DeleteLeaseDialog({
  * figures (running costs, term, payments left, the residual) sit behind "Show figures", each with
  * where it came from. Warnings about figures that disagree are always visible, never a rejection.
  */
-export function LeaseCard({ lease, stream }: { lease: Lease; stream: IncomeStream }) {
+export function LeaseCard({
+  lease,
+  stream,
+  kind = "lease",
+}: {
+  lease: Lease;
+  stream: IncomeStream;
+  kind?: LeaseKind;
+}) {
   const refresh = useRefreshLeases();
   const [deleting, setDeleting] = useState(false);
   const menuRef = useRef<HTMLButtonElement>(null);
+  const noun = kind === "quote" ? "quote" : "lease";
   const headline = payFlowHeadline(lease);
   return (
     <>
       <ViewCard
         title={lease.name}
-        headline={headline}
+        headline={
+          kind === "quote" ? (
+            <>
+              <Badge className="mr-2 align-middle">Quote</Badge>
+              {headline}
+            </>
+          ) : (
+            headline
+          )
+        }
         toolbar={
           <>
             <LeaseSheet
               lease={lease}
               streamId={stream.id}
+              kind={kind}
               onSaved={refresh}
-              trigger={<Button variant="outline">Edit lease</Button>}
+              trigger={<Button variant="outline">Edit {noun}</Button>}
             />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -194,7 +219,7 @@ export function LeaseCard({ lease, stream }: { lease: Lease; stream: IncomeStrea
               </DropdownMenuTrigger>
               <DropdownMenuContent>
                 <DropdownMenuItem destructive onSelect={() => setDeleting(true)}>
-                  Delete lease
+                  Delete {noun}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -224,18 +249,20 @@ export function LeaseCard({ lease, stream }: { lease: Lease; stream: IncomeStrea
           model={payFlowModel(lease)}
           what={`one ${periodNoun(lease.frequency)} of pay for ${lease.name}`}
           headline={headline}
-          testId="lease-pay-flow"
+          testId={kind === "quote" ? "lease-quote-pay-flow" : "lease-pay-flow"}
         />
         <p className="text-sm text-muted-foreground">
           One pay period of the Salary, as entered. Tax and other is the balance, not a tax calculation: the Income
-          reconciliation works the real tax out. The lease lowers the Tax estimate&apos;s prefilled salary and, unless the Salary pays
-          super on full pay, the pay the projection works employer super out on; it does not change take-home in the
-          projection yet (coming later).
+          reconciliation works the real tax out.{" "}
+          {kind === "quote"
+            ? "A quote is not part of the Position, the Income reconciliation, the Tax estimate or the projection: it changes none of your figures."
+            : "The lease lowers the Tax estimate's prefilled salary and, unless the Salary pays super on full pay, the pay the projection works employer super out on; it does not change take-home in the projection yet (coming later)."}
         </p>
       </ViewCard>
       <DeleteLeaseDialog
         key={lease.id}
         lease={lease}
+        kind={kind}
         open={deleting}
         onOpenChange={setDeleting}
         onCloseAutoFocus={(e) => {
@@ -290,6 +317,65 @@ export function LeasesSection({ stream }: { stream: IncomeStream }) {
             }
           />
         </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * The Lease quotes on a Salary: offers being considered, each a card with its pay-flow chart (the
+ * lease card's, one pay period) and its figures behind "Show figures". A quote is a candidate and
+ * changes no figure of the household; comparing quotes is coming later.
+ */
+export function LeaseQuotesSection({ stream }: { stream: IncomeStream }) {
+  const refresh = useRefreshLeases();
+  const quotes = useQuery({
+    queryKey: ["leases", "quotes", { stream: stream.id }],
+    queryFn: () => fetchLeaseQuotes(stream.id),
+  });
+  const rows = quotes.data ?? [];
+  return (
+    <section aria-label="Lease quotes" className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">Lease quotes</h2>
+        {rows.length > 0 && (
+          <LeaseSheet
+            streamId={stream.id}
+            kind="quote"
+            onSaved={refresh}
+            trigger={
+              <Button variant="outline">
+                <Plus size={16} aria-hidden />
+                Add a quote
+              </Button>
+            }
+          />
+        )}
+      </div>
+      {quotes.error && <p className="text-destructive">Could not load the quotes: {quotes.error.message}</p>}
+      {rows.map((q) => (
+        <LeaseCard key={q.id} lease={q} stream={stream} kind="quote" />
+      ))}
+      {quotes.data && rows.length === 0 && (
+        <Card>
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 text-sm">
+            <p className="text-muted-foreground">
+              No quotes on this Salary. Add one when you are offered a lease to see how a pay period would split. A quote
+              changes none of your figures.
+            </p>
+            <LeaseSheet
+              streamId={stream.id}
+              kind="quote"
+              onSaved={refresh}
+              trigger={
+                <Button variant="outline">
+                  <Plus size={16} aria-hidden />
+                  Add a quote
+                </Button>
+              }
+            />
+          </CardContent>
+        </Card>
       )}
     </section>
   );
