@@ -350,7 +350,8 @@ def delete_stream(session: Session, context: AuditContext, stream_id: int) -> No
         raise ValidationError(
             [
                 FieldError(
-                    "income_stream", "Delete this Salary's lease first: it is packaged from it."
+                    "income_stream",
+                    "Delete this Salary's lease and quotes first: they are packaged from it.",
                 )
             ]
         )

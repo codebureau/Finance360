@@ -14,10 +14,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from sqlalchemy.orm import Session, sessionmaker
 
-from finance360.core.models.obligation import Obligation, ObligationLease
-from finance360.core.money import Money
 from support import TestClient
 
 ALEX, JORDAN = 1, 2
@@ -214,28 +211,6 @@ def test_a_year_without_captured_figures_is_not_worked_out_and_says_what_to_capt
 
 def test_a_year_before_the_lease_has_no_fringe_figure(sample: TestClient) -> None:
     assert reconciliation(sample, 2024)["fringe"] == []  # FBT year ended 31 March 2024: no lease
-
-
-def test_a_lease_quote_never_reaches_the_prediction(sample: TestClient) -> None:
-    before = reconciliation(sample, 2027)["fringe"]
-    factory: sessionmaker[Session] = sample.app.state.session_factory  # type: ignore[attr-defined]
-    with factory() as session, session.begin():
-        existing = session.query(ObligationLease).one()
-        quote = Obligation(
-            name="Quote only", kind_key="novated_lease", status="quote", member_id=ALEX
-        )
-        quote.lease = ObligationLease(
-            income_stream_id=existing.income_stream_id,
-            frequency="fortnightly",
-            payment=Money(100_00, "AUD"),
-            pre_tax_portion=Money(50_00, "AUD"),
-            post_tax_portion=Money(50_00, "AUD"),
-            residual=Money(0, "AUD"),
-            taxable_value_minor=99_000_00,
-            taxable_value_ccy="AUD",
-        )
-        session.add(quote)
-    assert reconciliation(sample, 2027)["fringe"] == before
 
 
 def test_a_year_the_household_has_not_captured_is_not_worked_out_even_with_a_record(

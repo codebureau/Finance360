@@ -105,3 +105,34 @@ def test_lease_writes_work_over_a_real_server_and_are_read_back_at_once(
         "update",
         "create",
     ]
+
+
+def test_lease_quote_writes_work_over_a_real_server_and_stay_out_of_the_lease_list(
+    signed_in: httpx.Client,
+) -> None:
+    http = signed_in
+    streams = {
+        s["owners"][0]["member_name"]: s["id"] for s in http.get("/api/income-streams").json()
+    }
+    body = {**LEASE, "name": "Quote J", "income_stream_id": streams["Jordan Sample"]}
+    assert http.get("/api/lease-quotes").status_code == 200  # signed in
+
+    made = http.post("/api/lease-quotes", json=body)
+    assert made.status_code == 201, made.text
+    quote_id = made.json()["id"]
+    assert made.json()["status"] == "quote"
+    assert quote_id in {x["id"] for x in http.get("/api/lease-quotes").json()}  # committed
+    assert quote_id not in {x["id"] for x in http.get("/api/leases").json()}
+
+    bad = http.put(f"/api/lease-quotes/{quote_id}", json={**body, "payment": "abc"})
+    assert bad.status_code == 422 and bad.json()["errors"][0]["field"] == "payment"
+    edited = http.put(f"/api/lease-quotes/{quote_id}", json={**body, "residual": "11000.00"})
+    assert edited.status_code == 200 and edited.json()["residual"] == "11000.00"
+    assert http.delete(f"/api/lease-quotes/{quote_id}").status_code == 204
+    assert http.delete(f"/api/lease-quotes/{quote_id}").status_code == 404
+    trail = http.get("/api/audit", params={"entity_type": "obligation"}).json()["items"]
+    assert [e["action"] for e in trail if e["entity_id"] == quote_id] == [
+        "delete",
+        "update",
+        "create",
+    ]

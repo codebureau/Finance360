@@ -2,8 +2,9 @@
 and the pure ``capabilities.projection.lease``.
 
 A **Lease** is an existing novated lease packaged from a Member's Salary. Amounts are plain decimal
-strings in AUD, never JSON numbers. Quotes are excluded from every list (they are #174's). The
-warnings are sentences about figures that disagree; they never reject a save.
+strings in AUD, never JSON numbers. Quotes are excluded from every list here; they have their own
+routes (``lease_quotes``). The warnings are sentences about figures that disagree; they never
+reject a save.
 """
 
 from __future__ import annotations
@@ -45,7 +46,9 @@ class LeaseOut(BaseModel):
     name: str
     notes: str | None
     kind_key: str
-    status: str = Field(description="existing, or quote (never listed here).")
+    status: str = Field(
+        description="existing, or quote (a quote is listed under /api/lease-quotes)."
+    )
     member_id: int
     member_name: str
     income_stream_id: int
@@ -85,7 +88,7 @@ class LeaseIn(BaseModel):
     notes: str | None = None
 
 
-def _out(row: Obligation, as_at: date) -> LeaseOut:
+def lease_out(row: Obligation, as_at: date) -> LeaseOut:
     terms = obligations.terms_of(row)
     stream = terms.income_stream
     take_home = stream.take_home_annual
@@ -136,7 +139,7 @@ def _out(row: Obligation, as_at: date) -> LeaseOut:
     )
 
 
-def _input(body: LeaseIn) -> obligations.LeaseInput:
+def lease_input(body: LeaseIn) -> obligations.LeaseInput:
     return obligations.LeaseInput(
         name=body.name,
         income_stream_id=body.income_stream_id,
@@ -158,7 +161,7 @@ def list_leases(session: SessionDep, income_stream_id: int | None = None) -> lis
     """Existing leases, optionally those packaged from one Salary. Quotes are never listed."""
     today = household_today(session)
     rows = obligations.list_leases(session, stream_id=income_stream_id)
-    return [_out(r, today) for r in rows]
+    return [lease_out(r, today) for r in rows]
 
 
 @router.get(
@@ -168,7 +171,7 @@ def list_leases(session: SessionDep, income_stream_id: int | None = None) -> lis
     responses=ERRORS,  # type: ignore[arg-type]
 )
 def get_lease(lease_id: int, session: SessionDep) -> LeaseOut:
-    return _out(obligations.get_lease(session, lease_id), household_today(session))
+    return lease_out(obligations.get_lease(session, lease_id), household_today(session))
 
 
 @router.post(
@@ -179,7 +182,9 @@ def get_lease(lease_id: int, session: SessionDep) -> LeaseOut:
     responses=ERRORS,  # type: ignore[arg-type]
 )
 def create_lease(body: LeaseIn, session: SessionDep, ctx: ContextDep) -> LeaseOut:
-    return _out(obligations.create_lease(session, ctx, _input(body)), household_today(session))
+    return lease_out(
+        obligations.create_lease(session, ctx, lease_input(body)), household_today(session)
+    )
 
 
 @router.put(
@@ -189,8 +194,8 @@ def create_lease(body: LeaseIn, session: SessionDep, ctx: ContextDep) -> LeaseOu
     responses=ERRORS,  # type: ignore[arg-type]
 )
 def update_lease(lease_id: int, body: LeaseIn, session: SessionDep, ctx: ContextDep) -> LeaseOut:
-    row = obligations.update_lease(session, ctx, lease_id, _input(body))
-    return _out(row, household_today(session))
+    row = obligations.update_lease(session, ctx, lease_id, lease_input(body))
+    return lease_out(row, household_today(session))
 
 
 @router.delete(

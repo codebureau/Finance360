@@ -33,6 +33,7 @@ from finance360.api import (
     imports,
     income_streams,
     instruments,
+    lease_quotes,
     leases,
     library,
     look_through,
@@ -450,6 +451,7 @@ def create_app(
     app.include_router(projection.router, dependencies=signed_in)
     app.include_router(income_streams.router, dependencies=signed_in)
     app.include_router(leases.router, dependencies=signed_in)
+    app.include_router(lease_quotes.router, dependencies=signed_in)
     app.include_router(scenarios.router, dependencies=signed_in)
     app.include_router(tax.router, dependencies=signed_in)
     app.include_router(tax_estimates.router, dependencies=signed_in)

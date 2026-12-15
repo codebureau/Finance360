@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 
 import { FieldMessage, GeneralError } from "@/components/form-fields";
 import { IncomeStreamSheet } from "@/components/income-stream-form";
-import { LeasesSection } from "@/components/lease-card";
+import { LeaseQuotesSection, LeasesSection } from "@/components/lease-card";
 import { useRefreshIncomeStreams } from "@/components/income-streams-page";
 import {
   AlertDialog,
@@ -175,6 +175,7 @@ function StreamDetail({ stream }: { stream: IncomeStream }) {
         </CardContent>
       </Card>
       <LeasesSection stream={stream} />
+      <LeaseQuotesSection stream={stream} />
       <div>
         <Link
           to="/audit"

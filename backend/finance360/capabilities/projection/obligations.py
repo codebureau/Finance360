@@ -4,9 +4,10 @@ Reads and writes of ``obligation`` and ``obligation_lease``. Mutating functions 
 ``Session`` and an explicit ``AuditContext``, write the audit record (entity type ``obligation``) in
 that session and flush, never commit. Rows are edited in place; the Audit trail is the history.
 
-This slice creates **existing** leases only. The ``quote`` status is in the schema, and every list
-here excludes it unless asked, so a quote can never reach a household figure (ADR-0037); the quote
-workspace is #174's. A lease belongs to the Member who owns its Salary and is packaged from it.
+A row is an **existing** lease or a **quote** (``status``). Every list here excludes quotes unless
+asked, so a quote can never reach a household figure (ADR-0037); quotes have their own list
+(``list_quotes``) and the same create, edit and delete, which keep the row's status. A lease belongs
+to the Member who owns its Salary and is packaged from it.
 Nothing here changes a figure the household stated: the split check warns (``lease.warnings``).
 """
 
@@ -57,10 +58,14 @@ class LeaseInput:
 # --- reads ---------------------------------------------------------------------------------
 
 
-def get_lease(session: Session, obligation_id: int) -> Obligation:
+_NOUN = {EXISTING: "Lease", QUOTE: "Lease quote"}
+
+
+def get_lease(session: Session, obligation_id: int, status: str = EXISTING) -> Obligation:
+    """A lease of the given status (existing by default); a quote id is not found as a lease."""
     row = session.get(Obligation, obligation_id)
-    if row is None or row.lease is None:
-        raise NotFoundError(f"Lease {obligation_id} does not exist.")
+    if row is None or row.lease is None or row.status != status:
+        raise NotFoundError(f"{_NOUN[status]} {obligation_id} does not exist.")
     return row
 
 
@@ -76,6 +81,19 @@ def list_leases(
     )
     if not include_quotes:
         statement = statement.where(Obligation.status == EXISTING)
+    if stream_id is not None:
+        statement = statement.where(ObligationLease.income_stream_id == stream_id)
+    return list(session.scalars(statement))
+
+
+def list_quotes(session: Session, *, stream_id: int | None = None) -> list[Obligation]:
+    """Lease quotes by name, optionally those on one Salary. Nothing else reads quotes."""
+    statement = (
+        select(Obligation)
+        .join(ObligationLease, ObligationLease.obligation_id == Obligation.id)
+        .where(Obligation.kind_key == lease.NOVATED_LEASE, Obligation.status == QUOTE)
+        .order_by(Obligation.name, Obligation.id)
+    )
     if stream_id is not None:
         statement = statement.where(ObligationLease.income_stream_id == stream_id)
     return list(session.scalars(statement))
@@ -260,19 +278,23 @@ def _apply(row: Obligation, terms: ObligationLease, c: _Checked) -> None:
 
 def _summary(row: Obligation) -> str:
     terms = terms_of(row)
+    noun = "lease quote" if row.status == QUOTE else "lease"
     return (
-        f"'{row.name}' ({format_amount(terms.payment)} a {lease.FREQUENCY_LABEL[terms.frequency]})"
+        f"{noun} '{row.name}' "
+        f"({format_amount(terms.payment)} a {lease.FREQUENCY_LABEL[terms.frequency]})"
     )
 
 
 # --- writes --------------------------------------------------------------------------------
 
 
-def create_lease(session: Session, context: AuditContext, given: LeaseInput) -> Obligation:
-    """State an **existing** novated lease on a Salary (a quote is #174's)."""
+def create_lease(
+    session: Session, context: AuditContext, given: LeaseInput, status: str = EXISTING
+) -> Obligation:
+    """State a novated lease on a Salary: an **existing** one, or (``status="quote"``) a quote."""
     c = _check(session, given)
     zero = Money.zero(BASE_CURRENCY)
-    row = Obligation(name=c.name, kind_key=lease.NOVATED_LEASE, status=EXISTING, member_id=0)
+    row = Obligation(name=c.name, kind_key=lease.NOVATED_LEASE, status=status, member_id=0)
     terms = ObligationLease(
         income_stream_id=c.stream.id,
         frequency=c.frequency,
@@ -292,16 +314,21 @@ def create_lease(session: Session, context: AuditContext, given: LeaseInput) -> 
         entity_id=row.id,
         action="create",
         after=_snapshot(row),
-        summary=f"Added lease {_summary(row)} on {c.stream.name}",
+        summary=f"Added {_summary(row)} on {c.stream.name}",
     )
     return row
 
 
 def update_lease(
-    session: Session, context: AuditContext, obligation_id: int, given: LeaseInput
+    session: Session,
+    context: AuditContext,
+    obligation_id: int,
+    given: LeaseInput,
+    status: str = EXISTING,
 ) -> Obligation:
-    """Correct a lease in place; the Audit trail keeps what it said before."""
-    row = get_lease(session, obligation_id)
+    """Correct a lease (or quote) in place; the Audit trail keeps what it said before. The status
+    never changes here."""
+    row = get_lease(session, obligation_id, status)
     terms = terms_of(row)
     c = _check(session, given)
     before = _snapshot(row)
@@ -317,15 +344,17 @@ def update_lease(
             action="update",
             before=before,
             after=after,
-            summary=f"Edited lease {_summary(row)}",
+            summary=f"Edited {_summary(row)}",
         )
     return row
 
 
-def delete_lease(session: Session, context: AuditContext, obligation_id: int) -> None:
-    row = get_lease(session, obligation_id)
+def delete_lease(
+    session: Session, context: AuditContext, obligation_id: int, status: str = EXISTING
+) -> None:
+    row = get_lease(session, obligation_id, status)
     before = _snapshot(row)
-    summary = f"Deleted lease {_summary(row)}"
+    summary = f"Deleted {_summary(row)}"
     session.delete(row)
     session.flush()
     audit.record(
@@ -350,7 +379,8 @@ def load_fixture_leases(session: Session, data_dir: Path) -> int:
     Reads ``leases`` from ``<data_dir>/household.json``: each entry names its Salary
     (``income_stream``) and gives a ``name``, ``frequency``, ``payment``, ``pre_tax_portion``,
     ``post_tax_portion``, ``residual``, ``start_on`` and ``end_on``, and optional ``running_costs``,
-    ``taxable_value`` and ``notes``. Run after the income streams load.
+    ``taxable_value`` and ``notes``, and ``status`` (``existing``, the default, or ``quote``). Run
+    after the income streams load.
     """
     path = data_dir / household.FIXTURE_FILENAME
     if not path.is_file():
@@ -377,5 +407,6 @@ def load_fixture_leases(session: Session, data_dir: Path) -> int:
                 taxable_value=e.get("taxable_value"),
                 notes=e.get("notes"),
             ),
+            e.get("status", EXISTING),
         )
     return len(entries)
