@@ -133,9 +133,21 @@ the lessor, so it is not an Account.
 _Avoid_: Car loan, Vehicle account
 
 **Lease quote**:
-A Lease with status `quote`: hypothetical, excluded from every household figure until a what-if selects it
-or it is accepted (ADR-0037).
+A Lease with status `quote`: hypothetical, excluded from every household figure until it is accepted. Only a
+Tax what-if, a Scenario overlay or a Lease comparison may read it (ADR-0037, ADR-0038).
 _Avoid_: Draft lease, Scenario
+
+**Lease comparison**:
+A live, read-only view on one Salary that works the Salary's pay for a financial year with No lease, the
+current Lease (Keep current) and each Lease quote in turn, a quote replacing the current Lease, and sets the
+results side by side. It is calculated on demand from the saved quotes and writes nothing (ADR-0038).
+_Avoid_: Quote workspace (the screen's place, not the thing), Lease scenario, Lease what-if (a Tax what-if is a
+different record), Lease calculator
+
+**Cost over the term**:
+In a Lease comparison, the take-home given up against No lease across a quote's term, plus its residual. A
+stated comparison figure, not a cash flow and not a forecast of the household's wealth (ADR-0038).
+_Avoid_: Total cost of ownership, Lease cost
 
 **Packaging**:
 Pay the Member directs to a benefit before or after tax. The **pre-tax portion** comes out of gross pay
