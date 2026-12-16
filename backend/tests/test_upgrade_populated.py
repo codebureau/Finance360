@@ -962,9 +962,9 @@ def _schema_as_it_stood(engine: Engine) -> Iterator[None]:
     # Likewise a database from before 0044 has no ``obligation`` table, so it has no leases: the Tax
     # estimate's prefill (which nets a lease off a Salary) reads none, as the query would find.
     no_obligations = not have.has_table("obligation")
-    real_lease_facts = tax_service._lease_facts
+    real_lease_facts = tax_service.lease_facts
     if no_obligations:
-        tax_service._lease_facts = lambda _session, _stream_ids: {}
+        tax_service.lease_facts = lambda _session, _stream_ids, _status="existing": {}
     # And the projection's SG base reads those leases too (none to take off the base).
     real_packaging = income_streams._packaging_by_stream  # pyright: ignore[reportPrivateUsage]
     if no_obligations:
@@ -987,7 +987,7 @@ def _schema_as_it_stood(engine: Engine) -> Iterator[None]:
         yield
     finally:
         rulepack_store.effective_pack = real_effective_pack
-        tax_service._lease_facts = real_lease_facts
+        tax_service.lease_facts = real_lease_facts
         income_streams._packaging_by_stream = real_packaging  # pyright: ignore[reportPrivateUsage]
         event.remove(Session, "do_orm_execute", defer_absent)
         for cls in absent:

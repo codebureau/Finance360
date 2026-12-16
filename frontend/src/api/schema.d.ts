@@ -1737,6 +1737,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lease-quotes/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lease Comparison
+         * @description No lease, the current Lease and each Lease quote on a Salary for one financial year:
+         *     pay, packaging, tax and modelled take-home, with each figure's inputs and source. A live view:
+         *     it writes nothing. A year without tax tables says what is missing and compares nothing.
+         */
+        get: operations["getLeaseComparison"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/lease-quotes/{quote_id}": {
         parameters: {
             query?: never;
@@ -4190,6 +4212,56 @@ export interface components {
              */
             year: number;
         };
+        /** ComparedFigureOut */
+        ComparedFigureOut: {
+            /**
+             * Amount
+             * @description A decimal amount in AUD, signed, or null when it cannot be worked out.
+             */
+            amount: string | null;
+            /**
+             * Inputs
+             * @description How it was reached, or why it cannot be, in plain words.
+             */
+            inputs: string;
+            /**
+             * Source
+             * @description entered, lease_derived, rule_figure or calculated.
+             */
+            source: string;
+        };
+        /** ComparedOptionOut */
+        ComparedOptionOut: {
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @description no_lease, current or quote.
+             */
+            kind: string;
+            /**
+             * Lease Days
+             * @description Days of the year a lease of this option is in force.
+             */
+            lease_days: number;
+            /** Name */
+            name: string;
+            pay_before_packaging: components["schemas"]["ComparedFigureOut"];
+            post_tax_lease: components["schemas"]["ComparedFigureOut"];
+            pre_tax_packaging: components["schemas"]["ComparedFigureOut"];
+            /**
+             * Quote Id
+             * @description The quote's id, for a quote.
+             */
+            quote_id: number | null;
+            take_home: components["schemas"]["ComparedFigureOut"];
+            /** @description No lease's take-home less this option's, signed. Null for No lease. */
+            take_home_given_up: components["schemas"]["ComparedFigureOut"] | null;
+            tax: components["schemas"]["ComparedFigureOut"];
+            /** @description No lease's tax less this option's, signed. Null for No lease. */
+            tax_saved: components["schemas"]["ComparedFigureOut"] | null;
+            taxable_salary: components["schemas"]["ComparedFigureOut"];
+        };
         /** ComparedScenarioOut */
         ComparedScenarioOut: {
             /** @description The Age Pension in brief; null when not resolved. */
@@ -4237,6 +4309,23 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** ComparisonGapOut */
+        ComparisonGapOut: {
+            /**
+             * Baseline Name
+             * @description The column the gap is stated against.
+             */
+            baseline_name: string;
+            /** Entered Take Home */
+            entered_take_home: string;
+            /**
+             * Gap
+             * @description Entered less modelled, signed. Common to every column.
+             */
+            gap: string;
+            /** Modelled Take Home */
+            modelled_take_home: string;
+        };
         /** ComparisonOut */
         ComparisonOut: {
             /**
@@ -4256,6 +4345,16 @@ export interface components {
              * @description True when the Scenarios that resolved do not all use the same spending phases.
              */
             spending_differs: boolean;
+        };
+        /** ComparisonYearOut */
+        ComparisonYearOut: {
+            /**
+             * Financial Year
+             * @description The year it ends in: 2028 is FY 2027-28.
+             */
+            financial_year: number;
+            /** Label */
+            label: string;
         };
         /** ConcentrationOut */
         ConcentrationOut: {
@@ -6189,6 +6288,47 @@ export interface components {
              * @description Null is the Household defaults.
              */
             scenario_id: number | null;
+        };
+        /** LeaseComparisonOut */
+        LeaseComparisonOut: {
+            common_gap: components["schemas"]["ComparisonGapOut"] | null;
+            /**
+             * Default Note
+             * @description Why the default is not a full year, or empty.
+             */
+            default_note: string;
+            /** Default Year */
+            default_year: number;
+            /** Financial Year */
+            financial_year: number;
+            /** Financial Year Label */
+            financial_year_label: string;
+            /** Income Stream Id */
+            income_stream_id: number;
+            /** Income Stream Name */
+            income_stream_name: string;
+            /** Member Name */
+            member_name: string;
+            /** Options */
+            options: components["schemas"]["ComparedOptionOut"][];
+            /** Rule Pack */
+            rule_pack: string;
+            /**
+             * Salary Days
+             * @description Days the Salary is in force; 0 means nothing to show.
+             */
+            salary_days: number;
+            /** Tax Available */
+            tax_available: boolean;
+            /**
+             * Tax Note
+             * @description What the year's Rule figures lack, or empty.
+             */
+            tax_note: string;
+            /** Year Days */
+            year_days: number;
+            /** Years */
+            years: components["schemas"]["ComparisonYearOut"][];
         };
         /** LeaseIn */
         LeaseIn: {
@@ -17054,6 +17194,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LeaseOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getLeaseComparison: {
+        parameters: {
+            query: {
+                /** @description The Salary the quotes are packaged from. */
+                income_stream_id: number;
+                /** @description The year it ends in: 2028 is FY 2027-28. Default: the first full year. */
+                financial_year?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaseComparisonOut"];
                 };
             };
             /** @description Not Found */

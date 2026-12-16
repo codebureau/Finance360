@@ -46,6 +46,7 @@ from finance360.capabilities.projection import (
     engine,
     income,
     income_streams,
+    lease_compare,
     life_events,
     rules,
     scenarios,
@@ -70,6 +71,8 @@ from finance360.capabilities.projection.input import (
     age_on,
 )
 from finance360.capabilities.reference import exposure_profiles
+from finance360.capabilities.tax import pack_rules
+from finance360.capabilities.tax import service as tax_service
 from finance360.core import rulepack, rulepack_store
 from finance360.core.errors import FieldError, ValidationError
 from finance360.core.exposure import ASSET_CLASS
@@ -967,3 +970,92 @@ def differing_assumptions(
 def spending_plans_differ(plans: Sequence[Sequence[spending.Phase]]) -> bool:
     """True when the Scenarios' spending phase lists are not all the same (order ignored)."""
     return len({spending.ordered(p) for p in plans}) > 1
+
+
+# --- Lease comparison (ADR-0038) -------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class LeaseComparisonView:
+    """A comparison of one Salary's Lease quotes for one financial year, with the years to offer."""
+
+    stream_id: int
+    stream_name: str
+    member_name: str
+    years: tuple[int, ...]
+    default_year: int
+    #: Why the default year is not a full year in force, or empty.
+    default_note: str
+    #: The Rule pack the figures came from (empty when there is none).
+    pack_label: str
+    comparison: lease_compare.Comparison
+
+
+def compare_lease_quotes(
+    session: Session, income_stream_id: int, financial_year: int | None = None
+) -> LeaseComparisonView:
+    """Each Lease quote on a Salary, the current Lease and No lease, for one financial year.
+
+    **A live, read-only view** (ADR-0038 section 6): it calculates from the saved quotes, the Salary
+    and the Rule pack, and writes nothing. It is the one reader that selects ``quote`` leases; every
+    household figure still sees existing leases only. The year's Rule figures are exact (never
+    carried): a year without tax tables says what is missing and still shows the lines that do not
+    need them. The default year is the first full year in force.
+    """
+    stream = income_streams.get_stream(session, income_stream_id)
+    owners = {o.member_id for o in stream.owners}
+    facts = next(f for f in tax_service.stream_facts(session, owners) if f.stream_id == stream.id)
+    quotes = tax_service.lease_facts(session, [stream.id], tax_service.QUOTE_LEASE).get(
+        stream.id, []
+    )
+    choice = lease_compare.year_choice(
+        (facts.start_on, facts.end_on),
+        [(q.start_on, q.end_on) for q in quotes],
+        household.household_today(session),
+    )
+    fy = financial_year if financial_year is not None else choice.default
+    years = choice.years if fy in choice.years else tuple(sorted({*choice.years, fy}))
+    options = [lease_compare.Option(lease_compare.NO_LEASE, "No lease", lease_compare.NO_LEASE)]
+    if facts.leases:
+        options.append(
+            lease_compare.Option(
+                lease_compare.CURRENT, "Keep current", lease_compare.CURRENT, facts.leases
+            )
+        )
+    options.extend(
+        lease_compare.Option(
+            f"quote-{q.obligation_id}", q.name, lease_compare.QUOTE, (q,), q.obligation_id
+        )
+        for q in quotes
+    )
+    pack = tax_service.effective_pack(session)
+    rules = None
+    note = ""
+    try:
+        if pack is None:
+            raise pack_rules.TaxRulesError("There is no Rule pack for tax.")
+        rules = pack_rules.build_rules(pack, fy)
+    except pack_rules.TaxRulesError as error:
+        note = str(error)
+    member_id = facts.shares[0][0]
+    member = household.get_member(session, member_id)
+    comparison = lease_compare.compare(
+        facts,
+        options,
+        fy,
+        member_id,
+        member.date_of_birth,
+        rules,
+        note,
+        pack.version_label if pack else "",
+    )
+    return LeaseComparisonView(
+        stream.id,
+        stream.name,
+        member.name,
+        years,
+        choice.default,
+        choice.note,
+        pack.version_label if pack else "",
+        comparison,
+    )

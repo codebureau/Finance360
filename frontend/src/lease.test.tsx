@@ -326,4 +326,14 @@ test("with no quote the section says so and offers to add one", async () => {
   await renderAppAt("/income-streams/1");
   const section = await screen.findByRole("region", { name: "Lease quotes" });
   expect(await within(section).findByText(/No quotes on this Salary/)).toBeInTheDocument();
+  // nothing to compare yet, so no link to the comparison
+  expect(within(section).queryByRole("link", { name: "Compare quotes" })).not.toBeInTheDocument();
+});
+
+test("with quotes the section links to the comparison, a child screen of the Salary", async () => {
+  fakeBackend({ quotes: [quoteA, quoteB] });
+  await renderAppAt("/income-streams/1");
+  const section = await screen.findByRole("region", { name: "Lease quotes" });
+  const link = await within(section).findByRole("link", { name: "Compare quotes" });
+  expect(link).toHaveAttribute("href", "/income-streams/1/compare-quotes");
 });
