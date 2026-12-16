@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from finance360.api.household import ERRORS, ContextDep, SessionDep
 from finance360.api.leases import LeaseIn, LeaseOut, lease_input, lease_out
 from finance360.capabilities.household.service import household_today
-from finance360.capabilities.projection import lease_compare, obligations
+from finance360.capabilities.projection import lease, lease_compare, obligations
 from finance360.capabilities.projection import service as projection
 from finance360.core.money import Money, format_amount
 from finance360.core.rulepack import fy_label
@@ -65,6 +65,55 @@ def update_quote(quote_id: int, body: LeaseIn, session: SessionDep, ctx: Context
 def delete_quote(quote_id: int, session: SessionDep, ctx: ContextDep) -> Response:
     obligations.delete_lease(session, ctx, quote_id, obligations.QUOTE)
     return Response(status_code=204)
+
+
+class AcceptanceWarningOut(BaseModel):
+    kind: str = Field(description="overlap or no_start.")
+    message: str
+    lease_id: int | None = Field(description="For an overlap, the Lease whose dates to edit.")
+
+
+class AcceptanceOut(BaseModel):
+    warnings: list[AcceptanceWarningOut]
+
+
+class AcceptedOut(AcceptanceOut):
+    lease: LeaseOut = Field(description="The quote, now an existing Lease.")
+
+
+def _warnings(found: list[lease.AcceptanceWarning]) -> list[AcceptanceWarningOut]:
+    return [
+        AcceptanceWarningOut(kind=w.kind, message=w.message, lease_id=w.lease_id) for w in found
+    ]
+
+
+@router.get(
+    "/{quote_id}/acceptance",
+    response_model=AcceptanceOut,
+    operation_id="previewLeaseQuoteAcceptance",
+    responses=ERRORS,  # type: ignore[arg-type]
+)
+def preview_acceptance(quote_id: int, session: SessionDep) -> AcceptanceOut:
+    """What accepting the quote would warn about (an overlapping Lease, no start date). Writes
+    nothing."""
+    return AcceptanceOut(warnings=_warnings(obligations.acceptance_warnings(session, quote_id)))
+
+
+@router.post(
+    "/{quote_id}/accept",
+    response_model=AcceptedOut,
+    operation_id="acceptLeaseQuote",
+    responses=ERRORS,  # type: ignore[arg-type]
+)
+def accept_quote(quote_id: int, session: SessionDep, ctx: ContextDep) -> AcceptedOut:
+    """Make the quote a Lease (its status changes, nothing else). It warns about an overlap with
+    another Lease on the Salary or a missing start date and refuses nothing; the current Lease is
+    never ended."""
+    accepted = obligations.accept_quote(session, ctx, quote_id)
+    return AcceptedOut(
+        lease=lease_out(accepted.row, household_today(session)),
+        warnings=_warnings(accepted.warnings),
+    )
 
 
 class ComparedFigureOut(BaseModel):

@@ -134,16 +134,24 @@ test("the remaining term is worded from the dates and the residuals add exactly"
 
 type Call = { method: string; path: string; body?: Record<string, unknown> };
 
-function fakeBackend(opts: { leases?: Lease[]; quotes?: Lease[]; save?: (body: Record<string, unknown>) => Response } = {}) {
+function fakeBackend(
+  opts: {
+    leases?: Lease[];
+    quotes?: Lease[];
+    save?: (body: Record<string, unknown>) => Response;
+    acceptance?: { kind: string; message: string; lease_id: number | null }[];
+  } = {},
+) {
   const calls: Call[] = [];
-  const leases = opts.leases ?? [lease];
-  const quotes = opts.quotes ?? [];
+  const leases = [...(opts.leases ?? [lease])];
+  const quotes = [...(opts.quotes ?? [])];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (request: Request) => {
       const url = new URL(request.url);
       const path = url.pathname;
-      const body = ["POST", "PUT"].includes(request.method) ? await request.json() : undefined;
+      const text = ["POST", "PUT"].includes(request.method) ? await request.text() : "";
+      const body = text ? JSON.parse(text) : undefined;
       calls.push({ method: request.method, path, body });
       if (path === "/api/income-streams/1") return json(alex);
       if (path === "/api/leases" && request.method === "GET") return json(leases);
@@ -153,6 +161,13 @@ function fakeBackend(opts: { leases?: Lease[]; quotes?: Lease[]; save?: (body: R
       if (path === "/api/leases/7" && request.method === "DELETE") return new Response(null, { status: 204 });
       if (path === "/api/lease-quotes" && request.method === "GET") return json(quotes);
       if (path === "/api/lease-quotes" && request.method === "POST") return json({ ...quoteA, id: 12 }, 201);
+      if (path === "/api/lease-quotes/11/acceptance") return json({ warnings: opts.acceptance ?? [] });
+      if (path === "/api/lease-quotes/11/accept" && request.method === "POST") {
+        const accepted = { ...quoteA, status: "existing" };
+        quotes.splice(0, quotes.length, ...quotes.filter((q) => q.id !== 11));
+        leases.push(accepted);
+        return json({ lease: accepted, warnings: opts.acceptance ?? [] });
+      }
       if (path === "/api/lease-quotes/11" && request.method === "DELETE") return new Response(null, { status: 204 });
       if (path === "/api/household")
         return json({
@@ -336,4 +351,64 @@ test("with quotes the section links to the comparison, a child screen of the Sal
   const section = await screen.findByRole("region", { name: "Lease quotes" });
   const link = await within(section).findByRole("link", { name: "Compare quotes" });
   expect(link).toHaveAttribute("href", "/income-streams/1/compare-quotes");
+});
+
+test("accepting a quote is confirmed: it lists what will count, from the start date, and moves the card", async () => {
+  const calls = fakeBackend({ quotes: [quoteA, quoteB] });
+  await renderAppAt("/income-streams/1");
+  const quotes = await screen.findByRole("region", { name: "Lease quotes" });
+  fireEvent.click((await within(quotes).findAllByRole("button", { name: "Accept this quote" }))[0]);
+  const dialog = await screen.findByRole("alertdialog");
+  expect(dialog).toHaveTextContent("Accept Quote A (Sample Lessor) as your lease?");
+  expect(dialog).toHaveTextContent("From 1 February 2027 it will count in");
+  for (const what of ["Tax estimate", "Income reconciliation", "Position", "projection"]) {
+    expect(dialog).toHaveTextContent(what);
+  }
+  expect(dialog).toHaveTextContent("18,000.00");
+  expect(dialog).toHaveTextContent("Your current lease is not changed or ended");
+  expect(calls.some((c) => c.path.endsWith("/accept"))).toBe(false); // asking writes nothing
+  fireEvent.click(within(dialog).getByRole("button", { name: "Accept quote" }));
+  await waitFor(() => expect(calls.find((c) => c.path === "/api/lease-quotes/11/accept")?.method).toBe("POST"));
+  // the quote leaves Lease quotes and joins the Leases; the other quote stays
+  const leases = screen.getByRole("region", { name: "Novated leases" });
+  expect(await within(leases).findByText("Quote A (Sample Lessor)")).toBeInTheDocument();
+  expect(within(screen.getByRole("region", { name: "Lease quotes" })).queryByText("Quote A (Sample Lessor)")).toBeNull();
+  expect(within(screen.getByRole("region", { name: "Lease quotes" })).getByText("Quote B (Sample Financier)")).toBeInTheDocument();
+  expect(within(leases).getByText("Alex novated lease (Sample Lessor)")).toBeInTheDocument();
+  // nothing was sent to the current lease
+  expect(calls.filter((c) => c.path === "/api/leases/7" && c.method !== "GET")).toEqual([]);
+});
+
+test("an overlap warns in the dialog with a link to the Lease, and accepting is still offered", async () => {
+  fakeBackend({
+    quotes: [quoteA],
+    acceptance: [
+      {
+        kind: "overlap",
+        message: "Its dates overlap 'Alex novated lease (Sample Lessor)' on the same Salary.",
+        lease_id: 7,
+      },
+      { kind: "no_start", message: "This quote has no start date.", lease_id: null },
+    ],
+  });
+  await renderAppAt("/income-streams/1");
+  fireEvent.click(await screen.findByRole("button", { name: "Accept this quote" }));
+  const dialog = await screen.findByRole("alertdialog");
+  const alerts = await within(dialog).findAllByRole("alert");
+  expect(alerts).toHaveLength(2);
+  expect(alerts[0]).toHaveTextContent("Its dates overlap 'Alex novated lease (Sample Lessor)'");
+  const link = within(alerts[0]).getByRole("link", { name: "Edit that lease's end date" });
+  expect(link).toHaveAttribute("href", "/income-streams/1");
+  expect(within(alerts[1]).queryByRole("link")).toBeNull(); // the no-start warning has no Lease to edit
+  expect(within(dialog).getByRole("button", { name: "Accept quote" })).toBeEnabled();
+});
+
+test("cancelling the acceptance sends nothing and an existing lease has no accept button", async () => {
+  const calls = fakeBackend({ quotes: [quoteA] });
+  await renderAppAt("/income-streams/1");
+  fireEvent.click(await screen.findByRole("button", { name: "Accept this quote" }));
+  fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(calls.some((c) => c.method === "POST")).toBe(false);
+  expect(screen.getAllByRole("button", { name: "Accept this quote" })).toHaveLength(1);
 });

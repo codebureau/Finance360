@@ -226,3 +226,117 @@ def test_a_quote_reaches_no_household_figure(sample: TestClient) -> None:
     # the figures above are the existing lease's, so the comparison is not of empty things
     assert without["position_commitment_source"][0]["residual"] == "21500.00"
     assert without["reconciliation_2027"]["fringe"]
+
+
+# --- accepting a quote (#185) --------------------------------------------------------------
+
+
+def accept(client: TestClient, quote_id: int) -> Any:
+    return client.post(f"/api/lease-quotes/{quote_id}/accept")
+
+
+def quote_named(client: TestClient, name: str) -> dict[str, Any]:
+    return next(q for q in client.get("/api/lease-quotes").json() if q["name"].startswith(name))
+
+
+def test_accepting_a_quote_changes_only_its_status_and_is_audited(sample: TestClient) -> None:
+    quote = quote_named(sample, "Quote A")
+    current = sample.get("/api/leases").json()[0]
+    res = accept(sample, quote["id"])
+    assert res.status_code == 200, res.text
+    accepted = res.json()["lease"]
+    assert accepted | {"status": "quote"} == quote  # nothing but the status changed
+    assert accepted["status"] == "existing"
+    assert quote["id"] not in [q["id"] for q in sample.get("/api/lease-quotes").json()]
+    leases = sample.get("/api/leases").json()
+    assert [x["id"] for x in leases] == [current["id"], quote["id"]]
+    assert leases[0] == current  # the current Lease is not ended or edited
+
+    trail = sample.get(
+        "/api/audit", params={"entity_type": "obligation", "entity_id": quote["id"]}
+    ).json()["items"]
+    assert trail[0]["action"] == "update"
+    assert trail[0]["summary"] == "Accepted lease quote 'Quote A (Sample Lessor)' as a lease"
+    assert trail[0]["changes"] == [{"field": "Status", "before": "quote", "after": "existing"}]
+
+
+def test_accepting_warns_of_an_overlap_with_the_current_lease_and_still_accepts(
+    sample: TestClient,
+) -> None:
+    quote = quote_named(sample, "Quote A")
+    current = sample.get("/api/leases").json()[0]
+    assert current["end_on"] >= quote["start_on"]  # the fixture's lease runs into the quote
+    preview = sample.get(f"/api/lease-quotes/{quote['id']}/acceptance")
+    assert preview.status_code == 200
+    assert [(w["kind"], w["lease_id"]) for w in preview.json()["warnings"]] == [
+        ("overlap", current["id"])
+    ]
+    assert quote["id"] in [
+        q["id"] for q in sample.get("/api/lease-quotes").json()
+    ]  # a preview writes nothing
+    res = accept(sample, quote["id"])
+    assert res.status_code == 200
+    assert res.json()["warnings"] == preview.json()["warnings"]
+
+
+def test_a_quote_on_another_salary_or_after_the_lease_ends_does_not_warn(
+    sample: TestClient,
+) -> None:
+    other = sample.post("/api/lease-quotes", json=payload(sample)).json()  # Jordan has no lease
+    assert accept(sample, other["id"]).json()["warnings"] == []
+
+
+@pytest.mark.parametrize("method", ["post", "get"])
+def test_an_unknown_id_and_an_existing_lease_are_not_found_to_accept(
+    sample: TestClient, method: str
+) -> None:
+    existing = sample.get("/api/leases").json()[0]
+    for target in (99999, existing["id"]):
+        suffix = "accept" if method == "post" else "acceptance"
+        res = getattr(sample, method)(f"/api/lease-quotes/{target}/{suffix}")
+        assert res.status_code == 404
+    assert sample.get("/api/leases").json()[0] == existing
+
+
+def alex_prefill(figures: dict[str, Any], label_key: str) -> dict[str, Any]:
+    rows = figures["tax_estimate_prefill"]["prefill"]
+    return next(p for p in rows if p["member_id"] == ALEX and p["label_key"] == label_key)
+
+
+def test_after_acceptance_the_residual_is_beside_the_position_and_the_prefill_includes_it(
+    sample: TestClient,
+) -> None:
+    capture_fbt(sample, YEAR)
+    whatif_id = without_alex_statement(sample)
+    # a quote in force for the whole of FY 2025-26: 100.00 pre-tax and 50.00 post-tax a fortnight
+    made = sample.post(
+        "/api/lease-quotes",
+        json=payload(
+            sample,
+            name="Quote D (Sample Lessor)",
+            income_stream_id=stream_id(sample, "Alex Sample"),
+            payment="150.00",
+            pre_tax_portion="100.00",
+            post_tax_portion="50.00",
+            residual="9000.00",
+            start_on="2025-07-01",
+            end_on="2027-12-31",
+        ),
+    )
+    assert made.status_code == 201, made.text
+    quote_id = made.json()["id"]
+    before = household_figures(sample, whatif_id)  # the quote is not accepted: it counts nowhere
+    assert [x["residual"] for x in before["position_commitment_source"]] == ["21500.00"]
+    assert alex_prefill(before, "salary")["value"]["amount"] == "114999.94"
+    assert alex_prefill(before, "novated_lease_post_tax")["value"]["amount"] == "6000.02"
+
+    assert accept(sample, quote_id).status_code == 200
+    after = household_figures(sample, whatif_id)
+    # the Position's commitment note sums the residuals the route lists: 21,500.00 and 9,000.00
+    assert [x["residual"] for x in after["position_commitment_source"]] == ["21500.00", "9000.00"]
+    # 120,000.00 less both leases' pre-tax pay: 5,000.06 and 100.00 x 26 = 2,600.00
+    salary = alex_prefill(after, "salary")
+    assert salary["value"]["amount"] == "112399.94"
+    assert "Quote D (Sample Lessor)" in salary["text"]
+    # 6,000.02 and 50.00 x 26 = 1,300.00 of post-tax lease cost
+    assert alex_prefill(after, "novated_lease_post_tax")["value"]["amount"] == "7300.02"

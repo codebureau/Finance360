@@ -61,6 +61,26 @@ export async function deleteLease(id: number, kind: LeaseKind = "lease"): Promis
   if (!response.ok) throw toApiError(error, response.status);
 }
 
+export type AcceptanceWarning = components["schemas"]["AcceptanceWarningOut"];
+
+/** What accepting the quote would warn about (an overlapping Lease, no start date); writes nothing. */
+export async function fetchAcceptance(quoteId: number): Promise<AcceptanceWarning[]> {
+  const { data, error, response } = await client.GET("/api/lease-quotes/{quote_id}/acceptance", {
+    params: { path: { quote_id: quoteId } },
+  });
+  if (!data) throw toApiError(error, response.status);
+  return data.warnings;
+}
+
+/** Make the quote a Lease: its status changes, nothing else does. */
+export async function acceptLeaseQuote(quoteId: number): Promise<Lease> {
+  const { data, error, response } = await client.POST("/api/lease-quotes/{quote_id}/accept", {
+    params: { path: { quote_id: quoteId } },
+  });
+  if (!data) throw toApiError(error, response.status);
+  return data.lease;
+}
+
 export const FREQUENCIES = [
   { key: "weekly", label: "Weekly", noun: "week" },
   { key: "fortnightly", label: "Fortnightly", noun: "fortnight" },

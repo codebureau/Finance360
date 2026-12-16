@@ -1777,6 +1777,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lease-quotes/{quote_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept Quote
+         * @description Make the quote a Lease (its status changes, nothing else). It warns about an overlap with
+         *     another Lease on the Salary or a missing start date and refuses nothing; the current Lease is
+         *     never ended.
+         */
+        post: operations["acceptLeaseQuote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lease-quotes/{quote_id}/acceptance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Acceptance
+         * @description What accepting the quote would warn about (an overlapping Lease, no start date). Writes
+         *     nothing.
+         */
+        get: operations["previewLeaseQuoteAcceptance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/leases": {
         parameters: {
             query?: never;
@@ -2999,6 +3042,33 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AcceptanceOut */
+        AcceptanceOut: {
+            /** Warnings */
+            warnings: components["schemas"]["AcceptanceWarningOut"][];
+        };
+        /** AcceptanceWarningOut */
+        AcceptanceWarningOut: {
+            /**
+             * Kind
+             * @description overlap or no_start.
+             */
+            kind: string;
+            /**
+             * Lease Id
+             * @description For an overlap, the Lease whose dates to edit.
+             */
+            lease_id: number | null;
+            /** Message */
+            message: string;
+        };
+        /** AcceptedOut */
+        AcceptedOut: {
+            /** @description The quote, now an existing Lease. */
+            lease: components["schemas"]["LeaseOut"];
+            /** Warnings */
+            warnings: components["schemas"]["AcceptanceWarningOut"][];
+        };
         /** AccessTokenCreatedOut */
         AccessTokenCreatedOut: {
             /**
@@ -17347,6 +17417,104 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    acceptLeaseQuote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quote_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptedOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    previewLeaseQuoteAcceptance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quote_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptanceOut"];
+                };
             };
             /** @description Not Found */
             404: {
