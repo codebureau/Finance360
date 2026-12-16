@@ -161,3 +161,69 @@ def term(frequency: str, start_on: date | None, end_on: date | None, as_at: date
     if as_at < start_on:
         return Term("not_started", total, total)
     return Term("in_force", total, periods_between(frequency, as_at, end_on))
+
+
+# --- accepting a quote (ADR-0038 section 8) --------------------------------------------------
+
+OVERLAP = "overlap"
+NO_START = "no_start"
+
+
+@dataclass(frozen=True)
+class SpanOf:
+    """An existing Lease on the same Salary, as the overlap rule reads it."""
+
+    lease_id: int
+    name: str
+    start_on: date | None
+    end_on: date | None
+
+
+@dataclass(frozen=True)
+class AcceptanceWarning:
+    """A sentence about accepting a quote. ``lease_id`` is the Lease to edit, for an overlap."""
+
+    kind: str
+    message: str
+    lease_id: int | None = None
+
+
+def spans_overlap(
+    a_start: date | None, a_end: date | None, b_start: date | None, b_end: date | None
+) -> bool:
+    """Whether two inclusive date spans share a day. A missing date is an open end."""
+    starts_before_other_ends = a_start is None or b_end is None or a_start <= b_end
+    other_starts_before_end = b_start is None or a_end is None or b_start <= a_end
+    return starts_before_other_ends and other_starts_before_end
+
+
+def _day(day: date | None) -> str:
+    return "no date" if day is None else f"{day.day} {day:%B %Y}"
+
+
+def acceptance_warnings(
+    start_on: date | None, end_on: date | None, existing: list[SpanOf]
+) -> list[AcceptanceWarning]:
+    """What accepting a quote with this span should warn about. It refuses nothing."""
+    out: list[AcceptanceWarning] = []
+    if start_on is None:
+        out.append(
+            AcceptanceWarning(
+                NO_START,
+                "This quote has no start date, so it would count for the Salary's whole life. "
+                "Edit the quote to give it one first, or accept it knowing that.",
+            )
+        )
+    for other in existing:
+        if spans_overlap(start_on, end_on, other.start_on, other.end_on):
+            out.append(
+                AcceptanceWarning(
+                    OVERLAP,
+                    f"Its dates overlap '{other.name}' on the same Salary "
+                    f"({_day(other.start_on)} to {_day(other.end_on)}). Both would count while "
+                    "they overlap and the packaging would double up. Accepting does not change "
+                    "that Lease: edit its end date yourself.",
+                    other.lease_id,
+                )
+            )
+    return out

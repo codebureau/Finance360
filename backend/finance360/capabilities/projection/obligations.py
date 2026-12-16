@@ -368,6 +368,45 @@ def delete_lease(
     )
 
 
+@dataclass(frozen=True)
+class Accepted:
+    """A quote that is now a Lease, and what to warn about (the acceptance refuses nothing)."""
+
+    row: Obligation
+    warnings: list[lease.AcceptanceWarning]
+
+
+def acceptance_warnings(session: Session, quote_id: int) -> list[lease.AcceptanceWarning]:
+    """What accepting this quote would warn about, without changing anything."""
+    quote = get_lease(session, quote_id, QUOTE)
+    others = [
+        lease.SpanOf(r.id, r.name, r.start_on, r.end_on)
+        for r in list_leases(session, stream_id=terms_of(quote).income_stream_id)
+    ]
+    return lease.acceptance_warnings(quote.start_on, quote.end_on, others)
+
+
+def accept_quote(session: Session, context: AuditContext, quote_id: int) -> Accepted:
+    """Make a quote a Lease: its ``status`` changes to ``existing`` and nothing else does. The
+    current Lease is never ended or edited here; overlap and a missing start date warn."""
+    warnings = acceptance_warnings(session, quote_id)  # read before the status changes
+    row = get_lease(session, quote_id, QUOTE)
+    before = _snapshot(row)
+    row.status = EXISTING
+    session.flush()
+    audit.record(
+        session,
+        context,
+        entity_type="obligation",
+        entity_id=row.id,
+        action="update",
+        before=before,
+        after=_snapshot(row),
+        summary=f"Accepted lease quote '{row.name}' as a lease",
+    )
+    return Accepted(row, warnings)
+
+
 # --- fixture -------------------------------------------------------------------------------
 
 FIXTURE_CONTEXT = AuditContext("system", "fixture", "fixture")

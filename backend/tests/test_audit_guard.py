@@ -707,6 +707,19 @@ MUTATORS: dict[str, tuple[dict[str, bool | str], Exerciser]] = {
         {},
         lambda s, e, i: obligations.delete_lease(s, CTX, _lease(s, i["alex"])),
     ),
+    "projection.obligations.accept_quote": (
+        {},
+        lambda s, e, i: obligations.accept_quote(
+            s,
+            CTX,
+            obligations.create_lease(
+                s,
+                CTX,
+                _lease_input(income_streams.create_stream(s, CTX, _stream(i["alex"])).id),
+                obligations.QUOTE,
+            ).id,
+        ),
+    ),
     "projection.runs.save_run": (
         {},
         lambda s, e, i: _save_sample_run(s, i),
@@ -940,6 +953,7 @@ EXPECTED: dict[str, tuple[str, str]] = {
     "projection.obligations.create_lease": ("obligation", "create"),
     "projection.obligations.update_lease": ("obligation", "update"),
     "projection.obligations.delete_lease": ("obligation", "delete"),
+    "projection.obligations.accept_quote": ("obligation", "update"),
     "projection.obligations.load_fixture_leases": ("obligation", "create"),
     "projection.runs.save_run": ("projection_run", "create"),
     "projection.runs.rerun_with_current_engine": ("projection_run", "create"),
@@ -1446,6 +1460,7 @@ NOT_AUDITED: dict[str, str] = {
     "projection.obligations.get_lease": "read",
     "projection.obligations.list_leases": "read (existing leases; quotes only when asked for)",
     "projection.obligations.list_quotes": "read (Lease quotes only; no household figure reads it)",
+    "projection.obligations.acceptance_warnings": "read (what accepting a quote would warn about)",
     "projection.obligations.lease_count_for_stream": "read (a guard on deleting a Salary)",
     "projection.income_streams.get_stream": "read",
     "projection.income_streams.list_streams": "read",

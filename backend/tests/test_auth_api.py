@@ -89,6 +89,8 @@ def events(client: TestClient) -> list[str]:
         ("GET", "/api/catalogue"),
         ("GET", "/api/lease-quotes"),
         ("POST", "/api/lease-quotes"),
+        ("POST", "/api/lease-quotes/1/accept"),
+        ("GET", "/api/lease-quotes/1/acceptance"),
         ("GET", "/api/auth/security"),
         ("POST", "/api/auth/logout"),
         ("POST", "/api/auth/password"),

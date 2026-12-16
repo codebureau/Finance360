@@ -136,3 +136,29 @@ def test_lease_quote_writes_work_over_a_real_server_and_stay_out_of_the_lease_li
         "update",
         "create",
     ]
+
+
+def test_accepting_a_quote_works_over_a_real_server_and_is_listed_as_a_lease_at_once(
+    signed_in: httpx.Client,
+) -> None:
+    http = signed_in
+    streams = {
+        s["owners"][0]["member_name"]: s["id"] for s in http.get("/api/income-streams").json()
+    }
+    body = {**LEASE, "name": "Quote K", "income_stream_id": streams["Jordan Sample"]}
+    quote_id = http.post("/api/lease-quotes", json=body).json()["id"]
+
+    preview = http.get(f"/api/lease-quotes/{quote_id}/acceptance")
+    assert preview.status_code == 200 and preview.json() == {"warnings": []}
+    assert quote_id not in {
+        x["id"] for x in http.get("/api/leases").json()
+    }  # a preview writes nothing
+
+    accepted = http.post(f"/api/lease-quotes/{quote_id}/accept")
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["lease"]["status"] == "existing"
+    assert quote_id in {x["id"] for x in http.get("/api/leases").json()}  # committed
+    assert quote_id not in {x["id"] for x in http.get("/api/lease-quotes").json()}
+    assert http.post(f"/api/lease-quotes/{quote_id}/accept").status_code == 404  # no longer a quote
+    trail = http.get("/api/audit", params={"entity_type": "obligation"}).json()["items"]
+    assert [e["action"] for e in trail if e["entity_id"] == quote_id] == ["update", "create"]

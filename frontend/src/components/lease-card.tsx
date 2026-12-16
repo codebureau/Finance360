@@ -25,7 +25,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ViewCard } from "@/components/view-card";
 import { longDate } from "@/lib/due-cards";
 import {
+  acceptLeaseQuote,
   deleteLease,
+  fetchAcceptance,
   fetchLeaseQuotes,
   fetchLeases,
   payFlowHeadline,
@@ -170,6 +172,107 @@ function DeleteLeaseDialog({
 }
 
 /**
+ * Accept this quote, always confirmed: it lists what will change, with the warnings the server finds
+ * (an overlap with a Lease on the Salary, a missing start date). Nothing is refused, and the current
+ * Lease is never ended here: the link goes to it so its end date can be edited.
+ */
+function AcceptQuoteDialog({
+  quote,
+  open,
+  onOpenChange,
+}: {
+  quote: Lease;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const refresh = useRefreshLeases();
+  const preview = useQuery({
+    queryKey: ["leases", "acceptance", quote.id],
+    queryFn: () => fetchAcceptance(quote.id),
+    enabled: open,
+    gcTime: 0,
+  });
+  const accept = useMutation({
+    mutationFn: () => acceptLeaseQuote(quote.id),
+    onSuccess: () => {
+      onOpenChange(false);
+      refresh();
+    },
+  });
+  const from = longDate(quote.start_on);
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) accept.reset();
+        onOpenChange(next);
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Accept {quote.name} as your lease?</AlertDialogTitle>
+          <AlertDialogDescription>
+            It moves from Lease quotes to the Leases on this Salary. From {from} it will count in:
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <ul className="list-disc space-y-1 pl-5 text-sm">
+          <li>the Tax estimate (the salary it fills in and the post-tax lease cost)</li>
+          <li>the Income reconciliation (modelled take-home and reportable fringe benefits)</li>
+          <li>the Position, where its residual of <Money amount={quote.residual} /> shows as a commitment</li>
+          <li>the projection&apos;s super base, where the Salary counts it</li>
+        </ul>
+        <p className="text-sm text-muted-foreground">
+          Your current lease is not changed or ended. Accepting is recorded in the Audit trail.
+        </p>
+        {preview.error && <p className="text-destructive text-sm">Could not check the dates: {preview.error.message}</p>}
+        {(preview.data ?? []).map((w) => (
+          <p
+            key={w.message}
+            role="alert"
+            className="flex gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm break-words"
+          >
+            <AlertTriangle size={16} aria-hidden className="mt-0.5 shrink-0 text-warning" />
+            <span>
+              {w.message}
+              {w.lease_id !== null && (
+                <>
+                  {" "}
+                  <Link
+                    to="/income-streams/$streamId"
+                    params={{ streamId: String(quote.income_stream_id) }}
+                    className="underline"
+                    onClick={() => {
+                      onOpenChange(false);
+                      setTimeout(() => document.getElementById(`lease-${w.lease_id}`)?.scrollIntoView(), 0);
+                    }}
+                  >
+                    Edit that lease&apos;s end date
+                  </Link>
+                </>
+              )}
+            </span>
+          </p>
+        ))}
+        <GeneralError error={accept.error} />
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            variant="default"
+            disabled={accept.isPending}
+            onClick={(e) => {
+              e.preventDefault(); // stay open until the server accepts, so errors show here
+              accept.mutate();
+            }}
+          >
+            Accept quote
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/**
  * "One pay period" (view `lease.pay-flow`, shape `build-up`, form `waterfall`, no switch): where a
  * pay period's gross goes, from pay before packaging to take-home. The headline leads; the exact
  * figures (running costs, term, payments left, the residual) sit behind "Show figures", each with
@@ -186,6 +289,7 @@ export function LeaseCard({
 }) {
   const refresh = useRefreshLeases();
   const [deleting, setDeleting] = useState(false);
+  const [accepting, setAccepting] = useState(false);
   const menuRef = useRef<HTMLButtonElement>(null);
   const noun = kind === "quote" ? "quote" : "lease";
   const headline = payFlowHeadline(lease);
@@ -205,6 +309,7 @@ export function LeaseCard({
         }
         toolbar={
           <>
+            {kind === "quote" && <Button onClick={() => setAccepting(true)}>Accept this quote</Button>}
             <LeaseSheet
               lease={lease}
               streamId={stream.id}
@@ -260,6 +365,7 @@ export function LeaseCard({
             : "The lease lowers the Tax estimate's prefilled salary and, unless the Salary pays super on full pay, the pay the projection works employer super out on; it does not change take-home in the projection yet (coming later)."}
         </p>
       </ViewCard>
+      {kind === "quote" && <AcceptQuoteDialog key={`accept-${lease.id}`} quote={lease} open={accepting} onOpenChange={setAccepting} />}
       <DeleteLeaseDialog
         key={lease.id}
         lease={lease}
@@ -284,7 +390,9 @@ export function LeasesSection({ stream }: { stream: IncomeStream }) {
     <section aria-label="Novated leases" className="flex flex-col gap-3">
       {leases.error && <p className="text-destructive">Could not load the leases: {leases.error.message}</p>}
       {rows.map((l) => (
-        <LeaseCard key={l.id} lease={l} stream={stream} />
+        <div key={l.id} id={`lease-${l.id}`} className="scroll-mt-4">
+          <LeaseCard lease={l} stream={stream} />
+        </div>
       ))}
       {leases.data && rows.length === 0 && (
         <Card>
