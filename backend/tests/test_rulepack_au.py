@@ -109,7 +109,7 @@ def test_the_pack_serves_all_three_by_key_and_each_has_a_source() -> None:
 #: The Superannuation Guarantee charge percentage by financial year (the year it ends in), written
 #: out independently of ``rulepacks/au/super_rates.py``. UNVERIFIED against the ATO page:
 #: the owner confirms them at review.
-SG_BY_FY = {2022: "10", 2023: "10.5", 2024: "11", 2025: "11.5", 2026: "12", 2027: "12"}
+SG_BY_FY = {2022: "10", 2023: "10.5", 2024: "11", 2025: "11.5", 2026: "12", 2027: "12", 2028: "12"}
 
 
 def test_the_sg_rate_and_contributions_tax_are_the_legislated_steps_for_each_year() -> None:
@@ -230,8 +230,8 @@ def test_the_age_pension_keys_materialise_but_are_not_scenario_overridable() -> 
 #: without recording it: bump ``rulepacks.au.REVISION``, then update both numbers here. A change to
 #: an age function's result has no hash; the golden tests above fail for it, and it needs a bump
 #: too.
-PINNED_REVISION = 9
-PINNED_HASH = "f1e505741871f7a02d9fbb18e9566642ffb8ccaf45bd9ae31ed914962912826f"
+PINNED_REVISION = 10
+PINNED_HASH = "9efae5a6287cc51d431dfcd6bd818e221455e13254c417507349b37267457560"
 
 
 def test_the_revision_and_content_hash_are_pinned() -> None:
@@ -241,4 +241,4 @@ def test_the_revision_and_content_hash_are_pinned() -> None:
 
 
 def test_the_version_label_is_what_a_saved_run_records() -> None:
-    assert PACK.version_label == "au/2026-27/r9"
+    assert PACK.version_label == "au/2027-28/r10"

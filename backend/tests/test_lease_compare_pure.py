@@ -21,16 +21,22 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from finance360.capabilities.projection import income
 from finance360.capabilities.projection import lease_compare as lc
 from finance360.capabilities.tax import pack_rules
+from finance360.capabilities.tax.fringe import FbtRules
 from finance360.capabilities.tax.prefill import LeaseFacts, StreamFacts
 from finance360.core.money import Money
+from finance360.core.rate import Rate
 from finance360.rulepacks.au import PACK
 
 ALEX = 1
 FY = 2026  # FY 2025-26: the year the Rule pack holds tax figures for
 BORN = date(1985, 1, 1)
 RULES = pack_rules.build_rules(PACK, FY)
+SG = Rate.from_percent("12")
+#: Invented FBT figures: a gross-up of 1.9500 and a reporting threshold of 1,500.00.
+FBT = FbtRules(19_500, Money(1_500_00, "AUD"))
 
 
 def aud(minor: int) -> Money:
@@ -44,9 +50,20 @@ def a_lease(
     start_on: date | None = date(2025, 7, 1),
     end_on: date | None = date(2029, 6, 30),
     obligation_id: int | None = None,
+    taxable_value: int | None = None,
+    residual: int = 20_000_00,
 ) -> LeaseFacts:
     return LeaseFacts(
-        name, "monthly", aud(pre_tax), aud(post_tax), start_on, end_on, None, ALEX, obligation_id
+        name,
+        "monthly",
+        aud(pre_tax),
+        aud(post_tax),
+        start_on,
+        end_on,
+        None if taxable_value is None else aud(taxable_value),
+        ALEX,
+        obligation_id,
+        aud(residual),
     )
 
 
@@ -55,18 +72,21 @@ def a_salary(
     start_on: date | None = None,
     end_on: date | None = None,
     take_home: int | None = 70_000_00,
+    gross: int = 90_000_00,
+    sg_base: str = "after_packaging",
 ) -> StreamFacts:
     return StreamFacts(
         1,
         "Alex salary",
         "salary",
-        aud(90_000_00),
+        aud(gross),
         ((ALEX, 10000),),
         start_on,
         end_on,
         False,
         leases,
         None if take_home is None else aud(take_home),
+        sg_base,
     )
 
 
@@ -83,8 +103,22 @@ def run(
     fy: int = FY,
     rules: object | None = RULES,
     note: str = "",
+    sg_rate: Rate | None = SG,
+    fbt: FbtRules | None = FBT,
 ) -> lc.Comparison:
-    return lc.compare(facts, options, fy, ALEX, BORN, rules, note, "au/test")  # type: ignore[arg-type]
+    return lc.compare(
+        facts,
+        options,
+        fy,
+        ALEX,
+        BORN,
+        rules,  # type: ignore[arg-type]
+        note,
+        "au/test",
+        sg_rate=sg_rate,
+        fbt=fbt,
+        fbt_hint=pack_rules.fbt_capture_hint(fy),
+    )
 
 
 def minor(figure: lc.Figure | None) -> int:
@@ -332,3 +366,216 @@ def test_comparison_invariants(pre_tax: int, post_tax: int, extra: int) -> None:
 def test_the_year_with_a_salary_in_force_always_has_a_baseline_column(fy: int) -> None:
     result = run(a_salary(), [NO_LEASE], fy=fy, rules=None, note="no tables")
     assert [o.key for o in result.options] == ["no_lease"]
+
+
+# --- super, fringe benefits, residual and cost over the term (#183) --------------------------
+#
+# Goldens, hand worked on FY 2025-26 (SG rate 12% as an invented input, FBT gross-up 1.9500 and a
+# 1,500.00 reporting threshold), for a quote of 1,000.00 pre-tax and 400.00 post-tax a month from
+# 1 April 2025 (the whole FBT year and the whole financial year), 20,000.00 residual:
+#
+# * Super, Salary 90,000.00: No lease 90,000.00 x 12% = 10,800.00. After packaging the quote's base
+#   is 90,000.00 - 12,000.00 = 78,000.00, so 9,360.00; before packaging it stays 10,800.00. From
+#   1 January 2026 (pre-tax 5,950.68): base 84,049.32 x 12% = 10,085.9184, so 10,085.92.
+# * Fringe: taxable value 8,000.00 less contributions 400.00 x 12 = 4,800.00 leaves 3,200.00, above
+#   the 1,500.00 threshold, x 1.9500 = 6,240.00. A taxable value of 5,500.00 leaves 700.00, at or
+#   below the threshold, so nil.
+# * Surcharge, Salary 110,000.00 (single thresholds 101,000.00 and 118,000.00, 1%): No lease is
+#   taxed on 110,000.00: 4,288.00 + 19,500.00 + Medicare 2,200.00 + surcharge 1,100.00 = 27,088.00.
+#   The quote's taxable salary is 98,000.00: 4,288.00 + 15,900.00 + 1,960.00 = 22,148.00, no tier
+#   (98,000.00 is under 101,000.00). Its 6,240.00 of fringe benefits make the test income
+#   104,240.00, back in tier 1: surcharge 1% x (98,000.00 + 6,240.00) = 1,042.40, tax 23,190.40.
+# * Cost over the term: given up (a full year) 82,912.00 - 70,009.60 = 12,902.40 x 1,461 term days
+#   (1 Apr 2025 to 31 Mar 2029) / 365 = 5,164,495.25 minor units, so 51,644.95, plus the 20,000.00
+#   residual = 71,644.95.
+
+
+def compared(facts: StreamFacts, lease: LeaseFacts, **kw: object) -> lc.OptionResult:
+    return run(facts, [NO_LEASE, quote(lease)], **kw).options[1]  # type: ignore[arg-type]
+
+
+def full_year_lease(**kw: int | None) -> LeaseFacts:
+    return a_lease(start_on=date(2025, 4, 1), end_on=date(2029, 3, 31), **kw)  # type: ignore[arg-type]
+
+
+def test_golden_super_on_the_sg_base_after_packaging() -> None:
+    no_lease, q = run(a_salary(), [NO_LEASE, quote(a_lease())]).options
+    assert minor(no_lease.employer_super) == 10_800_00
+    assert minor(q.employer_super) == 9_360_00  # (90,000.00 - 12,000.00) x 12%
+    assert "SG base $78,000.00" in q.employer_super.inputs
+    assert "after packaging" in q.employer_super.inputs and "12%" in q.employer_super.inputs
+
+
+def test_golden_super_before_packaging_ignores_the_quotes_pre_tax() -> None:
+    q = compared(a_salary(sg_base="before_packaging"), a_lease())
+    assert minor(q.employer_super) == 10_800_00
+    assert "before packaging" in q.employer_super.inputs
+
+
+def test_golden_super_for_a_part_year_is_one_rounding_of_the_part_year_base() -> None:
+    q = compared(a_salary(), a_lease(start_on=date(2026, 1, 1)))
+    assert minor(q.pre_tax) == 5_950_68
+    assert minor(q.employer_super) == 10_085_92
+
+
+def test_the_super_base_is_the_projections_packaging_in() -> None:
+    """The comparison's pre-tax packaging is exactly ``income.packaging_in`` for the same lease."""
+    lease = a_lease(start_on=date(2026, 1, 1))
+    packaging = income.LeasePackaging(
+        lease.name, lease.pre_tax, lease.frequency, lease.start_on, lease.end_on
+    )
+    stream = income.Stream(
+        1,
+        "Alex salary",
+        "salary",
+        ALEX,
+        aud(90_000_00),
+        aud(70_000_00),
+        "cash",
+        leases=(packaging,),
+    )
+    q = compared(a_salary(), lease)
+    assert income.packaging_in(stream, FY) == q.pre_tax.amount
+
+
+def test_without_an_sg_rate_only_the_super_line_says_so() -> None:
+    q = compared(a_salary(), a_lease(), sg_rate=None)
+    assert q.employer_super.amount is None
+    assert "Superannuation Guarantee rate" in q.employer_super.inputs
+    assert minor(q.tax) == 15_748_00 and minor(q.take_home) == 57_452_00
+
+
+def test_golden_fringe_benefits_with_a_shortfall_are_grossed_up_and_warned() -> None:
+    q = compared(a_salary(), full_year_lease(taxable_value=8_000_00))
+    assert minor(q.fringe_benefits) == 6_240_00  # (8,000.00 - 4,800.00) x 1.9500
+    assert len(q.fringe_warnings) == 1 and "3,200.00" in q.fringe_warnings[0]
+    assert "grossed up by 1.9500" in q.fringe_benefits.inputs
+
+
+def test_a_shortfall_at_or_below_the_threshold_reports_nothing() -> None:
+    q = compared(a_salary(), full_year_lease(taxable_value=5_500_00))
+    assert minor(q.fringe_benefits) == 0
+    assert "not above the reporting threshold" in q.fringe_benefits.inputs
+    assert len(q.fringe_warnings) == 1  # the shortfall is still stated
+
+
+def test_an_exempt_quote_with_a_nil_taxable_value_has_nil_fringe_benefits() -> None:
+    q = compared(a_salary(), full_year_lease(taxable_value=0))
+    assert minor(q.fringe_benefits) == 0 and q.fringe_warnings == ()
+    assert "nothing is left to report" in q.fringe_benefits.inputs
+
+
+def test_a_quote_with_no_taxable_value_entered_is_nil_and_says_so() -> None:
+    q = compared(a_salary(), full_year_lease(taxable_value=None))
+    assert minor(q.fringe_benefits) == 0
+    assert "No taxable value is entered" in q.fringe_benefits.inputs
+
+
+def test_no_lease_has_nil_fringe_benefits_and_no_residual() -> None:
+    no_lease = run(a_salary(), [NO_LEASE, quote(full_year_lease(taxable_value=8_000_00))]).options[
+        0
+    ]
+    assert minor(no_lease.fringe_benefits) == 0
+    assert no_lease.residual is None and no_lease.cost_over_term is None
+    assert no_lease.term_given_up is None and no_lease.term_days is None
+
+
+def test_without_the_fbt_figures_the_fringe_line_says_what_to_capture_and_counts_nothing() -> None:
+    q = compared(a_salary(), full_year_lease(taxable_value=8_000_00), fbt=None)
+    assert q.fringe_benefits.amount is None
+    assert "Capture the FBT figures" in q.fringe_benefits.inputs
+    assert q.fringe_warnings == ()
+    # Only its own line: tax, take-home, super and the residual are all still worked out.
+    assert q.tax.amount is not None and q.employer_super.amount is not None
+    assert q.residual is not None and q.residual.amount is not None
+    assert "FBT figures are not captured" in q.tax.inputs and "understated" in q.tax.inputs
+
+
+def test_golden_a_surcharge_tier_dropped_on_salary_alone_is_undone_by_fringe_benefits() -> None:
+    facts = a_salary(gross=110_000_00)
+    lease = full_year_lease(taxable_value=8_000_00)
+    no_lease, with_fringe = run(facts, [NO_LEASE, quote(lease)]).options
+    without = run(facts, [NO_LEASE, quote(lease)], fbt=None).options[1]
+    assert minor(no_lease.tax) == 27_088_00  # tier 1 surcharge on 110,000.00
+    assert minor(without.tax) == 22_148_00  # taxable 98,000.00: under 101,000.00, no surcharge
+    assert minor(with_fringe.tax) == 23_190_40  # 104,240.00 of test income: tier 1 is back
+    assert minor(with_fringe.taxable) == 98_000_00  # fringe benefits are not taxable income
+    assert "6,240.00 are counted in the surcharge income" in with_fringe.tax.inputs
+    assert minor(with_fringe.tax_saved) == 27_088_00 - 23_190_40
+
+
+def test_golden_cost_over_the_term_holds_one_full_year_across_the_term() -> None:
+    facts = a_salary(gross=110_000_00)
+    q = compared(facts, full_year_lease(taxable_value=8_000_00))
+    assert minor(q.given_up) == 12_902_40  # 82,912.00 - 70,009.60
+    assert q.term_days == 1_461  # 1 April 2025 to 31 March 2029, both counted, one leap day
+    assert minor(q.term_given_up) == 51_644_95  # 12,902.40 x 1,461 / 365, rounded once
+    assert minor(q.residual) == 20_000_00 and q.residual_on == date(2029, 3, 31)
+    assert minor(q.cost_over_term) == 71_644_95
+    assert "at FY 2025-26's figures" in q.term_given_up.inputs  # type: ignore[union-attr]
+    assert "a stated figure" in q.cost_over_term.inputs  # type: ignore[union-attr]
+    assert "not a modelled cash flow" in q.residual.inputs  # type: ignore[union-attr]
+
+
+def test_golden_a_term_with_part_years_at_each_end_uses_the_selected_full_year() -> None:
+    lease = a_lease(start_on=date(2024, 10, 1), end_on=date(2027, 3, 31), taxable_value=None)
+    q = compared(a_salary(), lease)  # FY 2025-26 is the one full year in force
+    assert q.lease_days == 365 and q.term_days == 912  # 365 + 365 + 182
+    assert minor(q.given_up) == 12_960_00  # 70,412.00 - 57,452.00, as the first golden
+    assert minor(q.term_given_up) == 32_382_25  # 12,960.00 x 912 / 365 = 32,382.2466
+    assert minor(q.cost_over_term) == 32_382_25 + 20_000_00
+
+
+def test_a_year_that_is_not_full_for_the_quote_gives_no_cost_over_the_term() -> None:
+    lease = a_lease(start_on=date(2025, 10, 1), end_on=date(2028, 3, 31))
+    q = compared(a_salary(), lease)  # FY 2025-26: 273 of 365 days
+    assert q.cost_over_term is not None and q.cost_over_term.amount is None
+    assert "not a full year in force" in q.cost_over_term.inputs
+    assert q.term_given_up is not None and q.term_given_up.amount is None
+    assert q.residual is not None and q.residual.amount is not None  # the residual still shows
+
+
+@pytest.mark.parametrize("missing", ["start_on", "end_on"])
+def test_a_quote_with_no_start_or_end_says_the_term_is_missing(missing: str) -> None:
+    lease = full_year_lease()
+    q = compared(a_salary(), lease.__class__(**{**lease.__dict__, missing: None}))
+    assert q.term_days is None
+    assert q.cost_over_term is not None and q.cost_over_term.amount is None
+    assert "start and end dates" in q.cost_over_term.inputs
+
+
+def test_without_tax_tables_the_cost_over_the_term_is_missing_but_the_residual_shows() -> None:
+    q = compared(a_salary(), full_year_lease(), rules=None, note="No tax tables for FY 2027-28.")
+    assert q.cost_over_term is not None and q.cost_over_term.amount is None
+    assert "No tax tables" in q.cost_over_term.inputs
+    assert minor(q.residual) == 20_000_00
+    assert minor(q.employer_super) == 9_360_00  # super needs only the SG rate
+
+
+def test_the_exclusions_are_listed_and_no_longer_name_the_surcharge() -> None:
+    result = run(a_salary(), [NO_LEASE, quote(a_lease())])
+    text = " ".join(result.exclusions)
+    for fragment in ("resale", "time value", "Division 293", "EV exemption", "no car"):
+        assert fragment in text.replace("No lease also means no car", "no car")
+    assert "surcharge effects" not in text
+    assert "surcharge" not in " ".join(o.tax.inputs for o in result.options).replace(
+        "Medicare levy and surcharge", ""
+    ).replace("surcharge income", "").replace("surcharge may", "")
+
+
+@given(
+    pre_tax=st.integers(min_value=0, max_value=2_000_00),
+    post_tax=st.integers(min_value=0, max_value=2_000_00),
+    taxable=st.one_of(st.none(), st.integers(min_value=0, max_value=30_000_00)),
+    residual=st.integers(min_value=0, max_value=60_000_00),
+)
+def test_cost_over_the_term_is_the_term_figure_plus_the_residual_once(
+    pre_tax: int, post_tax: int, taxable: int | None, residual: int
+) -> None:
+    lease = full_year_lease(
+        pre_tax=pre_tax, post_tax=post_tax, taxable_value=taxable, residual=residual
+    )
+    q = compared(a_salary(), lease)
+    assert minor(q.cost_over_term) == minor(q.term_given_up) + residual
+    assert minor(q.residual) == residual
+    assert minor(q.fringe_benefits) >= 0

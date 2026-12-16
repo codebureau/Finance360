@@ -1747,7 +1747,8 @@ export interface paths {
         /**
          * Lease Comparison
          * @description No lease, the current Lease and each Lease quote on a Salary for one financial year:
-         *     pay, packaging, tax and modelled take-home, with each figure's inputs and source. A live view:
+         *     pay, packaging, tax, modelled take-home, super, reportable fringe benefits, the residual and
+         *     each quote's cost over the term, with each figure's inputs and source. A live view:
          *     it writes nothing. A year without tax tables says what is missing and compares nothing.
          */
         get: operations["getLeaseComparison"];
@@ -4302,6 +4303,15 @@ export interface components {
         };
         /** ComparedOptionOut */
         ComparedOptionOut: {
+            /** @description Quotes only: take-home given up over the term plus the residual. */
+            cost_over_term: components["schemas"]["ComparedFigureOut"] | null;
+            /** @description Employer super for the year on the Salary's SG base, before the fund's contributions tax. Null amount when the Rule pack holds no SG rate for the year. */
+            employer_super: components["schemas"]["ComparedFigureOut"];
+            /**
+             * Fringe Warnings
+             * @description A shortfall of the taxable value over the contribution, stated not adjusted.
+             */
+            fringe_warnings: string[];
             /** Key */
             key: string;
             /**
@@ -4324,6 +4334,15 @@ export interface components {
              * @description The quote's id, for a quote.
              */
             quote_id: number | null;
+            /** @description By the employee contribution method, FBT year ending in the financial year. Nil for an exempt quote; null amount when the FBT figures are not captured. */
+            reportable_fringe_benefits: components["schemas"]["ComparedFigureOut"];
+            /** @description A stated figure due at the end of the lease, not a modelled cash flow. Null for No lease. */
+            residual: components["schemas"]["ComparedFigureOut"] | null;
+            /**
+             * Residual On
+             * @description The lease's end date, when the residual is due.
+             */
+            residual_on: string | null;
             take_home: components["schemas"]["ComparedFigureOut"];
             /** @description No lease's take-home less this option's, signed. Null for No lease. */
             take_home_given_up: components["schemas"]["ComparedFigureOut"] | null;
@@ -4331,6 +4350,13 @@ export interface components {
             /** @description No lease's tax less this option's, signed. Null for No lease. */
             tax_saved: components["schemas"]["ComparedFigureOut"] | null;
             taxable_salary: components["schemas"]["ComparedFigureOut"];
+            /**
+             * Term Days
+             * @description Quotes only: days from start to end, both counted. Null if a date is missing.
+             */
+            term_days: number | null;
+            /** @description Quotes only: take-home given up (a full year) x term days / days in the year, at the selected year's figures. */
+            term_take_home_given_up: components["schemas"]["ComparedFigureOut"] | null;
         };
         /** ComparedScenarioOut */
         ComparedScenarioOut: {
@@ -6369,6 +6395,11 @@ export interface components {
             default_note: string;
             /** Default Year */
             default_year: number;
+            /**
+             * Exclusions
+             * @description What the cost over the term leaves out.
+             */
+            exclusions: string[];
             /** Financial Year */
             financial_year: number;
             /** Financial Year Label */

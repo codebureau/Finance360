@@ -3,23 +3,33 @@ import { Link } from "@tanstack/react-router";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
 
 import { ComparisonChart } from "@/components/comparison-chart";
+import { CostTermChart } from "@/components/cost-term-chart";
 import { FinancialYearSelect } from "@/components/financial-year-select";
 import { buttonVariants } from "@/components/ui/button";
 import { Money } from "@/components/ui/money";
 import { PageHeader } from "@/components/ui/page-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { StatTile } from "@/components/stat-tile";
 import { ViewCard } from "@/components/view-card";
+import { stackable } from "@/lib/charts/cost-term";
 import {
+  costHeadline,
+  costItems,
+  costTiles,
   comparisonHeadline,
   comparisonModel,
   compared,
   fetchLeaseComparison,
   FIGURE_ROWS,
   gapText,
+  missingNotes,
+  needsFbtCapture,
   partYearNotes,
+  quotesOf,
   SOURCE_TEXT,
   type ComparedFigure,
   type ComparedOption,
+  type CostTile,
   type LeaseComparison,
 } from "@/lib/lease-comparison";
 import { financialYearLabel } from "@/lib/tax";
@@ -98,6 +108,133 @@ function Figures({ comparison }: { comparison: LeaseComparison }) {
   );
 }
 
+/** The quote's cost over the term as a tile: the figure, or what is missing. */
+function CostTileView({ tile, year }: { tile: CostTile; year: string }) {
+  return (
+    <StatTile
+      compact
+      label={tile.name}
+      hero={tile.cost === null ? <span className="text-base font-normal text-muted-foreground">Not available</span> : <Money amount={tile.cost} />}
+      supporting={[
+        { label: "Take-home given up", value: <Money amount={tile.givenUp} /> },
+        { label: "Residual", value: <Money amount={tile.residual} /> },
+      ]}
+      flat
+    >
+      <p className="text-xs break-words text-muted-foreground">
+        {tile.cost === null
+          ? tile.why
+          : `Cost over the term: ${tile.termDays} days at FY ${year}'s figures. The residual is a stated figure due ${tile.residualOn ?? "at the end"}, not a modelled cash flow.`}
+      </p>
+    </StatTile>
+  );
+}
+
+/** Each quote's term, take-home given up over it, residual and cost, with how each was reached. */
+function CostFigures({ comparison }: { comparison: LeaseComparison }) {
+  const quotes = quotesOf(comparison);
+  return (
+    <div className="flex flex-col gap-4">
+      <Table aria-label="Cost over the term for each quote">
+        <TableHeader>
+          <TableRow>
+            <TableHead>Quote</TableHead>
+            <TableHead className="text-right">Term (days)</TableHead>
+            <TableHead className="text-right">Take-home given up over the term</TableHead>
+            <TableHead className="text-right">Residual</TableHead>
+            <TableHead>Residual due</TableHead>
+            <TableHead className="text-right">Cost over the term</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {quotes.map((o) => (
+            <TableRow key={o.key}>
+              <TableCell>{o.name}</TableCell>
+              <TableCell className="text-right tabular-nums">{o.term_days ?? "—"}</TableCell>
+              <TableCell className="text-right">
+                <Amount figure={o.term_take_home_given_up} />
+              </TableCell>
+              <TableCell className="text-right">
+                <Amount figure={o.residual} />
+              </TableCell>
+              <TableCell className="tabular-nums">{o.residual_on ?? "—"}</TableCell>
+              <TableCell className="text-right">
+                <Amount figure={o.cost_over_term} />
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
+        {quotes.map((o) => (
+          <li key={o.key} className="break-words">
+            <strong>{o.name}:</strong> {o.cost_over_term?.inputs}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Leads the screen: what each quote costs over its term, split into take-home given up and the residual. */
+function CostCard({ comparison }: { comparison: LeaseComparison }) {
+  const tiles = costTiles(comparison);
+  const year = financialYearLabel(comparison.financial_year);
+  const items = costItems(comparison);
+  const headline = costHeadline(comparison);
+  const warned = comparison.options.filter((o) => o.fringe_warnings.length > 0);
+  const missing = missingNotes(comparison);
+  if (comparison.salary_days === 0 || tiles.length === 0) return null;
+  return (
+    <ViewCard
+      title="What each quote costs over its term"
+      headline={headline}
+      figures={<CostFigures comparison={comparison} />}
+      figuresName="for the cost over the term"
+    >
+      <div className="grid gap-3 sm:grid-cols-2" data-testid="cost-tiles">
+        {tiles.map((t) => (
+          <CostTileView key={t.key} tile={t} year={year} />
+        ))}
+      </div>
+      {items.length > 0 && stackable(items) && <CostTermChart items={items} headline={headline} testId="cost-term-chart" />}
+      {warned.map((o) =>
+        o.fringe_warnings.map((w) => (
+          <Note key={`${o.key}-${w}`}>
+            <strong>{o.name}:</strong> {w}
+          </Note>
+        )),
+      )}
+      {missing.map((m) => (
+        <Note key={m}>
+          {m}
+          {needsFbtCapture(m) && (
+            <>
+              {" "}
+              <Link to="/rule-figures" className="underline">
+                Open Rule figures
+              </Link>
+              .
+            </>
+          )}
+        </Note>
+      ))}
+      <p className="text-sm text-muted-foreground">
+        The cost over the term is the take-home pay a quote gives up against no lease, held at FY {year}&apos;s figures for
+        every day of its term, plus its residual. The residual is a <strong>stated figure</strong> at the quote&apos;s end
+        date, not a modelled cash flow: how it is paid is not worked out. It is not a forecast. It leaves out:
+      </p>
+      <ul className="list-disc pl-5 text-sm text-muted-foreground" data-testid="cost-exclusions">
+        {comparison.exclusions.map((e) => (
+          <li key={e} className="break-words">
+            {e}
+          </li>
+        ))}
+      </ul>
+    </ViewCard>
+  );
+}
+
 function Comparison({
   comparison,
   year,
@@ -135,6 +272,7 @@ function Comparison({
           {t}
         </p>
       ))}
+      <CostCard comparison={comparison} />
       <ViewCard
         title={`Take-home pay and tax in FY ${label}`}
         headline={headline}
@@ -154,10 +292,9 @@ function Comparison({
         <p className="text-sm text-muted-foreground">
           Modelled on the Salary alone for the year: pay less pre-tax packaging, taxed by the engine on that alone (no
           deductions, offsets, HELP or other income), less the post-tax lease. No lease also means no car, so quotes compare
-          with each other more reliably than with No lease. Nothing here is saved, and no quote changes any figure of
-          yours. Super and reportable fringe benefits are not included yet, so the Medicare levy surcharge tier is set
-          on the taxable salary alone: a quote's fringe benefits could move you back up a tier and take back part of
-          its tax cut.
+          with each other more reliably than with No lease. Each quote&apos;s reportable fringe benefits count towards the
+          Medicare levy surcharge income (not taxable income), so a quote could move you back up a surcharge tier. Nothing
+          here is saved, and no quote changes any figure of yours.
         </p>
       </ViewCard>
     </div>

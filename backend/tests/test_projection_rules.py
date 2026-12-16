@@ -21,10 +21,10 @@ from support import TestClient
 
 REPO = Path(__file__).resolve().parents[2]
 AS_AT = "2026-10-25"
-# The sample household carries three invented captured figures (the FY 2026-27 car rate and the FBT
-# figures for FY 2026-27), so its label
-# reads r9+3:<digest> (ADR-0022 section 3); the digest pins exactly those captures.
-LABEL = "au/2026-27/r9+3:42b8b5"
+# The sample household carries five invented captured figures (the FY 2026-27 car rate and the FBT
+# figures for FY 2026-27 and FY 2027-28), so its label
+# reads r9+5:<digest> (ADR-0022 section 3); the digest pins exactly those captures.
+LABEL = "au/2027-28/r10+5:199c26"
 
 
 @pytest.fixture

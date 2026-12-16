@@ -32,6 +32,8 @@ Each year an income stream is paid, the projection adds **employer super** to it
 
 Pay sacrificed **to super** never lowers the base, whatever the setting. Super contributions by sacrifice are not an input yet, so nothing is added back today. The **Assumptions in use** disclosure states the SG base each stream used and which leases it took off, and a [saved run](/projection/runs) keeps it. A run saved before this existed was worked out on full pay, and says so.
 
+**Comparing lease quotes uses the same base.** The Compare quotes screen on the Salary (see [Comparing lease quotes](/guide/tax)) shows each quote's **employer super for one financial year** on the Salary's SG base, using this setting: with pay after packaging, the quote's pre-tax portion for the days it is in force comes off the base; with full pay, nothing does. The year's figure is the base times the Super Guarantee rate, before the fund's contributions tax. It is shown beside the quote, never added to your projection: a quote changes no projected figure until it is accepted as your lease.
+
 Not modelled: the maximum contribution base, concessional caps, sacrifice contributions, and take-home pay rising when a lease ends (take-home stays as stated, or as the tax estimate gives it on full gross). Where the rule comes from: the Australian Taxation Office's super guarantee guidance on ordinary time earnings and salary sacrifice, and the Superannuation Guarantee (Administration) Act 1992. Check your own employment terms, because for packaging other than super the base depends on them.
 
 ## Returns by asset class

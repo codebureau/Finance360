@@ -27,6 +27,9 @@ REPO = Path(__file__).resolve().parents[2]
 DIV293_KEYS = ("tax.div293.threshold", "tax.div293.rate", "tax.super.concessional_cap")
 ALEX, JORDAN = 1, 2
 
+# The sample household captures FBT figures up to FY 2027-28, so its label names that year.
+SAMPLE_PACK = f"au/2027-28/r{PACK.revision}"
+
 
 def swap_pack(pack: rulepack.RulePack) -> None:
     rulepack.unregister("au")
@@ -186,9 +189,9 @@ def test_with_no_captured_year_the_setup_says_so(sample: TestClient) -> None:
 
 def test_the_setup_lists_the_shipped_pack_s_captured_year(sample: TestClient) -> None:
     data = sample.get("/api/tax/setup").json()
-    # the sample household's invented captured figures (FY 2026-27 car rate and FBT figures) add
-    # "+3:<digest>"
-    assert data["rule_pack_version"].startswith(f"{PACK.version_label}+3:")
+    # the sample household's invented captured figures (FY 2026-27 car rate and FBT figures, and
+    # the FBT figures for FY 2027-28) add "+5:<digest>"
+    assert data["rule_pack_version"].startswith(f"{SAMPLE_PACK}+5:")
     held = {y["financial_year"]: y["complete"] for y in data["years"]}
     assert held[2026] is True
 

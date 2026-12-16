@@ -7,6 +7,9 @@ Revision 2 (B7) adds ``sg_rate`` and ``contributions_tax_rate`` for FY 2021-22 t
 2026-27 (``super_rates``), both ``cpi`` parameters. The last known FY is 2026-27 (``2027``), so
 the version label is ``au/2026-27/r3``.
 
+Revision 10 (#183) adds FY 2027-28 (``2028``) to ``super_rates`` at the same 12% (unverified), so
+the last known FY is 2027-28 and a Lease comparison for that year counts employer super.
+
 This pack also carries the ``tax.`` keys (``tax_specs``: declarations, no figures) and the
 ``age_pension.`` keys (``age_pension_specs``, B11, FY 2026-27 from the 20 September 2026
 indexation), and their values (``tax_figures``: written by ``scripts/rulepack_update.py``, which
@@ -45,7 +48,7 @@ _YEARS: dict[int, dict[str, Value]] = {
 for _fy, _values in _TAX_YEARS.items():
     _YEARS.setdefault(_fy, {}).update(_values)
 
-REVISION = 9
+REVISION = 10
 
 PACK = RulePack(
     pack_id="au",
