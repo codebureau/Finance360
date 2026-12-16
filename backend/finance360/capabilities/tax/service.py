@@ -158,6 +158,11 @@ def _pack(session: Session) -> rulepack.RulePack | None:
     return rulepack_store.effective_pack(session, JURISDICTION)
 
 
+def effective_pack(session: Session) -> rulepack.RulePack | None:
+    """The Rule pack for tax as this instance sees it, for a Capability above Tax (ADR-0038)."""
+    return _pack(session)
+
+
 def setup(session: Session) -> Setup:
     """What the screen needs before anything is entered: the years the pack can estimate."""
     pack = _pack(session)
@@ -684,7 +689,7 @@ def _fringe_views(
     reads = [(key, financial_year) for key in pack_rules.FBT_KEYS]
     figures = pack_rules.figures_used(pack, reads) if rules is not None else ()
     zero = Money.zero(BASE_CURRENCY)
-    by_lessee = prefill_module.fringe_leases(_stream_facts(session, set(names)), names)
+    by_lessee = prefill_module.fringe_leases(stream_facts(session, set(names)), names)
     out: list[FringeView] = []
     for member_id in names:
         leases = [lease for _, lease in by_lessee.get(member_id, [])]
@@ -775,7 +780,7 @@ def _modelled_pay(
     other income, so it is a model, and the difference is shown, never hidden."""
     ids = set(names)
     by_owner: dict[int, list[prefill_module.YearPay]] = {}
-    for facts in _stream_facts(session, ids):
+    for facts in stream_facts(session, ids):
         pay = prefill_module.year_pay(facts, financial_year)
         if pay is None:
             continue
@@ -1696,7 +1701,7 @@ def build(
         and r.member_id is not None
         and record_types.overlaps(r, financial_year)
     }
-    streams = _stream_facts(session, seen)
+    streams = stream_facts(session, seen)
     lines = prefill_module.decide(
         (
             *prefill_module.forecast(streams, financial_year, seen),
@@ -1778,6 +1783,8 @@ def build(
 
 #: The Obligation status that feeds household figures; a ``quote`` never does (ADR-0037).
 EXISTING_LEASE = "existing"
+#: A Lease quote: read only by the Lease comparison (ADR-0038 section 2).
+QUOTE_LEASE = "quote"
 #: The Return label a Salary's pay is entered on.
 SALARY_LABEL = "salary"
 
@@ -1789,17 +1796,18 @@ def _prefill_kind(line: prefill_module.PrefillLine) -> str:
     return "prefill_lease" if line.source == prefill_module.SOURCE_LEASE else "prefill"
 
 
-def _lease_facts(
-    session: Session, stream_ids: Sequence[int]
+def lease_facts(
+    session: Session, stream_ids: Sequence[int], status: str = EXISTING_LEASE
 ) -> dict[int, list[prefill_module.LeaseFacts]]:
-    """The **existing** leases packaged from each stream, as plain facts. A Lease quote is never
-    here (ADR-0037 section 1): ``status`` gates this read, so no household figure can see one."""
+    """The leases of one ``status`` packaged from each stream, as plain facts. **Existing by
+    default, so no household figure sees a Lease quote** (ADR-0037 section 1); only the Lease
+    comparison asks for ``quote`` (ADR-0038 section 2)."""
     rows = session.execute(
         select(Obligation, ObligationLease)
         .join(ObligationLease, ObligationLease.obligation_id == Obligation.id)
         .where(
             ObligationLease.income_stream_id.in_(stream_ids),
-            Obligation.status == EXISTING_LEASE,
+            Obligation.status == status,
         )
         .order_by(Obligation.id)
     )
@@ -1815,13 +1823,17 @@ def _lease_facts(
                 obligation.end_on,
                 terms.taxable_value,
                 obligation.member_id,
+                obligation.id,
             )
         )
     return found
 
 
-def _stream_facts(session: Session, member_ids: set[int]) -> list[prefill_module.StreamFacts]:
-    """The Income streams owned by any of the Members, as plain facts for the prefill."""
+def stream_facts(
+    session: Session, member_ids: set[int], status: str = EXISTING_LEASE
+) -> list[prefill_module.StreamFacts]:
+    """The Income streams owned by any of the Members, as plain facts for the prefill, each with
+    its leases of the given ``status`` (existing unless the Lease comparison asks otherwise)."""
     rows = list(
         session.scalars(
             select(IncomeStream)
@@ -1831,7 +1843,7 @@ def _stream_facts(session: Session, member_ids: set[int]) -> list[prefill_module
             .distinct()
         )
     )
-    leases = _lease_facts(session, [row.id for row in rows])
+    leases = lease_facts(session, [row.id for row in rows], status)
     return [
         prefill_module.StreamFacts(
             row.id,

@@ -29,6 +29,7 @@ import { HouseholdPage } from "@/components/household-page";
 import { ImportDetailPage } from "@/components/import-detail-page";
 import { ImportsPage } from "@/components/imports-page";
 import { IncomeStreamDetailPage } from "@/components/income-stream-detail-page";
+import { LeaseComparisonPage } from "@/components/lease-comparison-page";
 import { IncomeStreamsPage } from "@/components/income-streams-page";
 import { InstrumentDetailPage } from "@/components/instrument-detail-page";
 import { InstrumentsPage } from "@/components/instruments-page";
@@ -484,6 +485,28 @@ const incomeStreamDetailRoute = createRoute({
   },
 });
 
+/** `/income-streams/$streamId/compare-quotes?year=2028`: the Lease comparison, a child of the Salary. */
+const leaseComparisonRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/income-streams/$streamId/compare-quotes",
+  validateSearch: (search: Record<string, unknown>) => {
+    const year = Number(search.year);
+    return { year: Number.isInteger(year) && year >= 1990 && year <= 2200 ? year : undefined };
+  },
+  component: function LeaseComparisonRoute() {
+    const { streamId } = leaseComparisonRoute.useParams();
+    const { year } = leaseComparisonRoute.useSearch();
+    const navigate = leaseComparisonRoute.useNavigate();
+    return (
+      <LeaseComparisonPage
+        streamId={streamId}
+        year={year}
+        onYear={(next) => void navigate({ search: next === undefined ? {} : { year: next }, replace: true })}
+      />
+    );
+  },
+});
+
 const fetchRunDetailRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/reference-data/runs/$runId",
@@ -597,6 +620,7 @@ const routeTree = rootRoute.addChildren([
   superStatementRoute,
   route("/income-streams", IncomeStreamsPage),
   incomeStreamDetailRoute,
+  leaseComparisonRoute,
   route("/instruments", InstrumentsPage),
   instrumentDetailRoute,
   route("/imports", ImportsPage),

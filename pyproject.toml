@@ -152,6 +152,28 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
+# ADR-0038 section 2. Not in the list above, which forbids all of Tax: the comparison reuses Tax's
+# pure modules (the prefill, the engine, the reconciliation's model), as ``tax_income`` does, and
+# nothing that reads a database.
+name = "The Lease comparison is pure: it uses Tax's pure modules, never a database, audit or service (ADR-0038 section 2)"
+type = "forbidden"
+source_modules = ["finance360.capabilities.projection.lease_compare"]
+forbidden_modules = [
+    "finance360.core.db",
+    "finance360.core.models",
+    "finance360.core.audit",
+    "finance360.capabilities.projection.service",
+    "finance360.capabilities.projection.obligations",
+    "finance360.capabilities.tax.service",
+    "finance360.capabilities.tax.saved",
+    "finance360.capabilities.position",
+    "finance360.capabilities.household",
+    "finance360.capabilities.reference",
+    "finance360.capabilities.imports",
+    "finance360.capabilities.auth",
+]
+
+[[tool.importlinter.contracts]]
 name = "The look-through resolver and its pure modules: no database, audit, service or other Capability (ADR-0030 section 1)"
 type = "forbidden"
 source_modules = [

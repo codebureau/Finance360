@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { AlertTriangle, MoreHorizontal, Plus } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { AlertTriangle, GitCompare, MoreHorizontal, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { BuildUpChart } from "@/components/build-up-chart";
@@ -16,7 +17,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Money } from "@/components/ui/money";
@@ -325,7 +326,7 @@ export function LeasesSection({ stream }: { stream: IncomeStream }) {
 /**
  * The Lease quotes on a Salary: offers being considered, each a card with its pay-flow chart (the
  * lease card's, one pay period) and its figures behind "Show figures". A quote is a candidate and
- * changes no figure of the household; comparing quotes is coming later.
+ * changes no figure of the household. "Compare quotes" opens the Lease comparison, a child screen.
  */
 export function LeaseQuotesSection({ stream }: { stream: IncomeStream }) {
   const refresh = useRefreshLeases();
@@ -339,17 +340,27 @@ export function LeaseQuotesSection({ stream }: { stream: IncomeStream }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Lease quotes</h2>
         {rows.length > 0 && (
-          <LeaseSheet
-            streamId={stream.id}
-            kind="quote"
-            onSaved={refresh}
-            trigger={
-              <Button variant="outline">
-                <Plus size={16} aria-hidden />
-                Add a quote
-              </Button>
-            }
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <LeaseSheet
+              streamId={stream.id}
+              kind="quote"
+              onSaved={refresh}
+              trigger={
+                <Button variant="outline">
+                  <Plus size={16} aria-hidden />
+                  Add a quote
+                </Button>
+              }
+            />
+            <Link
+              to="/income-streams/$streamId/compare-quotes"
+              params={{ streamId: String(stream.id) }}
+              className={buttonVariants({ variant: "default" })}
+            >
+              <GitCompare size={16} aria-hidden />
+              Compare quotes
+            </Link>
+          </div>
         )}
       </div>
       {quotes.error && <p className="text-destructive">Could not load the quotes: {quotes.error.message}</p>}

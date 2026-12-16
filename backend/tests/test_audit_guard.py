@@ -1292,6 +1292,13 @@ def _load_tax_evidence(s: Session, env: Env) -> None:
 
 #: Public `session` functions that deliberately write no audit record, with the reason.
 NOT_AUDITED: dict[str, str] = {
+    "projection.service.compare_lease_quotes": (
+        "A read: the Lease comparison is calculated on request and writes nothing (ADR-0038 "
+        "section 6); a test counts every table's rows before and after."
+    ),
+    "tax.service.effective_pack": "A read: the Rule pack as this instance sees it.",
+    "tax.service.lease_facts": "A read: the leases of one status as plain facts.",
+    "tax.service.stream_facts": "A read: the Income streams as plain facts.",
     "questions.service.evaluate": "A read: Readiness is computed on every request, never stored.",
     "questions.service.evaluate_one": "A read: one Question from the same computation.",
     "questions.ratings.record_rating": (

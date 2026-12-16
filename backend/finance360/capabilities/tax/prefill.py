@@ -33,7 +33,7 @@ state the total where the event falls inside the year.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 from finance360.capabilities.tax import fringe
@@ -74,6 +74,8 @@ class LeaseFacts:
     taxable_value: Money | None = None
     #: The Member the lease belongs to (the fringe benefit is theirs), or ``None`` when unknown.
     member_id: int | None = None
+    #: The lease's own Obligation id, so a comparison can name and link it. Not read by any figure.
+    obligation_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -167,24 +169,44 @@ def year_pay(facts: StreamFacts, financial_year: int) -> YearPay | None:
 
     Gross and take-home are scaled by the stream's days in force, each rounded once.
     """
-    days = _days_in_force(facts, financial_year)
-    if days == 0 or not facts.leases:
+    if not facts.leases:
+        return None
+    pay = year_pay_unpackaged(facts, financial_year)
+    if pay is None:
         return None
     packaged = _packaged(facts, financial_year)
     if not packaged.how:
         return None  # no lease is in force in the year
+    return replace(pay, pre_tax=packaged.pre_tax, post_tax=packaged.post_tax)
+
+
+def year_pay_unpackaged(facts: StreamFacts, financial_year: int) -> YearPay | None:
+    """The stream's pay for the year with **nil packaging**, whether or not a lease is in force:
+    the same scaling as ``year_pay``. ``None`` only when the stream is not in force at all. The
+    Lease comparison's No lease option (ADR-0038 section 2); ``year_pay`` is unchanged for its
+    callers."""
+    days = _days_in_force(facts, financial_year)
+    if days == 0:
+        return None
     year_days = days_in_fy(financial_year)
 
     def scaled(amount: Money) -> Money:
         return amount if days == year_days else scale(amount, days, year_days)
 
+    zero = Money.zero(BASE_CURRENCY)
     return YearPay(
         facts.stream_id,
         scaled(facts.gross_annual),
         None if facts.take_home_annual is None else scaled(facts.take_home_annual),
-        packaged.pre_tax,
-        packaged.post_tax,
+        zero,
+        zero,
     )
+
+
+def packaging_text(facts: StreamFacts, financial_year: int) -> str:
+    """How the stream's leases were worked out for the year (periods, days in force), in plain
+    words; empty when no lease is in force in it."""
+    return _packaged(facts, financial_year).how
 
 
 def forecast(
