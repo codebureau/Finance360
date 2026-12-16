@@ -23,7 +23,7 @@ def test_capture_correct_and_withdraw_work_over_a_real_server_and_are_read_back_
     # untouched and the label starts at "+1" (that capture).
     year = {"financial_year": 2028}
     before = http.get("/api/rule-figures", params=year).json()["rule_pack_version"]
-    assert before == "au/2026-27/r9+3:42b8b5"
+    assert before == "au/2027-28/r10+5:199c26"
 
     made = http.post(
         "/api/rule-figures",
@@ -35,7 +35,7 @@ def test_capture_correct_and_withdraw_work_over_a_real_server_and_are_read_back_
     listed = http.get("/api/rule-figures", params=year).json()
     rate = next(f for f in listed["figures"] if f["key"] == RATE)
     assert (rate["state"], rate["value"]) == ("captured", "0.90")
-    assert listed["rule_pack_version"].startswith("au/2027-28/r9+4:")  # last year moves
+    assert listed["rule_pack_version"].startswith("au/2027-28/r10+6:")  # last year moves
 
     fixed = http.put(f"/api/rule-figures/{capture_id}", json={"value": "0.92"})
     assert fixed.status_code == 200, fixed.text
@@ -47,8 +47,8 @@ def test_capture_correct_and_withdraw_work_over_a_real_server_and_are_read_back_
     assert after["rule_pack_version"] == before
 
     trail = http.get("/api/audit", params={"entity_type": "rule_capture"}).json()["items"]
-    # the fixture's own three captures come first (car rate, FBT figures); then this test's writes
-    assert [e["action"] for e in trail][::-1] == ["create"] * 4 + ["supersede", "delete"]
+    # the fixture's own five captures come first (car rate, FBT figures); then this test's writes
+    assert [e["action"] for e in trail][::-1] == ["create"] * 6 + ["supersede", "delete"]
 
 
 def test_starting_a_year_from_last_year_and_confirming_a_page_work_over_a_real_server(

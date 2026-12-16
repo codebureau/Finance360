@@ -76,6 +76,8 @@ class LeaseFacts:
     member_id: int | None = None
     #: The lease's own Obligation id, so a comparison can name and link it. Not read by any figure.
     obligation_id: int | None = None
+    #: The residual due at the lease's end, a stated figure (the Lease comparison shows it).
+    residual: Money | None = None
 
 
 @dataclass(frozen=True)
@@ -96,6 +98,9 @@ class StreamFacts:
     leases: tuple[LeaseFacts, ...] = ()
     #: The take-home the household entered for the stream (a year's), or ``None`` when none is.
     take_home_annual: Money | None = None
+    #: Whether employer super is worked out on pay ``after_packaging`` or ``before_packaging``
+    #: (ADR-0037 section 5). Only the Lease comparison reads it here.
+    sg_base: str = "after_packaging"
 
 
 @dataclass(frozen=True)

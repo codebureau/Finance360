@@ -43,6 +43,9 @@ REPO = Path(__file__).resolve().parents[2]
 AS_AT = "2026-10-25"
 ALEX, JORDAN = 1, 2
 
+# The sample household captures FBT figures up to FY 2027-28, so its label names that year.
+SAMPLE_PACK = f"au/2027-28/r{PACK.revision}"
+
 
 def aud(minor: int) -> Money:
     return Money(minor, "AUD")
@@ -275,9 +278,7 @@ def test_tax_on_estimates_take_home_instead_of_the_stated_amount(sample: TestCli
     off = project(sample, scenario_id(sample, "Likely"))
     p = project(sample, on)
     tax = p["tax"]
-    assert tax["tax_engine_version"] == 5 and tax["rule_pack_version"].startswith(
-        PACK.version_label
-    )
+    assert tax["tax_engine_version"] == 5 and tax["rule_pack_version"].startswith(SAMPLE_PACK)
     year0 = tax["years"][0]
     assert year0["financial_year"] == "2026-27"
     # The pack's tax figures end at FY 2025-26, so even year 0 carries them forward, and says so.
@@ -297,8 +298,8 @@ def test_a_saved_run_keeps_the_tax_versions_and_never_changes(sample: TestClient
     run_id = res.json()["id"]
     saved = sample.get(f"/api/projection/runs/{run_id}").json()
     assert saved["tax"]["tax_engine_version"] == 5
-    assert saved["tax"]["rule_pack_version"].startswith(PACK.version_label)
-    assert res.json()["rule_pack_version"].startswith(PACK.version_label)
+    assert saved["tax"]["rule_pack_version"].startswith(SAMPLE_PACK)
+    assert res.json()["rule_pack_version"].startswith(SAMPLE_PACK)
     live = project(sample, on)
     assert saved["tax"] == live["tax"] and saved["rows"] == live["rows"]
 
@@ -412,7 +413,7 @@ def test_a_saved_run_records_each_debit_with_its_source(sample: TestClient) -> N
         "div293",
         "scenario",
     )
-    assert first["rule_pack_version"].startswith(PACK.version_label)
+    assert first["rule_pack_version"].startswith(SAMPLE_PACK)
     # In the order they are paid, each with the financial year it is for.
     for entry, pay in zip(stored, paid, strict=True):
         assert (entry["year"], entry["estimated_from_year_0"]) == (

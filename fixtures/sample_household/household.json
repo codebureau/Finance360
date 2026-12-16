@@ -940,9 +940,10 @@
       "pre_tax_portion": "155.00",
       "post_tax_portion": "300.00",
       "residual": "26500.00",
+      "taxable_value": "0.00",
       "start_on": "2027-02-01",
       "end_on": "2030-01-31",
-      "notes": "Invented. A three year quote, mostly post-tax, with a bigger residual."
+      "notes": "Invented. A three year quote, mostly post-tax, with a bigger residual. An exempt vehicle: its taxable value is entered as nil, so it has no reportable fringe benefits."
     }
   ],
   "tax_records": [
@@ -1016,7 +1017,9 @@
   "rule_figures": [
     { "key": "tax.car.rate_per_km", "fy": 2027, "value": "0.95", "quote": "INVENTED for the sample household, not the official rate: the cents per kilometre rate is 95 cents.", "page_url": "https://example.com/invented-car-rate", "retrieved_on": "2026-10-01" },
     { "key": "tax.fbt.gross_up_rate", "fy": 2027, "value": "19500", "quote": "INVENTED for the sample household, not the official rate: the gross-up rate is 1.9500, entered as 19500.", "page_url": "https://example.com/invented-fbt-rates", "retrieved_on": "2026-10-01" },
-    { "key": "tax.fbt.reporting_threshold", "fy": 2027, "value": "1500.00", "quote": "INVENTED for the sample household, not the official threshold: 1,500.00 a year.", "page_url": "https://example.com/invented-fbt-rates", "retrieved_on": "2026-10-01" }
+    { "key": "tax.fbt.reporting_threshold", "fy": 2027, "value": "1500.00", "quote": "INVENTED for the sample household, not the official threshold: 1,500.00 a year.", "page_url": "https://example.com/invented-fbt-rates", "retrieved_on": "2026-10-01" },
+    { "key": "tax.fbt.gross_up_rate", "fy": 2028, "value": "19500", "quote": "INVENTED for the sample household, not the official rate: the gross-up rate is 1.9500, entered as 19500.", "page_url": "https://example.com/invented-fbt-rates", "retrieved_on": "2026-10-01" },
+    { "key": "tax.fbt.reporting_threshold", "fy": 2028, "value": "1500.00", "quote": "INVENTED for the sample household, not the official threshold: 1,500.00 a year.", "page_url": "https://example.com/invented-fbt-rates", "retrieved_on": "2026-10-01" }
   ],
   "target_allocation": {
     "australian_shares": "25",

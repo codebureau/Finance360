@@ -8,6 +8,7 @@ read-only view over them.
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Response
@@ -93,6 +94,32 @@ class ComparedOptionOut(BaseModel):
     tax_saved: ComparedFigureOut | None = Field(
         description="No lease's tax less this option's, signed. Null for No lease."
     )
+    employer_super: ComparedFigureOut = Field(
+        description="Employer super for the year on the Salary's SG base, before the fund's "
+        "contributions tax. Null amount when the Rule pack holds no SG rate for the year."
+    )
+    reportable_fringe_benefits: ComparedFigureOut = Field(
+        description="By the employee contribution method, FBT year ending in the financial year. "
+        "Nil for an exempt quote; null amount when the FBT figures are not captured."
+    )
+    fringe_warnings: list[str] = Field(
+        description="A shortfall of the taxable value over the contribution, stated not adjusted."
+    )
+    residual: ComparedFigureOut | None = Field(
+        description="A stated figure due at the end of the lease, not a modelled cash flow. "
+        "Null for No lease."
+    )
+    residual_on: date | None = Field(description="The lease's end date, when the residual is due.")
+    term_days: int | None = Field(
+        description="Quotes only: days from start to end, both counted. Null if a date is missing."
+    )
+    term_take_home_given_up: ComparedFigureOut | None = Field(
+        description="Quotes only: take-home given up (a full year) x term days / days in the "
+        "year, at the selected year's figures."
+    )
+    cost_over_term: ComparedFigureOut | None = Field(
+        description="Quotes only: take-home given up over the term plus the residual."
+    )
 
 
 class ComparisonGapOut(BaseModel):
@@ -123,6 +150,7 @@ class LeaseComparisonOut(BaseModel):
     tax_note: str = Field(description="What the year's Rule figures lack, or empty.")
     options: list[ComparedOptionOut]
     common_gap: ComparisonGapOut | None
+    exclusions: list[str] = Field(description="What the cost over the term leaves out.")
 
 
 def _figure(figure: lease_compare.Figure) -> ComparedFigureOut:
@@ -160,7 +188,8 @@ def lease_comparison(
     ] = None,
 ) -> LeaseComparisonOut:
     """No lease, the current Lease and each Lease quote on a Salary for one financial year:
-    pay, packaging, tax and modelled take-home, with each figure's inputs and source. A live view:
+    pay, packaging, tax, modelled take-home, super, reportable fringe benefits, the residual and
+    each quote's cost over the term, with each figure's inputs and source. A live view:
     it writes nothing. A year without tax tables says what is missing and compares nothing."""
     view = projection.compare_lease_quotes(session, income_stream_id, financial_year)
     result = view.comparison
@@ -194,6 +223,14 @@ def lease_comparison(
                 take_home=_figure(o.take_home),
                 take_home_given_up=_opt_figure(o.given_up),
                 tax_saved=_opt_figure(o.tax_saved),
+                employer_super=_figure(o.employer_super),
+                reportable_fringe_benefits=_figure(o.fringe_benefits),
+                fringe_warnings=list(o.fringe_warnings),
+                residual=_opt_figure(o.residual),
+                residual_on=o.residual_on,
+                term_days=o.term_days,
+                term_take_home_given_up=_opt_figure(o.term_given_up),
+                cost_over_term=_opt_figure(o.cost_over_term),
             )
             for o in result.options
         ],
@@ -205,4 +242,5 @@ def lease_comparison(
             modelled_take_home=_amount(gap.modelled),
             gap=_amount(gap.gap),
         ),
+        exclusions=list(result.exclusions),
     )

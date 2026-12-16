@@ -3,6 +3,9 @@
 **Status:** Accepted
 **Date:** 2026-12-15
 **Issue:** #180 (epic #174; amends ADR-0037 section 1)
+**Amended:** 2026-12-16 (#183): each option's reportable fringe benefits are fed into the Medicare levy
+surcharge income of the tax figure, so the Medicare levy surcharge is no longer an on-screen exclusion
+(sections 4 and 5, marked below).
 
 ## Context
 
@@ -74,7 +77,11 @@ the answer, not a special case.
 - **Pre-tax packaging** and **post-tax lease:** the option's leases, as ADR-0037 section 2.
 - **Taxable salary:** pay before packaging less pre-tax packaging, never below nil.
 - **Tax:** the engine's total tax (income tax, Medicare levy, surcharge) on the taxable salary alone: no
-  deductions, offsets, HELP or other income, as the reconciliation's model. Fringe benefits are not fed in.
+  deductions, offsets, HELP or other income, as the reconciliation's model. **Amended 2026-12-16 (#183):** the option's reportable
+  fringe benefits (below) are added to the Medicare levy surcharge income (the engine's
+  `reportable_fringe_benefits` line), never to taxable income, so a quote that drops a surcharge tier on
+  salary alone can move back up. Where the FBT figures are not captured the tax line says so (the surcharge
+  may be understated) and counts nothing for them.
 - **Modelled take-home:** taxable salary less tax less post-tax lease.
 - **Take-home given up** (the headline): No lease's modelled take-home less the option's, a signed figure
   and a delta, never a level. The gap between the Salary's entered take-home and the modelled figure is
@@ -83,10 +90,12 @@ the answer, not a special case.
 - **Super:** employer Superannuation Guarantee for the year: SG base times the Rule pack's SG rate, before
   the fund's contributions tax. The base is the Salary's gross for its days less the option's pre-tax
   packaging when the Salary's `sg_base` is `after_packaging` (ADR-0037 section 5), via `income.packaging_in`
-  and `income.base_amount` with no growth. Shown beside the Salary's base setting.
+  and `income.base_amount` with no growth (built as `income.super_contribution` with no growth and no
+  contributions tax). Shown beside the Salary's base setting.
 - **Reportable fringe benefits:** `forecast_fringe` on the option's leases: the employee contribution method
   (ADR-0037 section 4), FBT year ending in the financial year. A quote with an entered nil taxable value gives
-  nil. A shortfall is shown as the lease method shows it. It is **shown, not fed into the tax figure**.
+  nil. A shortfall is shown as the lease method shows it. **Amended 2026-12-16 (#183):** it is
+  shown, and also counted in the tax figure's surcharge income only.
 - **Residual and its date:** the lease's `residual` at its `end_on`, a stated figure. No lease has none.
 - **Cost over the term** (a Quote's total, #183): **take-home given up over the term plus the residual.**
   Take-home given up is the selected year's figure, held for the whole term: `given up (a full year) x term
@@ -95,8 +104,8 @@ the answer, not a special case.
   Both the term (`start_on` and `end_on`) must be entered; otherwise the line says what is missing.
 - **What cost over the term excludes** (stated on screen): the vehicle's resale value or any buy-out or
   refinance of the residual; interest or the time value of money (undiscounted, nominal); super (a
-  separate line, not a cost); Division 293 and HELP (out of this milestone, decided 2026-12-15); the Medicare
-  levy surcharge and other effects of reportable fringe benefits; the EV exemption and taxable-value
+  separate line, not a cost); Division 293 and HELP (out of this milestone, decided 2026-12-15); other effects of
+  reportable fringe benefits (the Medicare levy surcharge is no longer excluded: amended 2026-12-16, #183); the EV exemption and taxable-value
   methods (a nil or entered taxable value stands in); and that **No lease also means no car**, so the
   figure compares quotes with each other more reliably than with No lease.
 - **The residual is a stated cost at its end date; how it is settled is not modelled.** It is labelled a stated

@@ -1824,6 +1824,7 @@ def lease_facts(
                 terms.taxable_value,
                 obligation.member_id,
                 obligation.id,
+                terms.residual,
             )
         )
     return found
@@ -1856,6 +1857,7 @@ def stream_facts(
             row.start_event is not None or row.end_event is not None,
             tuple(leases.get(row.id, ())),
             row.take_home_annual,
+            row.sg_base,
         )
         for row in rows
     ]

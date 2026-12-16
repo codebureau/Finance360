@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from finance360.capabilities.projection import service as projection
 from finance360.capabilities.tax import service as tax_service
 from finance360.core.db import Base
+from finance360.core.money import Money, scale
 from support import TestClient
 
 ALEX = "Alex Sample"
@@ -188,3 +189,48 @@ def test_the_comparison_writes_nothing(sample: TestClient) -> None:
     for year in (None, 2026, NO_TABLES_YEAR, 2030):
         compare(sample, year)
     assert _row_counts(sample) == before
+
+
+def test_super_fringe_benefits_residual_and_cost_over_the_term_read_the_fixture_quotes(
+    sample: TestClient,
+) -> None:
+    """FY 2027-28 (366 days): the fixture captures the invented FBT figures for it (gross-up 1.9500,
+    threshold 1,500.00), Quote A has a taxable value and Quote B is exempt (entered nil)."""
+    body = compare(sample)
+    no_lease, current, a, b = body["options"]
+    # Fringe: A 8,000.00 less 3,640.00 of contributions leaves 4,360.00, x 1.9500; B is exempt.
+    assert a["reportable_fringe_benefits"]["amount"] == "8502.00"
+    assert len(a["fringe_warnings"]) == 1 and "4,360.00" in a["fringe_warnings"][0]
+    assert b["reportable_fringe_benefits"]["amount"] == "0.00" and b["fringe_warnings"] == []
+    assert no_lease["reportable_fringe_benefits"]["amount"] == "0.00"
+    assert "counted in the surcharge income" in a["tax"]["inputs"]
+    assert "counted in the surcharge income" not in b["tax"]["inputs"]
+    # Residual: a stated figure at the lease's end; No lease has none.
+    assert no_lease["residual"] is None and no_lease["cost_over_term"] is None
+    assert (a["residual"]["amount"], a["residual_on"]) == ("18000.00", "2031-01-31")
+    assert (b["residual"]["amount"], b["residual_on"]) == ("26500.00", "2030-01-31")
+    assert "not a modelled cash flow" in a["residual"]["inputs"]
+    # Cost over the term: given up x term days / 366, plus the residual once.
+    assert (a["term_days"], b["term_days"]) == (1461, 1096)
+    assert current["cost_over_term"] is None and current["term_days"] is None
+    for option, days in ((a, 1461), (b, 1096)):
+        held = scale(Money(minor(option["take_home_given_up"]["amount"]), "AUD"), days, 366)
+        assert minor(option["term_take_home_given_up"]["amount"]) == held.amount_minor
+        assert minor(option["cost_over_term"]["amount"]) == held.amount_minor + minor(
+            option["residual"]["amount"]
+        )
+        assert "at FY 2027-28's figures" in option["term_take_home_given_up"]["inputs"]
+    assert any("No lease also means no car" in text for text in body["exclusions"])
+    assert not any("surcharge effects" in text for text in body["exclusions"])
+    # Super on the Salary's base after packaging, at FY 2027-28's 12%: A's full-year pre-tax
+    # 6,240.00 (240.00 x 26) comes off 120,000.00.
+    assert no_lease["employer_super"]["amount"] == "14400.00"
+    assert a["employer_super"]["amount"] == "13651.20"  # (120,000.00 - 6,240.00) x 12%
+    # And in a year with an SG rate:
+    body = compare(sample, NO_TABLES_YEAR)  # FY 2026-27: the pack holds 12%, but no tax tables
+    no_lease, current, a, b = body["options"]
+    assert no_lease["employer_super"]["amount"] == "14400.00"  # 120,000.00 x 12%
+    # Quote A's pre-tax 6,240.00 x 150 / 365 days = 2,564.38 comes off the base (after packaging).
+    assert a["pre_tax_packaging"]["amount"] == "2564.38"
+    assert a["employer_super"]["amount"] == "14092.27"  # (120,000.00 - 2,564.38) x 12%
+    assert a["employer_super"]["source"] == "rule_figure"

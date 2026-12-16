@@ -459,8 +459,8 @@ def test_a_saved_run_keeps_the_stream_amounts_and_rates_it_used(sample: TestClie
         "contributions_tax_rate": "15",
     }
     assert (
-        before["run"]["rule_pack_version"] == "au/2026-27/r9+3:42b8b5"
-    )  # +3: the fixture captures
+        before["run"]["rule_pack_version"] == "au/2027-28/r10+5:199c26"
+    )  # +5: the fixture captures
 
     # Edit one stream, delete the other, and change the growth: the saved run does not move.
     streams = streams_of(sample)

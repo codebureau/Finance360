@@ -27,7 +27,7 @@ REPO = Path(__file__).resolve().parents[2]
 RATE = "tax.car.rate_per_km"
 LIMIT = "tax.car.max_km"
 LEVY = "tax.medicare.levy_rate"
-BASE = "au/2026-27/r9"
+BASE = "au/2027-28/r10"
 
 
 def _client(
@@ -295,7 +295,9 @@ def test_the_sample_household_shows_one_invented_captured_figure_and_leaves_2025
     # the shipped year is untouched
     assert figures(sample_as_shipped, 2026) == figures(sample, 2026)
     audit = sample_as_shipped.get("/api/audit", params={"entity_type": "rule_capture"}).json()
-    assert [(e["action"], e["source"]) for e in audit["items"]] == [("create", "fixture")] * 3
+    assert [(e["action"], e["source"]) for e in audit["items"]] == [
+        ("create", "fixture")
+    ] * 5  # the FY 2027-28 FBT figures too
 
 
 def test_the_fixture_capture_is_loaded_only_while_there_are_none(tmp_path: Path) -> None:

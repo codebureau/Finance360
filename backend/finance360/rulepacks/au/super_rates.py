@@ -32,6 +32,7 @@ SG_RATE: dict[int, Rate] = {
     2025: Rate.from_percent("11.5"),
     2026: Rate.from_percent("12"),
     2027: Rate.from_percent("12"),
+    2028: Rate.from_percent("12"),
 }
 
 #: The flat tax a super fund pays on concessional (employer) contributions: 15% of the

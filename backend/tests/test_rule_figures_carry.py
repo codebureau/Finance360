@@ -125,7 +125,7 @@ def test_the_preview_proposes_each_missing_key_from_last_year_and_writes_nothing
     figures = by_key(sample, 2027)
     # (the Age Pension keys ship for 2026-27, so they are not missing; only the tax keys are)
     assert {f["state"] for k, f in figures.items() if k.startswith("tax.")} == {"missing"}
-    assert year(sample, 2027)["rule_pack_version"] == "au/2026-27/r9"
+    assert year(sample, 2027)["rule_pack_version"] == "au/2027-28/r10"
     assert sample.get("/api/audit", params={"entity_type": "rule_capture"}).json()["items"] == []
     offer = year(sample, 2027)["carry_offer"]
     assert offer == {
@@ -415,7 +415,14 @@ def test_the_sample_household_has_a_year_started_from_earlier_figures_some_confi
         return {k for k, f in figures.items() if f["capture"] and f["capture"]["method"] == method}
 
     confirmed, carried = made("typed"), made("carried")
-    assert confirmed == {*LITO_KEYS, "tax.medicare.levy_rate"}
+    # the keys the carry file confirms, and the two invented FBT figures the fixture captures for
+    # FY 2027-28 itself (#183), which the carry leaves alone
+    assert confirmed == {
+        *LITO_KEYS,
+        "tax.medicare.levy_rate",
+        "tax.fbt.gross_up_rate",
+        "tax.fbt.reporting_threshold",
+    }
     assert RATE in carried and len(carried) > 20
     # the car rate carried from FY 2026-27 (the fixture's own capture), not from FY 2025-26
     assert figures[RATE]["provisional_note"] == "Same as 2026-27, not checked against the page"

@@ -1039,6 +1039,10 @@ def compare_lease_quotes(
         note = str(error)
     member_id = facts.shares[0][0]
     member = household.get_member(session, member_id)
+    # Each line depends on its own exact-year figure; none is carried from another year.
+    sg_rate = pack.years.get(fy, {}).get(SG_RATE) if pack is not None else None
+    if not isinstance(sg_rate, Rate):
+        sg_rate = None
     comparison = lease_compare.compare(
         facts,
         options,
@@ -1048,6 +1052,15 @@ def compare_lease_quotes(
         rules,
         note,
         pack.version_label if pack else "",
+        sg_rate=sg_rate,
+        sg_note=(
+            ""
+            if sg_rate is not None
+            else f"The Rule pack holds no Superannuation Guarantee rate for FY "
+            f"{rulepack.fy_label(fy)}, so super is not counted."
+        ),
+        fbt=pack_rules.fbt_rules(pack, fy),
+        fbt_hint=pack_rules.fbt_capture_hint(fy),
     )
     return LeaseComparisonView(
         stream.id,

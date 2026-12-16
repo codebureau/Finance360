@@ -1,7 +1,17 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { comparisonHeadline, comparisonModel, gapText, partYearNotes, type LeaseComparison } from "@/lib/lease-comparison";
+import {
+  comparisonHeadline,
+  comparisonModel,
+  costHeadline,
+  costItems,
+  costTiles,
+  gapText,
+  missingNotes,
+  partYearNotes,
+  type LeaseComparison,
+} from "@/lib/lease-comparison";
 import { renderAppAt } from "@/test-utils";
 
 // jsdom has no canvas: stand in for the ECharts host and keep the option it was given.
@@ -26,7 +36,18 @@ function option(
   key: string,
   name: string,
   kind: string,
-  figures: { pre: string; tax: string | null; post: string; home: string | null; given?: string | null; saved?: string | null },
+  figures: {
+    pre: string;
+    tax: string | null;
+    post: string;
+    home: string | null;
+    given?: string | null;
+    saved?: string | null;
+    /** A quote's residual, and its cost over the term when the year is a full year. */
+    residual?: string;
+    term?: { given: string; cost: string; days: number };
+    fringe?: string | null;
+  },
   leaseDays = 366,
 ) {
   const taxable = (120000 - Number(figures.pre)).toFixed(2);
@@ -45,6 +66,20 @@ function option(
     take_home: fig(figures.home),
     take_home_given_up: base ? null : fig(figures.given ?? null),
     tax_saved: base ? null : fig(figures.saved ?? null),
+    employer_super: fig(base ? "14400.00" : "13000.00", "rule_figure", "SG base, times the SG rate 12% (Rule pack)."),
+    reportable_fringe_benefits:
+      figures.fringe === null
+        ? fig(null, "rule_figure", "Not counted: the FBT figures for this year are not captured. Capture the FBT figures on Rule figures (FY 2027-28).")
+        : fig(figures.fringe ?? "0.00", "lease_derived", "Lease-derived reportable fringe benefits."),
+    fringe_warnings: [] as string[],
+    residual: base || !figures.residual ? null : fig(figures.residual, "entered", "A stated figure, not a modelled cash flow."),
+    residual_on: base || !figures.residual ? null : "2031-01-31",
+    term_days: kind === "quote" ? (figures.term?.days ?? null) : null,
+    term_take_home_given_up: kind === "quote" ? fig(figures.term?.given ?? null, "calculated", "Given up x term days / days in the year.") : null,
+    cost_over_term:
+      kind === "quote"
+        ? fig(figures.term?.cost ?? null, "calculated", figures.term ? "Given up over the term plus the residual." : "FY 2026-27 is not a full year in force for this quote.")
+        : null,
   };
 }
 
@@ -66,10 +101,30 @@ const full: LeaseComparison = {
   options: [
     option("no_lease", "No lease", "no_lease", { pre: "0.00", tax: "30000.00", post: "0.00", home: "90000.00" }),
     option("current", "Keep current", "current", { pre: "5000.00", tax: "27500.00", post: "6000.00", home: "81500.00", given: "8500.00", saved: "2500.00" }),
-    option("quote-11", "Quote A (Sample Lessor)", "quote", { pre: "6240.00", tax: "27000.00", post: "3640.00", home: "83120.00", given: "6880.00", saved: "3000.00" }),
-    option("quote-12", "Quote B (Sample Financier)", "quote", { pre: "4030.00", tax: "28000.00", post: "7800.00", home: "80170.00", given: "9830.00", saved: "2000.00" }),
+    option("quote-11", "Quote A (Sample Lessor)", "quote", {
+      pre: "6240.00",
+      tax: "27000.00",
+      post: "3640.00",
+      home: "83120.00",
+      given: "6880.00",
+      saved: "3000.00",
+      residual: "18000.00",
+      term: { given: "27520.00", cost: "45520.00", days: 1461 },
+      fringe: "8502.00",
+    }),
+    option("quote-12", "Quote B (Sample Financier)", "quote", {
+      pre: "4030.00",
+      tax: "28000.00",
+      post: "7800.00",
+      home: "80170.00",
+      given: "9830.00",
+      saved: "2000.00",
+      residual: "26500.00",
+      term: { given: "29490.00", cost: "55990.00", days: 1096 },
+    }),
   ],
   common_gap: { baseline_name: "Keep current", entered_take_home: "91000.00", modelled_take_home: "81500.00", gap: "9500.00" },
+  exclusions: ["The vehicle's resale value.", "Division 293 and HELP repayments.", "No lease also means no car."],
 };
 const noTables: LeaseComparison = {
   ...full,
@@ -79,7 +134,7 @@ const noTables: LeaseComparison = {
   tax_note: "The Rule pack (au/test) holds no tax figures for FY 2026-27, and an estimate never uses another year's.",
   options: [
     option("no_lease", "No lease", "no_lease", { pre: "0.00", tax: null, post: "0.00", home: null }),
-    option("quote-11", "Quote A (Sample Lessor)", "quote", { pre: "6240.00", tax: null, post: "3640.00", home: null }, 150),
+    option("quote-11", "Quote A (Sample Lessor)", "quote", { pre: "6240.00", tax: null, post: "3640.00", home: null, residual: "18000.00", fringe: null }, 150),
   ],
   common_gap: null,
 };
@@ -164,7 +219,7 @@ test("the screen leads with the headline and a chart, the figures one click away
   expect(screen.getByText(/Shown for FY 2027-28, the first financial year/)).toBeInTheDocument();
 
   expect(screen.queryByRole("table", { name: "Figures for each option" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: /Show figures/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Show figures: for the comparison/ }));
   const table = await screen.findByRole("table", { name: "Figures for each option" });
   expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
     "Figure",
@@ -192,7 +247,7 @@ test("choosing another year asks for it, puts it in the address and says what a 
   expect(screen.getByText(/is in force for 150 of 366 days/)).toBeInTheDocument();
   expect(calls.some((c) => c.endsWith("financial_year=2027") || c.includes("financial_year=2027"))).toBe(true);
   // the lines that need no tax tables still show behind Show figures
-  fireEvent.click(screen.getByRole("button", { name: /Show figures/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Show figures: for the comparison/ }));
   const table = await screen.findByRole("table", { name: "Figures for each option" });
   expect(within(table).getByText("Pre-tax packaging").closest("tr")).toHaveTextContent("6,240.00");
   expect(within(table).getByText("Tax").closest("tr")).toHaveTextContent("—");
@@ -202,4 +257,102 @@ test("an unknown Salary says so and links back", async () => {
   backend({});
   await renderAppAt("/income-streams/99/compare-quotes");
   expect(await screen.findByRole("heading", { name: "Comparison not found" })).toBeInTheDocument();
+});
+
+test("the cost over the term leads: the cheapest quote first, with what makes it up", () => {
+  expect(costHeadline(full)).toBe(
+    "Quote A (Sample Lessor) costs the least over its term: about 45,520.00, which is 27,520.00 of take-home given up " +
+      "(at FY 2027-28's figures, held for 1461 days) plus a 18,000.00 residual. Quote B (Sample Financier): about 55,990.00.",
+  );
+  expect(costTiles(full).map((t) => [t.name, t.cost, t.givenUp, t.residual, t.termDays])).toEqual([
+    ["Quote A (Sample Lessor)", "45520.00", "27520.00", "18000.00", 1461],
+    ["Quote B (Sample Financier)", "55990.00", "29490.00", "26500.00", 1096],
+  ]);
+  expect(costItems(full).map((i) => [i.name, i.givenUp, i.residual])).toEqual([
+    ["Quote A (Sample Lessor)", "27520.00", "18000.00"],
+    ["Quote B (Sample Financier)", "29490.00", "26500.00"],
+  ]);
+  // Nothing to say without quotes, a Salary, or any cost.
+  expect(costHeadline({ ...full, options: [full.options[0]] })).toMatch(/no quotes/);
+  expect(costHeadline(noTables)).toMatch(/cannot be worked out for FY 2026-27. FY 2026-27 is not a full year/);
+  expect(costItems(noTables)).toEqual([]);
+});
+
+test("a missing note is stated once per line, naming what to capture", () => {
+  expect(missingNotes(full)).toEqual([]);
+  expect(missingNotes(noTables)).toEqual([
+    "Not counted: the FBT figures for this year are not captured. Capture the FBT figures on Rule figures (FY 2027-28).",
+  ]);
+});
+
+test("the tiles and the stacked bar lead, with the exclusions listed and the figures behind Show figures", async () => {
+  backend({ default: full });
+  await renderAppAt("/income-streams/1/compare-quotes");
+  const tiles = await screen.findByTestId("cost-tiles");
+  const [a, b] = within(tiles).getAllByTestId("stat-hero");
+  expect(a).toHaveTextContent("45,520.00");
+  expect(b).toHaveTextContent("55,990.00");
+  expect(within(tiles).getByText("Quote A (Sample Lessor)")).toBeInTheDocument();
+  expect(within(tiles).getAllByText("Residual")).toHaveLength(2);
+  expect(within(tiles).getAllByText(/a stated figure due 2031-01-31, not a modelled cash flow/)).toHaveLength(2);
+  // The cost card leads: its chart comes before the take-home comparison chart.
+  const cost = screen.getByTestId("cost-term-chart");
+  const diff = screen.getByTestId("lease-comparison-chart");
+  expect(cost.compareDocumentPosition(diff) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const chart = options.find((o) => o.label.startsWith("Stacked bar chart of the cost over the term"))?.current;
+  expect(chart.legend.show).toBe(true);
+  expect(chart.series.map((s: { name: string }) => s.name)).toEqual(["Take-home given up", "Residual (a stated figure)"]);
+  expect(chart.series[0].stack).toBe(chart.series[1].stack);
+  expect(chart.series[0].data).toEqual([27520, 29490]);
+  expect(chart.series[1].data).toEqual([18000, 26500]);
+  expect(chart.series[1].label.formatter({ dataIndex: 0 })).toBe("45,520.00");
+  expect(chart.yAxis.data).toEqual(["Quote A (Sample Lessor)", "Quote B (Sample Financier)"]);
+  // What it leaves out is listed on the screen.
+  const list = screen.getByTestId("cost-exclusions");
+  expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual(full.exclusions);
+  // The interim note about the surcharge ignoring fringe benefits is gone.
+  expect(screen.queryByText(/not included yet/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/ignores reportable/)).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: /Show figures: for the cost over the term/ }));
+  const table = await screen.findByRole("table", { name: "Cost over the term for each quote" });
+  expect(within(table).getByText("Quote A (Sample Lessor)").closest("tr")).toHaveTextContent("1461");
+  expect(within(table).getByText("Quote A (Sample Lessor)").closest("tr")).toHaveTextContent("2031-01-31");
+  expect(screen.getAllByText(/Given up over the term plus the residual/).length).toBeGreaterThan(0);
+});
+
+test("the main figures table adds super, reportable fringe benefits, the residual and the cost", async () => {
+  backend({ default: full });
+  await renderAppAt("/income-streams/1/compare-quotes");
+  await screen.findByTestId("cost-tiles");
+  fireEvent.click(screen.getByRole("button", { name: /Show figures: for the comparison/ }));
+  const table = await screen.findByRole("table", { name: "Figures for each option" });
+  expect(within(table).getByText("Employer super (before contributions tax)").closest("tr")).toHaveTextContent("13,000.00");
+  expect(within(table).getByText("Reportable fringe benefits").closest("tr")).toHaveTextContent("8,502.00");
+  expect(within(table).getByText("Cost over the term").closest("tr")).toHaveTextContent("45,520.00");
+});
+
+test("a missing figure says what to capture on its own line, counts nothing, and a year with no full term shows why", async () => {
+  backend({ default: noTables });
+  await renderAppAt("/income-streams/1/compare-quotes");
+  const tiles = await screen.findByTestId("cost-tiles");
+  expect(within(tiles).getByText("Not available")).toBeInTheDocument();
+  expect(within(tiles).getByText(/is not a full year in force for this quote/)).toBeInTheDocument();
+  expect(within(tiles).getByText("Residual").closest("div")).toHaveTextContent("18,000.00"); // the residual still shows
+  expect(screen.queryByTestId("cost-term-chart")).not.toBeInTheDocument();
+  const note = screen.getByText(/Capture the FBT figures on Rule figures \(FY 2027-28\)/);
+  expect(note.closest("[role=alert]")).toHaveTextContent("Open Rule figures");
+  expect(screen.getByRole("link", { name: "Open Rule figures" })).toHaveAttribute("href", "/rule-figures");
+});
+
+test("a shortfall is stated with a warning", async () => {
+  const warned = {
+    ...full,
+    options: full.options.map((o) =>
+      o.key === "quote-11" ? { ...o, fringe_warnings: ["The contribution 3,640.00 is 4,360.00 less than the taxable value 8,000.00."] } : o,
+    ),
+  };
+  backend({ default: warned });
+  await renderAppAt("/income-streams/1/compare-quotes");
+  expect(await screen.findByText(/is 4,360.00 less than the taxable value/)).toBeInTheDocument();
 });
