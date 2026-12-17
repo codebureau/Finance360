@@ -1,5 +1,6 @@
 """The ``obligation`` Link kind (ADR-0026 section 3): a lease can have documents (the lessor's
-schedule, a payslip showing the packaging).
+schedule, a payslip showing the packaging) and so can a Lease quote (the lessor's quote). Accepting
+a quote changes its status and nothing else, so a link made to a quote is still there on the Lease.
 
 Built here, in the Capability that owns the records, and registered by ``main.py`` with the
 Library's registry. The Library never imports projection. A lease is edited in place and deleted by
@@ -46,12 +47,15 @@ def _candidates(session: Session, text: str) -> Sequence[tuple[int, str]]:
     statement = (
         select(Obligation)
         .join(ObligationLease, ObligationLease.obligation_id == Obligation.id)
-        .where(Obligation.kind_key == lease.NOVATED_LEASE, Obligation.status == "existing")
+        .where(Obligation.kind_key == lease.NOVATED_LEASE)
         .order_by(Obligation.name, Obligation.id)
     )
     if text.strip():
         statement = statement.where(Obligation.name.icontains(text.strip(), autoescape=True))
-    return [(row.id, row.name) for row in session.scalars(statement.limit(CANDIDATE_LIMIT))]
+    return [
+        (row.id, f"{row.name} (quote)" if row.status == "quote" else row.name)
+        for row in session.scalars(statement.limit(CANDIDATE_LIMIT))
+    ]
 
 
 KIND = LinkKind(

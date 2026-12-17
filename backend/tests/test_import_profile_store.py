@@ -85,7 +85,7 @@ def test_the_fixture_library_holds_the_csv_and_its_draft_profile_reads_it(
     shutil.copytree(REPO / "fixtures/sample_household", tmp_path / "fx", dirs_exist_ok=True)
     data = tmp_path / "fx"
     with sample_factory.begin() as s:
-        assert library.load_fixture_documents(s, data) == 2
+        assert library.load_fixture_documents(s, data) == 4
         csv = s.scalars(
             select(LibraryDocument).where(LibraryDocument.media_type == "text/csv")
         ).one()

@@ -13,6 +13,7 @@ Search looks for words in a document's name and in its text. Filter by **Type**,
 ## Links, in both directions
 A document can support several records, and a record can have several documents.
 - From a record (a [Tax record](/tax/records), an Account or a Super statement; see [Accounts and imports](/guide/accounts-and-imports)), the **Documents** section lists its documents. **Add** files a new one and links it; **Link existing** picks one already in the Library.
+- A novated lease or a Lease quote is linked to the PDF it was read from when you save the form (see [What to provide, when](/guide/what-to-provide)). The Library shows the link by the lease's name and opens the Salary's page, where the lease card is; a quote keeps its link when you accept it.
 - From the Library, choose a document to see the document itself (a PDF, image or text file, shown by your browser's own viewer) and **every record it is linked to**, with a link through to each.
 
 **Unlink** removes only the link. The document stays in the Library, and linking it again brings it back.

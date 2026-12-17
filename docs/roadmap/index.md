@@ -10,27 +10,33 @@ real. Every epic hangs off the backlog index, [#1](https://github.com/codebureau
 
 ## Current milestone
 
-**Lease quotes** ([#174](https://github.com/codebureau/Finance360/issues/174), milestone 9; scoped
-2026-12-15): at quote time the household enters two or more Lease quotes on a Salary and compares them
-side by side with having no lease and with the current Lease, each worked through that Salary's real
-pay, Tax estimate, super and reportable fringe benefits. A chosen quote can be accepted, becoming the
-Lease.
+**Lease documents** ([#192](https://github.com/codebureau/Finance360/issues/192) and
+[#173](https://github.com/codebureau/Finance360/issues/173), milestone 10; scoped 2026-12-17): the
+figures a lessor's schedule or quote and an employer's payslip already print are read from the
+document instead of typed. The lease form and the Lease quote form each offer **Read from a document**,
+and a payslip Document profile fills its Fill target, all as pre-fills the owner confirms, never as
+writes.
 
-- **Definition of Done:** a synthetic Member with a Salary, a current Lease and two Lease quotes shows
-  one screen, reached from the Salary, with take-home, tax and taxable salary for a financial year per
-  option, then super, reportable fringe benefits and the residual, then the total cost over the term;
-  the comparison is a live view, and no quote reaches the Position, reconciliation, Tax estimate or
-  projection until accepted (a test proves it); every figure traces to its inputs and source, and a
-  missing Rule figure is stated, never guessed; accepting is audited; no new sidebar entry; the Guide
-  pages for each changed screen are updated.
-- **Sub-issues of [#174](https://github.com/codebureau/Finance360/issues/174), in order:** #180 the
-  ADR (ADR-0038); #181 quotes entered by hand and listed on the Salary (can start before #180); #182
-  take-home and tax for one financial year; #183 super, reportable fringe benefits, residual and cost
-  over the term; #184 year by year over the term (colour-in, may slide); #185 accept a quote (any time
-  after #181).
-- **Not in this milestone:** a quote Document profile (#173 follow-on), a Scenario or projection overlay
-  of a quote, Division 293 and HELP per quote, the EV exemption and taxable-value methods, how the
-  residual is settled, a saved comparison record, quotes for anything but a novated lease.
+- **Definition of Done:** a synthetic lease schedule and a synthetic quote (invented lessor and values)
+  each read to `ok` with a shipped Document profile, and fill the lease form and the Lease quote form
+  with a page mark on each figure; nothing is saved until the form is, and on save the PDF is added to
+  the Library and linked to the Lease or quote (the link survives accepting a quote); the printed pay
+  frequency maps to the form's, and one it does not recognise is left for the owner to pick, never
+  guessed; a profile for a real lessor's layout can be authored over MCP (`list_fill_targets` lists the
+  form, a test proves a proposed profile reads the fixture); the synthetic household's Library holds
+  both documents; a synthetic payslip fixture reads to `ok` through a shipped Document profile, with
+  repeated rows through the table construct (ADR-0034), and nothing is written without the owner's
+  confirm; the Guide pages for each changed screen are updated; no new sidebar entry.
+- **Sub-issues:** #192 read a lease or a Lease quote from a document; #173 the payslip Document
+  profile.
+- **Not in this milestone:** one document listing several quotes, AI reading figures without a profile,
+  working out a taxable value (the EV exemption, the statutory formula), any change to the comparison.
+
+**Lease quotes** ([#174](https://github.com/codebureau/Finance360/issues/174); closed 2026-12-17,
+v0.19.0): two or more Lease quotes on a Salary are compared with no lease and with the current Lease,
+each worked through the Salary's real pay, Tax estimate, super and reportable fringe benefits, year by
+year over the term, and a chosen quote can be accepted, becoming the Lease (#180 ADR-0038, #181, #182,
+#183, #184, #185).
 
 **Salary packaging** ([#169](https://github.com/codebureau/Finance360/issues/169); closed 2026-12-14,
 v0.18.0): an existing novated lease is reflected in pay, taxable salary, the Income reconciliation, the
@@ -110,7 +116,8 @@ document, checks run, the owner confirming; a new provider's layout needs no cod
 | D | Document intake ([#95](https://github.com/codebureau/Finance360/issues/95); closed 2026-12-07) | A PDF the household already receives fills the Super statement or Exposure profile form through a Document profile, checked and owner-confirmed, with no code per provider |
 | M5 | Super import (closed 2026-12-06; v0.15.0, v0.15.1) ([#7](https://github.com/codebureau/Finance360/issues/7)) | Super fund statements and exports replace manual super Valuations and option mix |
 | SP | Salary packaging (closed 2026-12-14; v0.18.0) ([#169](https://github.com/codebureau/Finance360/issues/169)) | An existing novated lease is reflected in pay, taxable salary, the Income reconciliation, the Tax estimate, reportable fringe benefits and the projection's SG base |
-| LQ | Lease quotes (current) ([#174](https://github.com/codebureau/Finance360/issues/174)) | Two or more Lease quotes on a Salary are compared with no lease and the current Lease through the Salary's real pay, Tax estimate, super and reportable fringe benefits; a chosen quote can be accepted |
+| LQ | Lease quotes (closed 2026-12-17; v0.19.0) ([#174](https://github.com/codebureau/Finance360/issues/174)) | Two or more Lease quotes on a Salary are compared with no lease and the current Lease through the Salary's real pay, Tax estimate, super and reportable fringe benefits; a chosen quote can be accepted |
+| LD | Lease documents (current) ([#192](https://github.com/codebureau/Finance360/issues/192), [#173](https://github.com/codebureau/Finance360/issues/173)) | A lessor's schedule or quote fills the lease form or the Lease quote form, and a payslip fills its form, from a PDF through a Document profile, each as a pre-fill the owner confirms and the PDF linked to the saved record |
 
 ## Candidate milestones (unordered)
 

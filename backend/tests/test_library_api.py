@@ -861,10 +861,13 @@ def test_the_fixture_adds_an_unlinked_document_and_keeps_the_receipt_linked(
         page = listed(client)
         # The sample ATO, super and factsheet PDFs are the test documents of the fixture's
         # three Proposed profiles; the super export CSV (#154) is the file an Import profile is
-        # proposed for over MCP.
+        # proposed for over MCP; the lease schedule and quote (#192) are what the shipped lease
+        # profile reads.
         assert sorted(names(page)) == [
             ATO_SAMPLE_NAME,
             FACTSHEET_SAMPLE_NAME,
+            "lease_quote_sample.pdf",
+            "lease_schedule_sample.pdf",
             RECEIPT_NAME,
             "sample_savings_statement.txt",
             SUPER_EXPORT_NAME,
@@ -873,15 +876,17 @@ def test_the_fixture_adds_an_unlinked_document_and_keeps_the_receipt_linked(
         assert sorted(names(listed(client, unlinked=True))) == [
             ATO_SAMPLE_NAME,
             FACTSHEET_SAMPLE_NAME,
+            "lease_quote_sample.pdf",
+            "lease_schedule_sample.pdf",
             "sample_savings_statement.txt",
             SUPER_EXPORT_NAME,
             SUPER_SAMPLE_NAME,
         ]
         assert names(listed(client, linked_kind="tax_record")) == [RECEIPT_NAME]
         assert names(listed(client, q="interest paid")) == ["sample_savings_statement.txt"]
-        assert client.get("/api/library/check").json() == {"checked": 6, "problems": []}
+        assert client.get("/api/library/check").json() == {"checked": 8, "problems": []}
     with owner_client(create_app(settings_for(data))) as again:  # a restart adds nothing
-        assert listed(again)["total"] == 6
+        assert listed(again)["total"] == 8
 
 
 def test_the_check_can_be_narrowed_to_one_records_documents(

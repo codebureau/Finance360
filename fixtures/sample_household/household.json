@@ -1004,7 +1004,9 @@
   ],
   "library_documents": [
     { "file": "documents/sample_savings_statement.txt", "media_type": "text/plain" },
-    { "file": "documents/sample_super_export_layout_c.csv", "media_type": "text/csv" }
+    { "file": "documents/sample_super_export_layout_c.csv", "media_type": "text/csv" },
+    { "file": "documents/lease_schedule_sample.pdf", "media_type": "application/pdf" },
+    { "file": "documents/lease_quote_sample.pdf", "media_type": "application/pdf" }
   ],
   "document_profiles": [
     { "file": "documents/ato_income_statement_variant_profile.json", "test_document": "documents/ato_income_statement_sample.pdf", "media_type": "application/pdf" },

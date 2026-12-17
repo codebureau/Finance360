@@ -175,6 +175,18 @@ them through the service layer on first run, so audit and validation apply:
   `finance360.capabilities.library.service.load_fixture_documents` only while the Library is empty, before the
   receipt below. It gives the Library screen an **unlinked** document, so the "Unlinked" filter and Delete have
   something to show, and its words ("Interest paid") are searchable. Audited with source `fixture`.
+  The same `library_documents` also hold two invented one-page PDFs from a lessor, "Sample Lessor"
+  (`scripts/make_lease_document_fixtures.py`; #192), both **linked to nothing**: `documents/lease_schedule_sample.pdf`
+  ("Novated lease schedule"), which prints the figures of Alex's existing lease (fortnightly, payment 423.08 as 192.31
+  pre-tax and 230.77 post-tax, running costs 110.00, residual 21,500.00, taxable value 9,000.00, 25 November 2024 to
+  24 November 2028), and `documents/lease_quote_sample.pdf` ("Novated lease quote"), which prints the figures of
+  "Quote A" (fortnightly, payment 380.00 as 240.00 and 140.00, running costs 95.00, residual 18,000.00, taxable value
+  8,000.00, 1 February 2027 to 31 January 2031) under the quote's own wording for three labels ("Repayment frequency",
+  "Proposed start date", "Proposed end date"). The one shipped profile, `novated-lease-schedule`
+  (`backend/finance360/plugins/documents/lease_schedule/`, target `projection.lease`), reads both to `ok`. To try it:
+  on Alex's Salary, **Edit lease** or **Add a quote**, **Read from a document**, and choose the PDF from
+  `fixtures/sample_household/documents/` in the repository; saving files it in the Library (it is already there,
+  unlinked, so the Library says it was already added) and links it to the lease or quote.
   The top-level `tax_evidence` (one tiny invented text receipt, `evidence/sample_donation_receipt.txt`,
   attached to Alex's donation record; `member` and `record` name the Tax record by Member and
   description) is read by `finance360.capabilities.tax.service.load_fixture_tax_evidence` only
