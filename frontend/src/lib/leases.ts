@@ -23,6 +23,9 @@ export async function fetchLeases(incomeStreamId?: number): Promise<Lease[]> {
   return data;
 }
 
+/** The Library Link kind a Lease or a Lease quote has its documents under (ADR-0026 section 3). */
+export const LEASE_KIND = "obligation";
+
 /** Which of the two a form, card or request is for: a Lease in force, or a Lease quote (a candidate). */
 export type LeaseKind = "lease" | "quote";
 
