@@ -1,0 +1,67 @@
+{
+  "key": "novated-lease-schedule",
+  "version": 1,
+  "title": "Novated lease schedule or quote (label and value rows)",
+  "target": "projection.lease",
+  "claim": ["Novated lease", "Residual payment"],
+  "fields": [
+    {
+      "key": "frequency",
+      "type": "text",
+      "labels": ["Payment frequency", "Repayment frequency"],
+      "pair": "same_row"
+    },
+    {
+      "key": "payment",
+      "type": "money",
+      "labels": ["Total lease payment", "Total payment"],
+      "pair": "same_row",
+      "required": true
+    },
+    {
+      "key": "pre_tax_portion",
+      "type": "money",
+      "labels": ["Pre-tax portion"],
+      "pair": "same_row",
+      "required": true
+    },
+    {
+      "key": "post_tax_portion",
+      "type": "money",
+      "labels": ["Post-tax portion"],
+      "pair": "same_row",
+      "required": true
+    },
+    {
+      "key": "running_costs",
+      "type": "money",
+      "labels": ["Running costs included"],
+      "pair": "same_row"
+    },
+    {
+      "key": "residual",
+      "type": "money",
+      "labels": ["Residual payment"],
+      "pair": "same_row",
+      "required": true
+    },
+    {
+      "key": "taxable_value",
+      "type": "money",
+      "labels": ["Taxable value a year"],
+      "pair": "same_row"
+    },
+    {
+      "key": "start_on",
+      "type": "date",
+      "labels": ["Lease start date", "Proposed start date"],
+      "pair": "same_row"
+    },
+    {
+      "key": "end_on",
+      "type": "date",
+      "labels": ["Lease end date", "Proposed end date"],
+      "pair": "same_row"
+    }
+  ]
+}

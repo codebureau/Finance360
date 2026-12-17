@@ -51,6 +51,8 @@ private/
 !fixtures/sample_household/documents/ato_income_statement_*.pdf
 !fixtures/sample_household/documents/super_statement_*.pdf
 !fixtures/sample_household/documents/factsheet_*.pdf
+!fixtures/sample_household/documents/lease_schedule_sample.pdf
+!fixtures/sample_household/documents/lease_quote_sample.pdf
 !fixtures/sample_household/documents/payslip_sample.pdf
 !fixtures/documents/payslip_sample_post_packaging_gross.pdf
 !fixtures/sample_household/imports/sample_bank_statement.csv

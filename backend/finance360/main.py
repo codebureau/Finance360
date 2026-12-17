@@ -137,6 +137,7 @@ from finance360.mcp.server import Mcp
 from finance360.plugins.ai_providers import FACTORIES as AI_PROVIDER_FACTORIES
 from finance360.plugins.auth import REGISTRY as AUTH_PROVIDERS
 from finance360.plugins.documents.ato_income_statement import PROFILE as ATO_INCOME_STATEMENT
+from finance360.plugins.documents.lease_schedule import PROFILE as LEASE_SCHEDULE
 from finance360.plugins.documents.payslip_sample_employer import PROFILE as PAYSLIP_SAMPLE_EMPLOYER
 from finance360.plugins.importers.column_file import SHIPPED_PROFILES as SHIPPED_IMPORT_PROFILES
 from finance360.plugins.importers.column_file import ColumnFileImporter
@@ -425,6 +426,7 @@ def create_app(
     for fill in (super_fill_target, exposure_fill_target, lease_fill_target, salary_fill_target):
         document_profiles.register_target(_fill_target(fill))
     document_profiles.register(ATO_INCOME_STATEMENT)  # and Document profiles (ADR-0024)
+    document_profiles.register(LEASE_SCHEDULE)
     document_profiles.register(PAYSLIP_SAMPLE_EMPLOYER)
     register_rule_pack(AU_RULE_PACK)  # so do Rule packs (ADR-0018 section 1)
     for behaviour in REGISTRY.values():  # so do Behaviours' derive hooks (capabilities never

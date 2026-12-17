@@ -4,8 +4,10 @@ data and needs no code.
 
 Plain data, built here beside the form it describes. Projection may not import Document intake
 (ADR-0024 section 7), so ``main.py``, the composition root, turns this into a ``FillTarget`` and
-registers it before the Document profiles that name it. Nothing reads a Reading into the form yet:
-this only registers the target.
+registers it before the Document profiles that name it. The lease form and the Lease quote form both
+read a Reading into themselves (#192): ``frequency`` is the printed word, which the form maps onto
+its own pay periods (a word it does not recognise is left for the owner to choose), and the dates
+are exact calendar dates.
 """
 
 from __future__ import annotations

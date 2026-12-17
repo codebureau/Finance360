@@ -60,8 +60,8 @@ def test_a_pasted_profile_is_saved_activated_and_retired_over_a_real_server(
         "/api/document-profiles/test", json={"profile_json": draft, "document_id": document_id}
     )
     assert tested.status_code == 200 and tested.json()["acceptable"] is True
-    # the shipped ATO and sample payslip profiles, nothing saved yet
-    assert [p["status"] for p in http.get("/api/document-profiles").json()] == ["shipped"] * 2
+    # the shipped ATO income statement, lease schedule and sample payslip profiles, nothing saved
+    assert [p["status"] for p in http.get("/api/document-profiles").json()] == ["shipped"] * 3
 
     saved = http.post(
         "/api/document-profiles", json={"profile_json": draft, "document_id": document_id}
