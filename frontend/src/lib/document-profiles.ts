@@ -136,8 +136,32 @@ const SUPER_NAMES: Record<string, string> = {
 };
 
 /** The form's name for a field of a Fill target; the key itself where the form is not known here. */
+const LEASE_NAMES: Record<string, string> = {
+  frequency: "Pay period",
+  payment: "Payment",
+  pre_tax_portion: "Pre-tax portion",
+  post_tax_portion: "Post-tax portion",
+  running_costs: "Running costs",
+  residual: "Residual",
+  taxable_value: "Taxable value",
+  start_on: "Starts",
+  end_on: "Ends",
+};
+
+const SALARY_NAMES: Record<string, string> = {
+  frequency: "Pay frequency",
+  gross_pay: "Gross pay for the period",
+  pre_tax_packaging: "Pre-tax packaging",
+  taxable_pay: "Taxable pay",
+  post_tax_lease: "Post-tax lease deduction",
+  ytd_gross: "Gross pay, year to date",
+  ytd_tax_withheld: "Tax withheld, year to date",
+};
+
 export function fieldName(target: string, key: string): string {
   if (target === "position.super_statement") return SUPER_NAMES[key] ?? key;
+  if (target === "projection.lease") return LEASE_NAMES[key] ?? key;
+  if (target === "projection.salary") return SALARY_NAMES[key] ?? key;
   if (target === "reference.exposure_profile") return key === "as_at" ? "As at" : key;
   return target === "tax.income_statement" ? (TAX_NAMES[key] ?? key) : key;
 }

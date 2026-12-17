@@ -1,0 +1,81 @@
+{
+  "outcome": "ok",
+  "profile_key": "payslip-sample-employer",
+  "profile_version": 1,
+  "found": [
+    {
+      "key": "frequency",
+      "value": "Fortnightly",
+      "kind": "text",
+      "page": 1,
+      "how": "read",
+      "parts": []
+    },
+    {
+      "key": "gross_pay",
+      "value": "4615.38",
+      "kind": "money",
+      "page": 1,
+      "how": "read",
+      "parts": []
+    },
+    {
+      "key": "pre_tax_packaging",
+      "value": "192.31",
+      "kind": "money",
+      "page": 1,
+      "how": "read",
+      "parts": []
+    },
+    {
+      "key": "taxable_pay",
+      "value": "4423.07",
+      "kind": "money",
+      "page": 1,
+      "how": "read",
+      "parts": []
+    },
+    {
+      "key": "post_tax_lease",
+      "value": "230.77",
+      "kind": "money",
+      "page": 1,
+      "how": "read",
+      "parts": []
+    },
+    {
+      "key": "ytd_gross",
+      "value": "46153.80",
+      "kind": "money",
+      "page": 1,
+      "how": "read",
+      "parts": []
+    },
+    {
+      "key": "ytd_tax_withheld",
+      "value": "10180.00",
+      "kind": "money",
+      "page": 1,
+      "how": "read",
+      "parts": []
+    }
+  ],
+  "not_found": [],
+  "checks": [
+    {
+      "kind": "sum",
+      "status": "agree",
+      "fields": [
+        "gross_pay",
+        "taxable_pay",
+        "pre_tax_packaging"
+      ],
+      "message": "The parts add up to the total.",
+      "assumed_zero": [],
+      "residual": null,
+      "tolerance": null,
+      "unit": null
+    }
+  ],
+  "tables": []
+}

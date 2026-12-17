@@ -94,8 +94,13 @@ from finance360.capabilities.position import questions as position_questions
 from finance360.capabilities.position import super_statement_fill_target as super_fill_target
 from finance360.capabilities.position import super_statements as position_super_statements
 from finance360.capabilities.position import valuations as position_valuations
+from finance360.capabilities.projection import (
+    income_stream_link_kind,
+    lease_fill_target,
+    lease_link_kind,
+    salary_fill_target,
+)
 from finance360.capabilities.projection import income_streams as projection_income_streams
-from finance360.capabilities.projection import lease_fill_target, lease_link_kind
 from finance360.capabilities.projection import obligations as projection_obligations
 from finance360.capabilities.projection import questions as projection_questions
 from finance360.capabilities.projection import scenarios as projection_scenarios
@@ -133,6 +138,7 @@ from finance360.plugins.ai_providers import FACTORIES as AI_PROVIDER_FACTORIES
 from finance360.plugins.auth import REGISTRY as AUTH_PROVIDERS
 from finance360.plugins.documents.ato_income_statement import PROFILE as ATO_INCOME_STATEMENT
 from finance360.plugins.documents.lease_schedule import PROFILE as LEASE_SCHEDULE
+from finance360.plugins.documents.payslip_sample_employer import PROFILE as PAYSLIP_SAMPLE_EMPLOYER
 from finance360.plugins.importers.column_file import SHIPPED_PROFILES as SHIPPED_IMPORT_PROFILES
 from finance360.plugins.importers.column_file import ColumnFileImporter
 from finance360.plugins.importers.vanguard_pi import IMPORTER as VANGUARD_PI
@@ -407,6 +413,7 @@ def create_app(
     link_kinds.register(position_link_kinds.SUPER_STATEMENT_KIND)
     link_kinds.register(reference_link_kinds.EXPOSURE_PROFILE_KIND)
     link_kinds.register(lease_link_kind.KIND)
+    link_kinds.register(income_stream_link_kind.KIND)
     document_profiles.register_target(  # so do Fill targets (ADR-0026 section 4), before profiles
         document_profiles.FillTarget(
             key=tax_fill_target.KEY,
@@ -416,10 +423,11 @@ def create_app(
             link_kind=tax_fill_target.LINK_KIND,
         )
     )
-    for fill in (super_fill_target, exposure_fill_target, lease_fill_target):
+    for fill in (super_fill_target, exposure_fill_target, lease_fill_target, salary_fill_target):
         document_profiles.register_target(_fill_target(fill))
     document_profiles.register(ATO_INCOME_STATEMENT)  # and Document profiles (ADR-0024)
     document_profiles.register(LEASE_SCHEDULE)
+    document_profiles.register(PAYSLIP_SAMPLE_EMPLOYER)
     register_rule_pack(AU_RULE_PACK)  # so do Rule packs (ADR-0018 section 1)
     for behaviour in REGISTRY.values():  # so do Behaviours' derive hooks (capabilities never
         if behaviour.derive is not None:  # import behaviours/)

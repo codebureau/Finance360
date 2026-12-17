@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { FieldMessage, GeneralError } from "@/components/form-fields";
 import { IncomeStreamSheet } from "@/components/income-stream-form";
 import { LeaseQuotesSection, LeasesSection } from "@/components/lease-card";
+import { LinkedDocuments } from "@/components/linked-documents";
 import { useRefreshIncomeStreams } from "@/components/income-streams-page";
 import {
   AlertDialog,
@@ -28,6 +29,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Money } from "@/components/ui/money";
 import { PageHeader } from "@/components/ui/page-header";
+import { SALARY_KIND } from "@/lib/payslip-fill";
 import { CATEGORY_LABEL } from "@/lib/projection";
 import { cn } from "@/lib/utils";
 import {
@@ -176,6 +178,7 @@ function StreamDetail({ stream }: { stream: IncomeStream }) {
       </Card>
       <LeasesSection stream={stream} />
       <LeaseQuotesSection stream={stream} />
+      <LinkedDocuments kind={SALARY_KIND} id={stream.id} />
       <div>
         <Link
           to="/audit"
