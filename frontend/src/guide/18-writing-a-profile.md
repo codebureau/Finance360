@@ -50,6 +50,16 @@ A `text` column whose form column has a fixed list of values (for example, the a
 ## Checks
 A **sum** says that one figure equals others: `{"total": "closing", "plus": ["opening", "contributions_in"], "minus": ["withdrawals"]}`. It catches a figure read from the wrong place. A table's rows are also checked against the form's own total, and a profile cannot loosen that. A difference is shown on its own line and does not stop the profile reading.
 
+## A payslip and the Salary form
+A payslip profile fills the **Salary** form on [Income streams](/income-streams): its target is `projection.salary`, it has no table and no period, and its fields are one pay period's figures.
+- `frequency` (`text`): the word the payslip prints for how often it is paid. The form maps `Weekly`, `Fortnightly` and `Monthly` (and a few plain spellings of them, such as `Every two weeks`). A word it does not know is not guessed: the form says so and you choose the frequency yourself. Mark it `required`.
+- `gross_pay` (`money`): the pay for the period **before packaging**, because the Salary's gross pay is before packaging. The form multiplies it by the periods in a year (52, 26 or 12) to fill **Gross pay a year**. Mark it `required`.
+- `pre_tax_packaging` and `post_tax_lease` (`money`): the packaging that comes off before tax and the lease deduction that comes out of net pay. They fill nothing; the form compares them with the Salary's lease, one pay period against one pay period, and shows each as **Matches** or **Differs** with both figures. They are never written to the lease. Use `absent_means_zero` if a payslip omits the line when it is nil.
+- `taxable_pay` (`money`, optional): the pay after packaging. With it a `sum` can state that `gross_pay` equals `taxable_pay` plus `pre_tax_packaging`: if a payslip's "gross" is already after packaging the sum disagrees, and the form asks you to tick that you have checked it before you save.
+- `ytd_gross` and `ytd_tax_withheld` (`money`, optional): the year-to-date figures. They are shown for information behind **Show figures** and are never saved. A payslip is one pay period, so it never becomes a Tax record and never stands in for the yearly income statement. The year-to-date lines usually repeat the labels of the pay lines, so give them a `section` (and the pay lines another).
+
+A payslip prints the employee's name and number: none of that goes in a profile, only the labels around the figures.
+
 ## What never goes in a profile
 A profile is stored and shown to anyone who can open Settings, and it is sent to the AI client you use to write it.
 - **No personal details:** no name, address, employer, account holder, e-mail address or member name.

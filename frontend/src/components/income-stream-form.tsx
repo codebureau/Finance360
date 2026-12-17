@@ -1,12 +1,17 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
 import { FieldMessage, GeneralError, inputClass } from "@/components/form-fields";
 import { PeriodField } from "@/components/period-field";
+import { PrefillLayout } from "@/components/prefill-layout";
+import { usePayslipReader } from "@/components/payslip-reader";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useDirtyFormProps } from "@/components/ui/dismiss-guard";
 import { fetchHousehold, type Member } from "@/lib/household";
+import { addAndLink } from "@/lib/library";
+import { fetchLeases } from "@/lib/leases";
+import { SALARY_KIND } from "@/lib/payslip-fill";
 import {
   createIncomeStream,
   updateIncomeStream,
@@ -35,7 +40,30 @@ function StreamForm({
   const [endOn, setEndOn] = useState(initial?.end_on ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [sgBase, setSgBase] = useState(initial?.sg_base ?? "after_packaging");
+  const queryClient = useQueryClient();
 
+  // "Read from a payslip" (issue #173): fills the gross pay a year, and compares the payslip's
+  // packaging with this Salary's Lease. Not offered a Lease until the Salary exists.
+  const leases = useQuery({
+    queryKey: ["leases", "stream", initial?.id],
+    queryFn: () => fetchLeases(initial?.id),
+    enabled: !!initial,
+  });
+  const reader = usePayslipReader({
+    leases: initial ? leases.data : undefined,
+    apply: setGross,
+  });
+
+  // The Salary saved, when its payslip is still to be filed in the Library and linked (or that failed).
+  const [savedId, setSavedId] = useState<number | null>(null);
+  const attach = useMutation({
+    mutationFn: (id: number) => addAndLink(reader.file as File, SALARY_KIND, id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["library-links"] });
+      void queryClient.invalidateQueries({ queryKey: ["library-documents"] });
+      onSaved();
+    },
+  });
   const save = useMutation({
     mutationFn: () => {
       const input: IncomeStreamInput = {
@@ -55,12 +83,19 @@ function StreamForm({
       };
       return initial ? updateIncomeStream(initial.id, input) : createIncomeStream(input);
     },
-    onSuccess: onSaved,
+    onSuccess: (saved) => {
+      if (reader.file) {
+        setSavedId(saved.id);
+        attach.mutate(saved.id);
+      } else {
+        onSaved();
+      }
+    },
   });
 
   const dirtyProps = useDirtyFormProps();
 
-  return (
+  const form = (
     <form
       {...dirtyProps}
       aria-label={initial ? `Edit ${initial.name}` : "New income stream"}
@@ -98,11 +133,21 @@ function StreamForm({
         <FieldMessage error={save.error} field="owners" />
         <FieldMessage error={save.error} field="ownership" />
       </label>
+      {reader.panel}
       <label className="flex flex-col gap-1 text-sm">
         Gross pay a year ($)
-        <input className={inputClass} inputMode="decimal" value={gross} onChange={(e) => setGross(e.target.value)} />
+        <input
+          className={inputClass}
+          inputMode="decimal"
+          value={gross}
+          onChange={(e) => {
+            setGross(e.target.value);
+            reader.edited();
+          }}
+        />
+        {reader.mark()}
         <span className="text-xs text-muted-foreground">
-          Today&apos;s dollars, before tax, excluding employer super.
+          Today&apos;s dollars, before tax and before packaging, excluding employer super.
         </span>
         <FieldMessage error={save.error} field="gross_annual" />
       </label>
@@ -155,16 +200,40 @@ function StreamForm({
         <FieldMessage error={save.error} field="notes" />
       </label>
       <GeneralError error={save.error} />
-      <div className="flex justify-end gap-2">
-        <SheetClose asChild>
-          <Button variant="ghost">Cancel</Button>
-        </SheetClose>
-        <Button type="submit" disabled={save.isPending}>
-          {initial ? "Save" : "Create income stream"}
-        </Button>
-      </div>
+      {savedId !== null && attach.isError ? (
+        <div role="alert" className="flex flex-col gap-2 rounded-md border border-warning bg-warning/10 p-3 text-sm">
+          <p>
+            The income stream was saved, but the payslip could not be kept as a document: {attach.error.message} You can
+            try again, or close and add it from the income stream&apos;s Documents.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={onSaved}>
+              Close
+            </Button>
+            <Button type="button" disabled={attach.isPending} onClick={() => attach.mutate(savedId)}>
+              Try again
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {reader.blocksSave && (
+            <p className="text-right text-xs text-muted-foreground">Tick that you have checked the gross pay to save.</p>
+          )}
+          <div className="flex justify-end gap-2">
+            <SheetClose asChild>
+              <Button variant="ghost">Cancel</Button>
+            </SheetClose>
+            <Button type="submit" disabled={save.isPending || attach.isPending || reader.blocksSave}>
+              {initial ? "Save" : "Create income stream"}
+            </Button>
+          </div>
+        </>
+      )}
     </form>
   );
+  // With a payslip chosen it sits beside the form (tabs on a phone): ADR-0026 section 5.
+  return <PrefillLayout form={form} document={reader.documentPane} jump={reader.jump} />;
 }
 
 /**
@@ -187,7 +256,7 @@ export function IncomeStreamSheet({
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>{trigger}</SheetTrigger>
-      <SheetContent className="sm:max-w-md">
+      <SheetContent expandable className="sm:max-w-md">
         <SheetTitle className="text-lg font-semibold">{stream ? `Edit ${stream.name}` : "New income stream"}</SheetTitle>
         <SheetDescription className="text-sm text-muted-foreground">
           {stream

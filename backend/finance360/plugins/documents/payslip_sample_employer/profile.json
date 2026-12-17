@@ -1,0 +1,35 @@
+{
+  "key": "payslip-sample-employer",
+  "version": 1,
+  "title": "Payslip (Sample Employer layout)",
+  "target": "projection.salary",
+  "claim": ["Payslip", "This pay", "Year to date"],
+  "sections": [
+    { "key": "this_pay", "start": "This pay", "end": "Year to date" },
+    { "key": "ytd", "start": "Year to date" }
+  ],
+  "fields": [
+    { "key": "frequency", "type": "text", "labels": ["Pay frequency"], "pair": "same_row", "required": true },
+    { "key": "gross_pay", "type": "money", "labels": ["Gross pay"], "section": "this_pay", "pair": "same_row", "required": true },
+    {
+      "key": "pre_tax_packaging",
+      "type": "money",
+      "labels": ["Pre-tax packaging"],
+      "section": "this_pay",
+      "pair": "same_row",
+      "absent_means_zero": true
+    },
+    { "key": "taxable_pay", "type": "money", "labels": ["Taxable pay"], "section": "this_pay", "pair": "same_row" },
+    {
+      "key": "post_tax_lease",
+      "type": "money",
+      "labels": ["Post-tax lease deduction"],
+      "section": "this_pay",
+      "pair": "same_row",
+      "absent_means_zero": true
+    },
+    { "key": "ytd_gross", "type": "money", "labels": ["Gross pay"], "section": "ytd", "pair": "same_row" },
+    { "key": "ytd_tax_withheld", "type": "money", "labels": ["Tax withheld"], "section": "ytd", "pair": "same_row" }
+  ],
+  "sums": [{ "total": "gross_pay", "plus": ["taxable_pay", "pre_tax_packaging"] }]
+}
