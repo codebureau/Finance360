@@ -1,13 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, ArrowLeft } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CalendarDays, ChartLine } from "lucide-react";
 
 import { ComparisonChart } from "@/components/comparison-chart";
 import { CostTermChart } from "@/components/cost-term-chart";
 import { FinancialYearSelect } from "@/components/financial-year-select";
+import { LeaseYearsCard } from "@/components/lease-years-card";
 import { buttonVariants } from "@/components/ui/button";
 import { Money } from "@/components/ui/money";
 import { PageHeader } from "@/components/ui/page-header";
+import { SegmentedControl, type SegmentOption } from "@/components/ui/segmented-control";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { StatTile } from "@/components/stat-tile";
 import { ViewCard } from "@/components/view-card";
@@ -302,21 +304,31 @@ function Comparison({
 }
 
 /** `/income-streams/$streamId/compare-quotes?year=`: a child of the Salary, no sidebar entry. */
+export type ComparisonView = "year" | "years";
+const VIEW_OPTIONS: SegmentOption<ComparisonView>[] = [
+  { value: "year", label: "One year", icon: CalendarDays },
+  { value: "years", label: "Year by year", icon: ChartLine },
+];
+
 export function LeaseComparisonPage({
   streamId,
   year,
   onYear,
+  view = "year",
+  onView,
 }: {
   streamId: string;
   year: number | undefined;
   onYear: (year: number | undefined) => void;
+  view?: ComparisonView;
+  onView?: (view: ComparisonView) => void;
 }) {
   const id = Number(streamId);
   const valid = Number.isInteger(id) && id > 0;
   const query = useQuery({
     queryKey: ["leases", "comparison", { stream: id, year: year ?? null }],
     queryFn: () => fetchLeaseComparison(id, year),
-    enabled: valid,
+    enabled: valid && view === "year",
     retry: false,
     placeholderData: (previous) => previous,
   });
@@ -339,6 +351,9 @@ export function LeaseComparisonPage({
     );
   }
   const comparison = query.data;
+  const switcher = onView && (
+    <SegmentedControl label="Compare over" name="lease-comparison-view" value={view} options={VIEW_OPTIONS} onChange={onView} />
+  );
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
@@ -354,7 +369,10 @@ export function LeaseComparisonPage({
           }
         />
       </div>
-      {comparison ? (
+      {switcher && <div className="flex items-center gap-2 text-sm">{switcher}<span className="text-muted-foreground">{view === "year" ? "One year" : "Year by year"}</span></div>}
+      {view === "years" ? (
+        <LeaseYearsCard streamId={id} />
+      ) : comparison ? (
         <Comparison comparison={comparison} year={year} onYear={onYear} />
       ) : (
         <p className="text-muted-foreground">Loading…</p>

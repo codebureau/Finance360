@@ -491,17 +491,22 @@ const leaseComparisonRoute = createRoute({
   path: "/income-streams/$streamId/compare-quotes",
   validateSearch: (search: Record<string, unknown>) => {
     const year = Number(search.year);
-    return { year: Number.isInteger(year) && year >= 1990 && year <= 2200 ? year : undefined };
+    return {
+      year: Number.isInteger(year) && year >= 1990 && year <= 2200 ? year : undefined,
+      view: search.view === "years" ? ("years" as const) : undefined,
+    };
   },
   component: function LeaseComparisonRoute() {
     const { streamId } = leaseComparisonRoute.useParams();
-    const { year } = leaseComparisonRoute.useSearch();
+    const { year, view } = leaseComparisonRoute.useSearch();
     const navigate = leaseComparisonRoute.useNavigate();
     return (
       <LeaseComparisonPage
         streamId={streamId}
         year={year}
-        onYear={(next) => void navigate({ search: next === undefined ? {} : { year: next }, replace: true })}
+        onYear={(next) => void navigate({ search: { year: next, view }, replace: true })}
+        view={view ?? "year"}
+        onView={(next) => void navigate({ search: { year, view: next === "years" ? "years" : undefined }, replace: true })}
       />
     );
   },

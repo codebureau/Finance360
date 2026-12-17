@@ -1760,6 +1760,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lease-quotes/comparison/years": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lease Comparison By Year
+         * @description Take-home given up per financial year for each option across the longest term, from the
+         *     same per-year comparison as the one-year view. A part-year is flagged; a year with no figures
+         *     (no tax tables, not in force) is a gap with its reason, never carried or extrapolated.
+         *     A live view: it writes nothing.
+         */
+        get: operations["getLeaseComparisonByYear"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/lease-quotes/{quote_id}": {
         parameters: {
             query?: never;
@@ -6570,6 +6593,20 @@ export interface components {
             pre_tax_portion: string;
             /** Start On */
             start_on: string | null;
+        };
+        /** LeaseYearsOut */
+        LeaseYearsOut: {
+            /** Income Stream Id */
+            income_stream_id: number;
+            /** Income Stream Name */
+            income_stream_name: string;
+            /** Member Name */
+            member_name: string;
+            /**
+             * Years
+             * @description Each financial year from the earliest quote start to the latest quote end.
+             */
+            years: components["schemas"]["YearRowOut"][];
         };
         /** LibraryAddedOut */
         LibraryAddedOut: {
@@ -12213,6 +12250,60 @@ export interface components {
              */
             rule_pack_version: string | null;
         };
+        /** YearPointOut */
+        YearPointOut: {
+            /**
+             * Gap Reason
+             * @description Why there is no figure, or empty.
+             */
+            gap_reason: string;
+            /**
+             * Key
+             * @description The option's key, as in the one-year comparison.
+             */
+            key: string;
+            /**
+             * Kind
+             * @description current or quote.
+             */
+            kind: string;
+            /**
+             * Lease Days
+             * @description Days of the year a lease of this option is in force.
+             */
+            lease_days: number;
+            /** Name */
+            name: string;
+            /**
+             * Part Year
+             * @description True when the lease covers only part of the year.
+             */
+            part_year: boolean;
+            /** Quote Id */
+            quote_id: number | null;
+            /**
+             * Take Home Given Up
+             * @description A decimal amount in AUD, signed (No lease less the option), or null for a gap.
+             */
+            take_home_given_up: string | null;
+        };
+        /** YearRowOut */
+        YearRowOut: {
+            /**
+             * Financial Year
+             * @description The year it ends in: 2028 is FY 2027-28.
+             */
+            financial_year: number;
+            /** Label */
+            label: string;
+            /**
+             * Points
+             * @description One per option except No lease; empty when the Salary is not in force.
+             */
+            points: components["schemas"]["YearPointOut"][];
+            /** Year Days */
+            year_days: number;
+        };
         /** OwnerIn */
         finance360__api__accounts__OwnerIn: {
             /** Member Id */
@@ -17347,6 +17438,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LeaseComparisonOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getLeaseComparisonByYear: {
+        parameters: {
+            query: {
+                /** @description The Salary the quotes are packaged from. */
+                income_stream_id: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaseYearsOut"];
                 };
             };
             /** @description Not Found */

@@ -30,7 +30,7 @@ contract (not the projection's pure-module list, which forbids Tax).
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 
@@ -609,3 +609,70 @@ def _delta(
         f"{base.name} {what} {_money(baseline)} less this option's {_money(option)}.",
         SOURCE_CALCULATED,
     )
+
+
+@dataclass(frozen=True)
+class YearPoint:
+    """One option's take-home given up in one financial year, or the reason there is none."""
+
+    key: str
+    name: str
+    kind: str
+    #: Take-home given up (signed, No lease less the option). ``None`` is a gap, never filled.
+    given_up: Money | None
+    #: Why there is no figure (no tax tables, not in force, Salary not in force), or empty.
+    gap_reason: str
+    #: Days of the year a lease of this option is in force.
+    lease_days: int
+    #: True when the lease covers only part of the year (some days, not all).
+    part_year: bool
+
+
+@dataclass(frozen=True)
+class YearRow:
+    financial_year: int
+    year_days: int
+    points: tuple[YearPoint, ...]
+
+
+def year_series(
+    years: Sequence[int], compare_year: Callable[[int], Comparison]
+) -> tuple[YearRow, ...]:
+    """The comparison for each financial year (#184): the single-year ``compare`` (passed in as
+    ``compare_year``, so nothing is forked) called once per year, reduced to take-home given up per
+    option other than No lease. A year with no tax tables, a Lease not in force or a Salary not in
+    force is a **gap with its reason**: nothing is carried forward, filled or extrapolated. A
+    part-year is shown as the single-year figure is (scaled by its days), and flagged."""
+    rows: list[YearRow] = []
+    for fy in years:
+        result = compare_year(fy)
+        points: list[YearPoint] = []
+        if result.salary_days == 0:
+            rows.append(YearRow(fy, result.year_days, ()))
+            continue
+        for option in result.options:
+            if option.given_up is None:  # No lease is the baseline
+                continue
+            in_force = option.lease_days > 0
+            reason = ""
+            amount = option.given_up.amount
+            if not in_force:
+                amount = None
+                reason = (
+                    f"{option.name} is not in force in FY {fy_label(fy)}, so nothing is given up."
+                )
+            elif amount is None:
+                reason = option.given_up.inputs
+            points.append(
+                YearPoint(
+                    option.key,
+                    option.name,
+                    option.kind,
+                    amount,
+                    reason,
+                    option.lease_days,
+                    0 < option.lease_days < result.year_days,
+                )
+            )
+        rows.append(YearRow(fy, result.year_days, tuple(points)))
+    return tuple(rows)

@@ -1310,6 +1310,10 @@ NOT_AUDITED: dict[str, str] = {
         "A read: the Lease comparison is calculated on request and writes nothing (ADR-0038 "
         "section 6); a test counts every table's rows before and after."
     ),
+    "projection.service.compare_lease_quotes_by_year": (
+        "A read: the year-by-year Lease comparison is calculated on request and writes nothing "
+        "(ADR-0038 section 6)."
+    ),
     "tax.service.effective_pack": "A read: the Rule pack as this instance sees it.",
     "tax.service.lease_facts": "A read: the leases of one status as plain facts.",
     "tax.service.stream_facts": "A read: the Income streams as plain facts.",

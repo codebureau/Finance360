@@ -183,6 +183,28 @@ test("the common gap is one statement and a part-year is not annualised", () => 
   expect(partYearNotes(full)).toEqual([]);
 });
 
+const yp = (key: string, name: string, amount: string | null, days: number, part: boolean, reason = "") => ({
+  key,
+  name,
+  kind: key === "current" ? "current" : "quote",
+  quote_id: key === "current" ? null : 11,
+  take_home_given_up: amount,
+  gap_reason: reason,
+  lease_days: days,
+  part_year: part,
+});
+const yearsBody = {
+  income_stream_id: 1,
+  income_stream_name: "Alex salary (Sample Employer)",
+  member_name: "Alex Sample",
+  years: [
+    { financial_year: 2027, label: "2026-27", year_days: 365, points: [yp("quote-11", "Quote A (Sample Lessor)", null, 150, true, "The Rule pack holds no tax figures for FY 2026-27.")] },
+    { financial_year: 2028, label: "2027-28", year_days: 366, points: [yp("quote-11", "Quote A (Sample Lessor)", "6880.00", 366, false)] },
+    { financial_year: 2029, label: "2028-29", year_days: 365, points: [yp("quote-11", "Quote A (Sample Lessor)", null, 365, false, "The Rule pack holds no tax figures for FY 2028-29.")] },
+    { financial_year: 2030, label: "2029-30", year_days: 365, points: [yp("quote-11", "Quote A (Sample Lessor)", "3100.50", 200, true)] },
+  ],
+};
+
 function backend(byYear: Record<string, LeaseComparison>) {
   const calls: string[] = [];
   vi.stubGlobal(
@@ -194,6 +216,7 @@ function backend(byYear: Record<string, LeaseComparison>) {
         const year = url.searchParams.get("financial_year") ?? "default";
         return byYear[year] ? json(byYear[year]) : json({ detail: "none" }, 404);
       }
+      if (url.pathname === "/api/lease-quotes/comparison/years") return json(yearsBody);
       if (url.pathname === "/health") return json({ status: "ok" });
       return json({ message: "not mocked" }, 404);
     }),
@@ -355,4 +378,34 @@ test("a shortfall is stated with a warning", async () => {
   backend({ default: warned });
   await renderAppAt("/income-streams/1/compare-quotes");
   expect(await screen.findByText(/is 4,360.00 less than the taxable value/)).toBeInTheDocument();
+});
+
+test("the toggle switches to year by year: a line chart with a gap and its reason, the table behind Show figures", async () => {
+  backend({ default: full });
+  const { router } = await renderAppAt("/income-streams/1/compare-quotes");
+  expect(await screen.findByTestId("lease-comparison-chart")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("radio", { name: "Year by year" }));
+  await waitFor(() => expect(router.state.location.search).toEqual({ view: "years" }));
+  expect(await screen.findByTestId("lease-years-chart")).toBeInTheDocument();
+  expect(screen.queryByTestId("lease-comparison-chart")).not.toBeInTheDocument();
+  const chart = options[options.length - 1].current;
+  expect(chart.series[0].type).toBe("line");
+  expect(chart.series[0].data.map((d: { value: number | null }) => d.value)).toEqual([null, 6880, null, 3100.5]); // a gap is a null, never filled
+  expect(chart.series[0].data[3].incomplete).toBe(true); // the part-year is a hollow marker
+  expect(screen.getByText(/In FY 2029-30, the latest year with figures, Quote A \(Sample Lessor\) gives up 3,100.50/)).toBeInTheDocument();
+  // the reasons for the gaps sit below the chart; nothing is filled
+  const gaps = screen.getByTestId("lease-years-gaps");
+  expect(gaps).toHaveTextContent("FY 2026-27 (Quote A (Sample Lessor)): The Rule pack holds no tax figures for FY 2026-27.");
+  expect(gaps).toHaveTextContent("FY 2028-29");
+  expect(screen.getByTestId("lease-years-parts")).toHaveTextContent("in force 200 of 365 days");
+
+  expect(screen.queryByRole("table", { name: "Take-home given up for each financial year" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Show figures: for each year/ }));
+  const table = await screen.findByRole("table", { name: "Take-home given up for each financial year" });
+  expect(within(table).getByText("FY 2027-28").closest("tr")).toHaveTextContent("6,880.00");
+  expect(within(table).getByText("FY 2026-27").closest("tr")).toHaveTextContent("No figure");
+  expect(within(table).getByText("FY 2029-30").closest("tr")).toHaveTextContent("200 of 365 days");
+
+  fireEvent.click(screen.getByRole("radio", { name: "One year" }));
+  expect(await screen.findByTestId("lease-comparison-chart")).toBeInTheDocument();
 });

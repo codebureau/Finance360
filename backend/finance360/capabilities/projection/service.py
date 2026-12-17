@@ -73,6 +73,7 @@ from finance360.capabilities.projection.input import (
 from finance360.capabilities.reference import exposure_profiles
 from finance360.capabilities.tax import pack_rules
 from finance360.capabilities.tax import service as tax_service
+from finance360.capabilities.tax.prefill import LeaseFacts, StreamFacts
 from finance360.core import rulepack, rulepack_store
 from finance360.core.errors import FieldError, ValidationError
 from finance360.core.exposure import ASSET_CLASS
@@ -991,30 +992,26 @@ class LeaseComparisonView:
     comparison: lease_compare.Comparison
 
 
-def compare_lease_quotes(
-    session: Session, income_stream_id: int, financial_year: int | None = None
-) -> LeaseComparisonView:
-    """Each Lease quote on a Salary, the current Lease and No lease, for one financial year.
+@dataclass(frozen=True)
+class _LeaseContext:
+    stream_id: int
+    stream_name: str
+    facts: StreamFacts
+    quotes: list[LeaseFacts]
+    options: list[lease_compare.Option]
+    pack: rulepack.RulePack | None
+    member_id: int
+    member_name: str
+    born_on: date
 
-    **A live, read-only view** (ADR-0038 section 6): it calculates from the saved quotes, the Salary
-    and the Rule pack, and writes nothing. It is the one reader that selects ``quote`` leases; every
-    household figure still sees existing leases only. The year's Rule figures are exact (never
-    carried): a year without tax tables says what is missing and still shows the lines that do not
-    need them. The default year is the first full year in force.
-    """
+
+def _lease_context(session: Session, income_stream_id: int) -> _LeaseContext:
     stream = income_streams.get_stream(session, income_stream_id)
     owners = {o.member_id for o in stream.owners}
     facts = next(f for f in tax_service.stream_facts(session, owners) if f.stream_id == stream.id)
     quotes = tax_service.lease_facts(session, [stream.id], tax_service.QUOTE_LEASE).get(
         stream.id, []
     )
-    choice = lease_compare.year_choice(
-        (facts.start_on, facts.end_on),
-        [(q.start_on, q.end_on) for q in quotes],
-        household.household_today(session),
-    )
-    fy = financial_year if financial_year is not None else choice.default
-    years = choice.years if fy in choice.years else tuple(sorted({*choice.years, fy}))
     options = [lease_compare.Option(lease_compare.NO_LEASE, "No lease", lease_compare.NO_LEASE)]
     if facts.leases:
         options.append(
@@ -1028,7 +1025,24 @@ def compare_lease_quotes(
         )
         for q in quotes
     )
-    pack = tax_service.effective_pack(session)
+    member_id = facts.shares[0][0]
+    member = household.get_member(session, member_id)
+    return _LeaseContext(
+        stream.id,
+        stream.name,
+        facts,
+        quotes,
+        options,
+        tax_service.effective_pack(session),
+        member_id,
+        member.name,
+        member.date_of_birth,
+    )
+
+
+def _compare_year(ctx: _LeaseContext, fy: int) -> lease_compare.Comparison:
+    """The single-year comparison, from the year's exact Rule figures (never carried)."""
+    pack = ctx.pack
     rules = None
     note = ""
     try:
@@ -1037,18 +1051,16 @@ def compare_lease_quotes(
         rules = pack_rules.build_rules(pack, fy)
     except pack_rules.TaxRulesError as error:
         note = str(error)
-    member_id = facts.shares[0][0]
-    member = household.get_member(session, member_id)
     # Each line depends on its own exact-year figure; none is carried from another year.
     sg_rate = pack.years.get(fy, {}).get(SG_RATE) if pack is not None else None
     if not isinstance(sg_rate, Rate):
         sg_rate = None
-    comparison = lease_compare.compare(
-        facts,
-        options,
+    return lease_compare.compare(
+        ctx.facts,
+        ctx.options,
         fy,
-        member_id,
-        member.date_of_birth,
+        ctx.member_id,
+        ctx.born_on,
         rules,
         note,
         pack.version_label if pack else "",
@@ -1062,13 +1074,59 @@ def compare_lease_quotes(
         fbt=pack_rules.fbt_rules(pack, fy),
         fbt_hint=pack_rules.fbt_capture_hint(fy),
     )
+
+
+def _year_choice(session: Session, ctx: _LeaseContext) -> lease_compare.YearChoice:
+    return lease_compare.year_choice(
+        (ctx.facts.start_on, ctx.facts.end_on),
+        [(q.start_on, q.end_on) for q in ctx.quotes],
+        household.household_today(session),
+    )
+
+
+def compare_lease_quotes(
+    session: Session, income_stream_id: int, financial_year: int | None = None
+) -> LeaseComparisonView:
+    """Each Lease quote on a Salary, the current Lease and No lease, for one financial year.
+
+    **A live, read-only view** (ADR-0038 section 6): it calculates from the saved quotes, the Salary
+    and the Rule pack, and writes nothing. It is the one reader that selects ``quote`` leases; every
+    household figure still sees existing leases only. The year's Rule figures are exact (never
+    carried): a year without tax tables says what is missing and still shows the lines that do not
+    need them. The default year is the first full year in force.
+    """
+    ctx = _lease_context(session, income_stream_id)
+    choice = _year_choice(session, ctx)
+    fy = financial_year if financial_year is not None else choice.default
+    years = choice.years if fy in choice.years else tuple(sorted({*choice.years, fy}))
+    pack = ctx.pack
     return LeaseComparisonView(
-        stream.id,
-        stream.name,
-        member.name,
+        ctx.stream_id,
+        ctx.stream_name,
+        ctx.member_name,
         years,
         choice.default,
         choice.note,
         pack.version_label if pack else "",
-        comparison,
+        _compare_year(ctx, fy),
     )
+
+
+@dataclass(frozen=True)
+class LeaseYearsView:
+    """The year-by-year series over the longest term (#184)."""
+
+    stream_id: int
+    stream_name: str
+    member_name: str
+    rows: tuple[lease_compare.YearRow, ...]
+
+
+def compare_lease_quotes_by_year(session: Session, income_stream_id: int) -> LeaseYearsView:
+    """Take-home given up per financial year and option, from the earliest quote start to the
+    latest quote end: the single-year comparison called once per year. A live, read-only view
+    (writes nothing); a year without figures is a gap with its reason."""
+    ctx = _lease_context(session, income_stream_id)
+    choice = _year_choice(session, ctx)
+    rows = lease_compare.year_series(choice.years, lambda fy: _compare_year(ctx, fy))
+    return LeaseYearsView(ctx.stream_id, ctx.stream_name, ctx.member_name, rows)
