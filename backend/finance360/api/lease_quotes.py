@@ -293,3 +293,81 @@ def lease_comparison(
         ),
         exclusions=list(result.exclusions),
     )
+
+
+class YearPointOut(BaseModel):
+    key: str = Field(description="The option's key, as in the one-year comparison.")
+    name: str
+    kind: str = Field(description="current or quote.")
+    quote_id: int | None
+    take_home_given_up: str | None = Field(
+        description="A decimal amount in AUD, signed (No lease less the option), or null for a gap."
+    )
+    gap_reason: str = Field(description="Why there is no figure, or empty.")
+    lease_days: int = Field(description="Days of the year a lease of this option is in force.")
+    part_year: bool = Field(description="True when the lease covers only part of the year.")
+
+
+class YearRowOut(BaseModel):
+    financial_year: int = Field(description="The year it ends in: 2028 is FY 2027-28.")
+    label: str
+    year_days: int
+    points: list[YearPointOut] = Field(
+        description="One per option except No lease; empty when the Salary is not in force."
+    )
+
+
+class LeaseYearsOut(BaseModel):
+    income_stream_id: int
+    income_stream_name: str
+    member_name: str
+    years: list[YearRowOut] = Field(
+        description="Each financial year from the earliest quote start to the latest quote end."
+    )
+
+
+@router.get(
+    "/comparison/years",
+    response_model=LeaseYearsOut,
+    operation_id="getLeaseComparisonByYear",
+    responses=ERRORS,  # type: ignore[arg-type]
+)
+def lease_comparison_by_year(
+    session: SessionDep,
+    income_stream_id: Annotated[int, Query(description="The Salary the quotes are packaged from.")],
+) -> LeaseYearsOut:
+    """Take-home given up per financial year for each option across the longest term, from the
+    same per-year comparison as the one-year view. A part-year is flagged; a year with no figures
+    (no tax tables, not in force) is a gap with its reason, never carried or extrapolated.
+    A live view: it writes nothing."""
+    view = projection.compare_lease_quotes_by_year(session, income_stream_id)
+    return LeaseYearsOut(
+        income_stream_id=view.stream_id,
+        income_stream_name=view.stream_name,
+        member_name=view.member_name,
+        years=[
+            YearRowOut(
+                financial_year=row.financial_year,
+                label=fy_label(row.financial_year),
+                year_days=row.year_days,
+                points=[
+                    YearPointOut(
+                        key=p.key,
+                        name=p.name,
+                        kind=p.kind,
+                        quote_id=int(p.key.removeprefix("quote-"))
+                        if p.kind == lease_compare.QUOTE
+                        else None,
+                        take_home_given_up=None
+                        if p.given_up is None
+                        else format_amount(p.given_up),
+                        gap_reason=p.gap_reason,
+                        lease_days=p.lease_days,
+                        part_year=p.part_year,
+                    )
+                    for p in row.points
+                ],
+            )
+            for row in view.rows
+        ],
+    )

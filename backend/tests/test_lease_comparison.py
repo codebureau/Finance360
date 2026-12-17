@@ -234,3 +234,37 @@ def test_super_fringe_benefits_residual_and_cost_over_the_term_read_the_fixture_
     assert a["pre_tax_packaging"]["amount"] == "2564.38"
     assert a["employer_super"]["amount"] == "14092.27"  # (120,000.00 - 2,564.38) x 12%
     assert a["employer_super"]["source"] == "rule_figure"
+
+
+def test_the_year_by_year_series_has_a_gap_per_year_without_figures_and_flags_part_years(
+    sample: TestClient,
+) -> None:
+    res = sample.get(
+        "/api/lease-quotes/comparison/years", params={"income_stream_id": alex_stream(sample)}
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    rows = {r["financial_year"]: r for r in body["years"]}
+    assert min(rows) == 2027 and max(rows) >= 2030
+    assert rows[2027]["label"] == "2026-27"
+    keys = [p["name"] for p in rows[FULL_YEAR]["points"]]
+    assert keys[0] == "Keep current" and len(keys) == 3  # No lease is the baseline, not a line
+    # FY 2026-27: the quotes start 1 February 2027 (part-year) and the year has no tax tables.
+    quote_a = rows[NO_TABLES_YEAR]["points"][1]
+    assert quote_a["part_year"] is True and quote_a["lease_days"] == 150
+    assert quote_a["take_home_given_up"] is None and "2026-27" in quote_a["gap_reason"]
+    # FY 2027-28 has figures and equals the one-year comparison, to the cent.
+    single = {o["name"]: o for o in compare(sample, FULL_YEAR)["options"]}
+    for point in rows[FULL_YEAR]["points"]:
+        assert point["gap_reason"] == "" and point["part_year"] is False
+        assert point["take_home_given_up"] == single[point["name"]]["take_home_given_up"]["amount"]
+    # A later year the Rule pack lacks is a gap, not carried forward.
+    assert all(p["take_home_given_up"] is None for p in rows[2031]["points"])
+
+
+def test_the_year_by_year_series_answers_404_for_an_unknown_salary_and_422_without_one(
+    started_household: TestClient,
+) -> None:
+    path = "/api/lease-quotes/comparison/years"
+    assert started_household.get(path, params={"income_stream_id": 999_999}).status_code == 404
+    assert started_household.get(path).status_code == 422

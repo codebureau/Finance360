@@ -15,6 +15,7 @@ Goldens, worked by hand from FY 2025-26's resident rates (nil to 18,200.00; 16% 
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -26,6 +27,7 @@ from finance360.capabilities.projection import lease_compare as lc
 from finance360.capabilities.tax import pack_rules
 from finance360.capabilities.tax.fringe import FbtRules
 from finance360.capabilities.tax.prefill import LeaseFacts, StreamFacts
+from finance360.capabilities.tax.rules import TaxRules
 from finance360.core.money import Money
 from finance360.core.rate import Rate
 from finance360.rulepacks.au import PACK
@@ -579,3 +581,104 @@ def test_cost_over_the_term_is_the_term_figure_plus_the_residual_once(
     assert minor(q.cost_over_term) == minor(q.term_given_up) + residual
     assert minor(q.residual) == residual
     assert minor(q.fringe_benefits) >= 0
+
+
+# --- year by year (#184) -------------------------------------------------------------------
+#
+# A quote of 1,000.00 pre-tax and 400.00 post-tax a month from 1 February 2026 to 31 January 2028 on
+# a Salary of 90,000.00 (the same hand-worked tables as above): 150 days of FY 2025-26 (1 Feb to
+# 30 Jun), all of FY 2026-27 and 215 days of FY 2027-28 (1 Jul to 31 Jan, a 366-day leap year).
+#
+# * FY 2025-26 (365 days): pre-tax 1,200,000 x 150 / 365 = 493,150.68 -> 4,931.51; post-tax
+#   197,260.27 -> 1,972.60; taxable 85,068.49 (taxed on 85,068): 4,288.00 + 30% of 40,068
+#   (12,020.40) + 2% Medicare (1,701.36) = 18,009.76; take-home 85,068.49 - 18,009.76 - 1,972.60
+#   = 65,086.13; given up 70,412.00 - 65,086.13 = 5,325.87.
+# * FY 2026-27 (a full year): 12,960.00, the full-year golden above.
+# * FY 2027-28 (366 days): pre-tax 1,200,000 x 215 / 366 = 704,918.03 -> 7,049.18; post-tax
+#   281,967.21 -> 2,819.67; taxable 82,950.82 (taxed on 82,950): 4,288.00 + 30% of 37,950
+#   (11,385.00) + 1,659.00 = 17,332.00; take-home 82,950.82 - 17,332.00 - 2,819.67 = 62,799.15;
+#   given up 70,412.00 - 62,799.15 = 7,612.85.
+
+
+def rules_for(fy: int) -> TaxRules:
+    """The same invented tables labelled for another year (the tax engine checks the label)."""
+    return replace(RULES, financial_year=fy)
+
+
+TABLES = {2026: RULES, 2027: rules_for(2027), 2028: rules_for(2028)}
+SPAN_START, SPAN_END = date(2026, 2, 1), date(2028, 1, 31)
+TERM_GOLDEN = {2026: 5_325_87, 2027: 12_960_00, 2028: 7_612_85}
+
+
+def term_quote() -> lc.Option:
+    return quote(a_lease(start_on=SPAN_START, end_on=SPAN_END))
+
+
+def series_for(
+    tables: dict[int, TaxRules], options: list[lc.Option] | None = None, years=(2026, 2027, 2028)
+) -> tuple[lc.YearRow, ...]:
+    facts = a_salary()
+    opts = options or [NO_LEASE, term_quote()]
+    return lc.year_series(
+        years,
+        lambda fy: run(
+            facts,
+            opts,
+            fy,
+            rules=tables.get(fy),
+            note="" if fy in tables else f"No tax tables for FY {fy}.",
+        ),
+    )
+
+
+def test_golden_year_by_year_over_a_term_with_a_part_year_at_each_end() -> None:
+    rows = series_for(TABLES)
+    assert [r.financial_year for r in rows] == [2026, 2027, 2028]
+    for row in rows:
+        (point,) = row.points  # the quote; No lease is the baseline
+        assert point.given_up == aud(TERM_GOLDEN[row.financial_year])
+        assert point.gap_reason == ""
+    assert [r.points[0].lease_days for r in rows] == [150, 365, 215]
+    assert [r.points[0].part_year for r in rows] == [True, False, True]
+
+
+def test_each_year_equals_the_single_year_comparison() -> None:
+    tables = TABLES
+    facts = a_salary()
+    for row in series_for(tables):
+        single = run(
+            facts, [NO_LEASE, term_quote()], row.financial_year, rules=TABLES[row.financial_year]
+        )
+        assert row.points[0].given_up == single.options[1].given_up.amount  # type: ignore[union-attr]
+        assert row.points[0].lease_days == single.options[1].lease_days
+
+
+def test_a_year_without_tax_tables_is_a_gap_with_its_reason_not_filled() -> None:
+    rows = series_for({2026: RULES, 2027: rules_for(2027)})  # none for 2028
+    last = rows[2].points[0]
+    assert last.given_up is None
+    assert "2028" in last.gap_reason and last.part_year is True
+    assert rows[1].points[0].given_up == aud(12_960_00)  # the year before is untouched
+
+
+def test_a_lease_not_in_force_is_a_gap_and_a_salary_not_in_force_has_no_points() -> None:
+    current = a_lease("Current", start_on=date(2025, 7, 1), end_on=date(2026, 6, 30))
+    keep = lc.Option("current", "Keep current", lc.CURRENT, (current,))
+    rows = series_for(
+        {2026: RULES, 2027: rules_for(2027)}, [NO_LEASE, keep, term_quote()], years=(2026, 2027)
+    )
+    assert [p.given_up is None for p in rows[0].points] == [False, False]
+    assert rows[1].points[0].given_up is None and "not in force" in rows[1].points[0].gap_reason
+    assert rows[1].points[1].given_up is not None
+    ended = lc.year_series(
+        (2026,),
+        lambda fy: lc.compare(
+            a_salary(end_on=date(2025, 6, 30)), [NO_LEASE], fy, ALEX, BORN, RULES, "", "au/test"
+        ),
+    )
+    assert ended[0].points == ()
+
+
+def test_the_years_run_from_the_earliest_start_to_the_latest_end() -> None:
+    choice = lc.year_choice((None, None), [(SPAN_START, SPAN_END)], date(2026, 12, 17))
+    assert choice.years == (2026, 2027, 2028)
