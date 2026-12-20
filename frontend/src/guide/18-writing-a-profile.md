@@ -12,7 +12,7 @@ Write it in this order, and test after each step. Everything below uses invented
 
 ## Labels and pairing
 - A **label** is the exact wording printed next to the figure, such as `Opening balance`. Finance360 matches wording exactly (ignoring case and extra spaces) and never guesses. List every variant the layout uses in `labels`.
-- **A label must start its line.** Matching is by the start of a line: a phrase in the middle of a line is silently not found. If the wording you want sits mid-line, use the words that begin that line as the label (see `in_sentence` below).
+- **A label must start its line.** Matching is by the start of a line: a phrase in the middle of a line is silently not found. If the wording you want sits mid-line, use the words that begin that line as the label (see `in_sentence` below), or, for a right-hand column, set a `band` (see "Two columns side by side").
 - **`pair`** says where the figure sits: `same_row` (on the same line as the label), `next_line` (on the line below it) or `in_sentence` (an amount inside a sentence, below). Those are the only three.
 - If a label is printed twice in the area searched, the field is reported as **ambiguous** and nothing is read. Narrow it with a section.
 - Mark a field `required` only when the form cannot be filled without it. A missing required field makes the whole profile fail. Do not loosen `required` to make a test pass; fix the label instead.
@@ -27,6 +27,17 @@ For example, a row `Concessional contributions $6,000.00 -$900.00 $5,100.00` (gr
 
 ```json
 {"key": "contributions_tax", "type": "money", "labels": ["Concessional contributions"], "pair": "same_row", "nth": 2, "printed_negative": true}
+```
+
+## Two columns side by side: `band`
+Some layouts print two columns of label and value pairs on the same lines, such as `Total lease payment $400.00` on the left and `Residual inc GST $12,000.00` on the right. A label must start its line, so the right-hand label is not found. Give the field a **`band`**: the strip of the page to read, as fractions of the page's width, `{"from": 0.5}` for the right half or `{"to": 0.5}` for the left. Both default to the page's edge (`from` 0, `to` 1), `from` must be below `to`, and each takes at most three decimal places.
+- A word is in the band when its **left edge** is at or past `from` and before `to`. Put the boundary in the gap between the columns. A wide label can sit near the gap, so choose a boundary clear of every word's left edge on that row, not the middle of a value.
+- Inside the band the rules are the same, as if the other column were not on the page: the label must start the band's part of the line, `same_row` reads to the band's edge, `next_line` and `in_sentence` use the next line that has a word in the band, and `nth` counts figures in the band only. The same label printed in both columns is read from whichever band you set; two matches in one band are **ambiguous**.
+- To choose the boundary, read the page with `read_document_words`: each word has its `x0` and `x1`, and each page its `width`. Divide a left edge by the width. A layout that shifts a column past your boundary reports the label as **not found**; it never reads the wrong figure.
+- A field with no `band` reads as it always has. A `band` goes on a field only, not on a table, a section or a column. Pasted text has no page positions, so a field with a `band` cannot be read from it (reason "no positions"). **Test profile** shows the band beside each field that sets one.
+
+```json
+{"key": "residual", "type": "money", "labels": ["Residual inc GST"], "pair": "same_row", "band": {"from": 0.5}}
 ```
 
 ## Sections

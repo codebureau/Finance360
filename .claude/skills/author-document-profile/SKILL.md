@@ -92,6 +92,15 @@ schema `get_profile_schema` returns):
   sentence; the first figure in the rest of that line and the whole next line is taken, and one
   trailing `.`, `,` or `;` is dropped. A bare number such as a year also counts as a figure, so use
   `nth` to pass it.
+- `band: {"from": 0.5}` (any field): read only the words whose left edge is in that strip of the page,
+  as fractions of the page width (`from` default 0, `to` default 1, `from` below `to`, at most three
+  decimals). For a layout with two columns of label/value pairs, where a right-hand label does not
+  start its line. Choose the boundary in the gap between the columns: a word's `x0` divided by the
+  page's `width` (both from `read_document_words`). Inside the band the label must start the band's
+  part of the line, `same_row` stops at the band's edge, and `nth` counts the band's figures only.
+  Not on a table, section or column. Pasted text fails it (`no_positions`). `test_profile` echoes the
+  band on each field that sets one. A layout that moves a column past the boundary gives
+  `label_not_found`, never a wrong figure.
 
 Labels and section phrases must start their line; a section with no end phrase runs to the document's
 end, and other labels then turn `ambiguous`.
