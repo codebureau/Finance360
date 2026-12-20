@@ -232,6 +232,13 @@ be shipped in a release or saved in the instance once the owner activates it. Cl
 optional in-app model may propose or repair one, never read a document itself (ADR-0024, ADR-0027).
 _Avoid_: Template, Parser, Mapping (on its own)
 
+**Column band**:
+A vertical strip of a page, given on a Document profile field as a fraction of the page width, in which a
+label is matched and its value read, so a label in the right-hand column of a two-column layout can be found.
+The field sees only the words whose left edge falls in the band; without a band it sees the whole Line, as
+always. Fields only, not tables (ADR-0039).
+_Avoid_: Column (a table's column is found by its header), Zone, Region
+
 **Proposed profile**:
 A Document profile or an Import profile saved in the instance but not yet switched on: inactive, with the
 result of its test against one Library document (a PDF, or a CSV for an Import profile). The owner reviews it
