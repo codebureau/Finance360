@@ -74,3 +74,4 @@ Superseding is explicit: the new ADR names what it supersedes, and the old one's
 | [0036](0036-import-profiles-and-import-targets.md) | Import profiles and Import targets: reading a column file as data | Proposed |
 | [0037](0037-novated-lease-salary-packaging-and-the-sg-base.md) | Novated lease, salary packaging and the super guarantee base | Accepted |
 | [0038](0038-comparing-lease-quotes.md) | Comparing Lease quotes: a live view over saved quotes | Accepted |
+| [0039](0039-document-profile-column-bands.md) | Document profile column bands: matching a label in a right-hand column | Proposed |
