@@ -13,6 +13,7 @@ number cannot be saved inside a profile.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 import jsonschema
@@ -32,6 +33,8 @@ PAIRS = ("same_row", "next_line", "in_sentence")
 #: The most a field's ``nth`` may ask for (ADR-0035 section 3).
 MAX_NTH = 5
 MAX_DIGIT_RUN = 6
+#: The most decimal places of a band's ``from`` and ``to`` (ADR-0039 section 1).
+BAND_DECIMALS = 3
 
 _KEY = {"type": "string", "pattern": r"^[a-z][a-z0-9_.-]{0,63}$"}
 _TEXT = {"type": "string", "minLength": 1, "maxLength": 120}
@@ -75,6 +78,14 @@ SCHEMA: dict[str, Any] = {
                     "negative_ok": {"type": "boolean"},
                     "printed_negative": {"type": "boolean"},
                     "nth": {"type": "integer", "minimum": 1, "maximum": MAX_NTH},
+                    "band": {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "properties": {
+                            "from": {"type": "number", "minimum": 0, "maximum": 1},
+                            "to": {"type": "number", "minimum": 0, "maximum": 1},
+                        },
+                    },
                     "repeats": {"type": "boolean"},
                     "zero_in_sums": {"type": "boolean"},
                 },
@@ -183,6 +194,9 @@ class FieldSpec:
     printed_negative: bool = False
     #: Take the nth figure paired to the label, not the first word (ADR-0035 section 3).
     nth: int | None = None
+    #: Only the words whose left edge is in ``(from, to)`` as fractions of the page width are
+    #: matched (ADR-0039). ``None``: the whole Line, as ever. Geometry, so floats are allowed.
+    band: tuple[float, float] | None = None
 
 
 @dataclass(frozen=True)
@@ -247,6 +261,24 @@ def _digit_run(text: str) -> bool:
     return has_identifier_run(text)
 
 
+def _band_of(raw: dict[str, Any] | None) -> tuple[float, float] | None:
+    return None if raw is None else (float(raw.get("from", 0)), float(raw.get("to", 1)))
+
+
+def _check_band(f: FieldSpec) -> None:
+    if f.band is None:
+        return
+    start, stop = f.band
+    for edge in (start, stop):
+        exponent = Decimal(str(edge)).as_tuple().exponent
+        if isinstance(exponent, int) and exponent < -BAND_DECIMALS:
+            raise ProfileError(
+                f"Field '{f.key}' has a band with more than {BAND_DECIMALS} decimal places."
+            )
+    if not start < stop:
+        raise ProfileError(f"Field '{f.key}' has a band whose from is not below its to.")
+
+
 def load_profile(raw: object) -> Profile:
     """Validate ``raw`` (parsed JSON) and return the Profile. Raises ``ProfileError``."""
     try:
@@ -270,6 +302,7 @@ def load_profile(raw: object) -> Profile:
             f.get("zero_in_sums", False),
             f.get("printed_negative", False),
             f.get("nth"),
+            _band_of(f.get("band")),
         )
         for f in data["fields"]
     )
@@ -338,6 +371,7 @@ def _check(profile: Profile) -> None:
     if len(section_keys) != len(profile.sections):
         raise ProfileError("The profile repeats a section key.")
     for f in profile.fields:
+        _check_band(f)
         if f.section is not None and f.section not in section_keys:
             raise ProfileError(f"Field '{f.key}' names a section the profile does not have.")
         if f.repeats and f.type == "fy":
@@ -412,6 +446,8 @@ def to_json(profile: Profile) -> dict[str, Any]:
                 item[flag] = True
         if f.nth is not None:
             item["nth"] = f.nth
+        if f.band is not None:
+            item["band"] = {"from": f.band[0], "to": f.band[1]}
         fields.append(item)
     out: dict[str, Any] = {
         "key": profile.key,

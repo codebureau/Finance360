@@ -233,18 +233,42 @@ def _match_field(spec: FieldSpec, scope: list[Line], whole: list[Line]) -> Hit |
     return Hit(first[0], first[1], first[2], tuple((t, p) for t, p, _ in rows))
 
 
+def banded_view(
+    lines: list[Line], band: tuple[float, float], widths: dict[int, float]
+) -> dict[int, Line]:
+    """Each Line reduced to the words whose left edge is in the band (ADR-0039 section 2), keyed by
+    the identity of the original Line; a Line with no word in the band is left out. The band is
+    fractions of the page's width, and the Lines keep their order."""
+    view: dict[int, Line] = {}
+    for line in lines:
+        width = widths[line.page]
+        words = tuple(w for w in line.words if band[0] * width <= w.x0 < band[1] * width)
+        if words:
+            view[id(line)] = Line(line.page, words)
+    return view
+
+
 def match(document: Document, profile: Profile) -> Matches:
     """Pick every field of the profile out of the document."""
     lines = list(all_lines(document))
     sections = {s.key: _scope(lines, s) for s in profile.sections}
+    widths = {p.number: p.width for p in document.pages}
     hits: dict[str, Hit] = {}
     misses: dict[str, Miss] = {}
     for spec in profile.fields:
         scope = lines if spec.section is None else sections[spec.section]
+        if spec.band is not None and not document.positional:
+            misses[spec.key] = Miss(r.NO_POSITIONS)
+            continue
         if isinstance(scope, str):  # the section itself could not be found
             misses[spec.key] = Miss(r.SECTION_NOT_FOUND)
             continue
-        outcome = _match_field(spec, scope, lines)
+        whole = lines
+        if spec.band is not None:
+            view = banded_view(lines, spec.band, widths)
+            scope = [view[id(ln)] for ln in scope if id(ln) in view]
+            whole = list(view.values())
+        outcome = _match_field(spec, scope, whole)
         if isinstance(outcome, Hit):
             hits[spec.key] = outcome
         else:

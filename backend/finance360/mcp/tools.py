@@ -346,6 +346,12 @@ def table_out(table: TableRead, profile: Profile) -> dict[str, Any]:
     }
 
 
+def _with_band(item: dict[str, Any], band: tuple[float, float] | None) -> dict[str, Any]:
+    if band is not None:
+        item["band"] = {"from": band[0], "to": band[1]}
+    return item
+
+
 def test_out(
     reading: Reading,
     profile: Profile,
@@ -355,7 +361,8 @@ def test_out(
     """A Reading as ``test_profile`` returns it: the outcome, each field's state with its page and
     matched label, each check, each table's rows (no text cells), counts, and the other profiles
     that also claim the document. Figures are text amounts; a text field's wording is not
-    returned."""
+    returned. A field that sets a ``band`` echoes it (ADR-0039 section 3)."""
+    bands = {f.key: f.band for f in profile.fields if f.band is not None}
     return {
         "outcome": reading.outcome,
         "acceptable": acceptable,
@@ -369,9 +376,10 @@ def test_out(
             "tables": len(reading.tables),
             "rows": sum(len(t.rows) for t in reading.tables),
         },
-        "found": [found_out(f) for f in reading.found],
+        "found": [_with_band(found_out(f), bands.get(f.key)) for f in reading.found],
         "not_found": [
-            {"key": n.key, "reason": n.reason, "required": n.required} for n in reading.not_found
+            _with_band({"key": n.key, "reason": n.reason, "required": n.required}, bands.get(n.key))
+            for n in reading.not_found
         ],
         "checks": [
             {
