@@ -183,6 +183,28 @@ stated on a Super statement. The option mix is the set of them. For look-through
 mapped per Account to an Instrument, which holds its Exposure profile (ADR-0030).
 _Avoid_: Fund (that is the provider), Portfolio, Holding (that is an Instrument in an Account)
 
+**Own return**:
+A super Account's return for one financial year by the simple method: investment returns divided by
+(opening balance plus half the net money in and out), all from its Super statement. Shown with its four
+inputs (ADR-0040).
+_Avoid_: Actual return, Performance, Fund return (that is the fund's own headline figure)
+
+**Published return**:
+The fund's stated 1-year return for one Investment option and financial year, as printed on the Super
+statement and kept on its option line. Not stated is not zero (ADR-0040).
+_Avoid_: Option return (on its own), Benchmark
+
+**Option-mix return**:
+The reference return for an Account's year: each Investment option's Published return weighted by its
+value at year end. Incomplete when any valued option has no Published return, never guessed (ADR-0040).
+_Avoid_: Benchmark, Fund return, Expected return
+
+**Plan return**:
+The return the Projection assumes for a super Account's current mix, from the Likely Scenario's
+asset-class Return Assumptions (or the Category return when the basis is Category). One figure per
+Account, not per year (ADR-0040).
+_Avoid_: Benchmark, Expected return, Forecast
+
 **Import**:
 One ingestion of a source document through an Importer. It is staged, diffed, then committed, and
 may later be superseded.

@@ -10,27 +10,31 @@ real. Every epic hangs off the backlog index, [#1](https://github.com/codebureau
 
 ## Current milestone
 
-**Lease documents** ([#192](https://github.com/codebureau/Finance360/issues/192) and
-[#173](https://github.com/codebureau/Finance360/issues/173), milestone 10; scoped 2026-12-17): the
-figures a lessor's schedule or quote and an employer's payslip already print are read from the
-document instead of typed. The lease form and the Lease quote form each offer **Read from a document**,
-and a payslip Document profile fills its Fill target, all as pre-fills the owner confirms, never as
-writes.
+**Super returns** ([#10](https://github.com/codebureau/Finance360/issues/10), milestone 11; scoped
+2026-12-22): for each super Account and financial year the household sees its own return against the
+return its own option mix implies and the return the plan assumes, each with its working shown, so it can
+judge whether the plan's super assumption is realistic.
 
-- **Definition of Done:** a synthetic lease schedule and a synthetic quote (invented lessor and values)
-  each read to `ok` with a shipped Document profile, and fill the lease form and the Lease quote form
-  with a page mark on each figure; nothing is saved until the form is, and on save the PDF is added to
-  the Library and linked to the Lease or quote (the link survives accepting a quote); the printed pay
-  frequency maps to the form's, and one it does not recognise is left for the owner to pick, never
-  guessed; a profile for a real lessor's layout can be authored over MCP (`list_fill_targets` lists the
-  form, a test proves a proposed profile reads the fixture); the synthetic household's Library holds
-  both documents; a synthetic payslip fixture reads to `ok` through a shipped Document profile, with
-  repeated rows through the table construct (ADR-0034), and nothing is written without the owner's
-  confirm; the Guide pages for each changed screen are updated; no new sidebar entry.
-- **Sub-issues:** #192 read a lease or a Lease quote from a document; #173 the payslip Document
-  profile.
-- **Not in this milestone:** one document listing several quotes, AI reading figures without a profile,
-  working out a taxable value (the EV exemption, the statutory formula), any change to the comparison.
+- **Definition of Done:** on a super Account's page a card leads with a plain-language headline and a dot
+  chart per financial year (own return, option-mix return, plan return on one percentage axis); each
+  figure's working sits behind a disclosure (the own return's four inputs and their statement, each option's
+  value and Published return, where the plan return came from); the own return is exact and a golden test on
+  a synthetic statement lists its four inputs; a missing Published return makes the option-mix return
+  "incomplete", never a guess; a gap beyond 1 percentage point says so and names the usual causes, and one
+  within it does not; Published returns can be entered on the Super statement and read by a Document profile;
+  the synthetic household has at least two financial years of Super statements with Published returns
+  (invented values); the Guide's super page explains the method and why it differs from the fund's figure;
+  light and dark at 390px and desktop.
+- **Sub-issues:** #199 ADR-0040; #200 own return and the plan return on the super Account; #201 the
+  option-mix return and the gap message.
+- **Not in this milestone:** a money-weighted or time-weighted return, periods other than a financial year,
+  fetching Published returns from fund websites, comparing funds, a Scenario picker, changing an Assumption
+  from the result.
+
+**Lease documents** ([#192](https://github.com/codebureau/Finance360/issues/192) and
+[#173](https://github.com/codebureau/Finance360/issues/173), milestone 10; closed 2026-12-18, v0.20.0): the
+lease form and the Lease quote form each offer **Read from a document**, and a payslip Document profile
+fills its Fill target, all as pre-fills the owner confirms, never as writes (#192 PR #193, #173 PR #194).
 
 **Lease quotes** ([#174](https://github.com/codebureau/Finance360/issues/174); closed 2026-12-17,
 v0.19.0): two or more Lease quotes on a Salary are compared with no lease and with the current Lease,
@@ -117,11 +121,13 @@ document, checks run, the owner confirming; a new provider's layout needs no cod
 | M5 | Super import (closed 2026-12-06; v0.15.0, v0.15.1) ([#7](https://github.com/codebureau/Finance360/issues/7)) | Super fund statements and exports replace manual super Valuations and option mix |
 | SP | Salary packaging (closed 2026-12-14; v0.18.0) ([#169](https://github.com/codebureau/Finance360/issues/169)) | An existing novated lease is reflected in pay, taxable salary, the Income reconciliation, the Tax estimate, reportable fringe benefits and the projection's SG base |
 | LQ | Lease quotes (closed 2026-12-17; v0.19.0) ([#174](https://github.com/codebureau/Finance360/issues/174)) | Two or more Lease quotes on a Salary are compared with no lease and the current Lease through the Salary's real pay, Tax estimate, super and reportable fringe benefits; a chosen quote can be accepted |
-| LD | Lease documents (current) ([#192](https://github.com/codebureau/Finance360/issues/192), [#173](https://github.com/codebureau/Finance360/issues/173)) | A lessor's schedule or quote fills the lease form or the Lease quote form, and a payslip fills its form, from a PDF through a Document profile, each as a pre-fill the owner confirms and the PDF linked to the saved record |
+| LD | Lease documents (closed 2026-12-18; v0.20.0) ([#192](https://github.com/codebureau/Finance360/issues/192), [#173](https://github.com/codebureau/Finance360/issues/173)) | A lessor's schedule or quote fills the lease form or the Lease quote form, and a payslip fills its form, from a PDF through a Document profile, each as a pre-fill the owner confirms and the PDF linked to the saved record |
+| SR | Super returns (current) ([#10](https://github.com/codebureau/Finance360/issues/10)) | For each super Account and financial year, its own return, the return its own option mix implies and the return the plan assumes, each with its working, and a message when the first two differ by more than a tolerance |
 
 ## Candidate milestones (unordered)
 
 - Read-only MCP server (early, soon after M1)
+- Attorney view: acting for someone outside the household (#48, decided with #35)
 - Goals (solve for targets)
 - Knowledge & agent v1
 - Mortgage & offset

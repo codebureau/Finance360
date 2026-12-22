@@ -75,3 +75,4 @@ Superseding is explicit: the new ADR names what it supersedes, and the old one's
 | [0037](0037-novated-lease-salary-packaging-and-the-sg-base.md) | Novated lease, salary packaging and the super guarantee base | Accepted |
 | [0038](0038-comparing-lease-quotes.md) | Comparing Lease quotes: a live view over saved quotes | Accepted |
 | [0039](0039-document-profile-column-bands.md) | Document profile column bands: matching a label in a right-hand column | Proposed |
+| [0040](0040-super-returns.md) | Super returns: own return, option-mix return and plan return | Accepted |
