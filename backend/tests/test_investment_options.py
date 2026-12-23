@@ -119,7 +119,7 @@ def test_on_the_statement_date_the_gap_is_judged_against_the_one_percent_toleran
 def test_with_no_super_statement_the_account_is_not_analysed_with_a_prompt(
     client: TestClient,
 ) -> None:
-    view = _view(client, _account(client), on="2026-05-01")
+    view = _view(client, _account(client), on="2025-05-01")
     assert (view["applies"], view["status"], view["source"]) == (
         True,
         "not_analysed",

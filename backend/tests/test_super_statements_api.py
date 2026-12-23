@@ -236,8 +236,11 @@ def test_the_sample_household_has_a_rich_and_a_roll_only_statement_that_agree(
 ) -> None:
     accounts = {a["name"]: a["id"] for a in sample.get("/api/accounts").json()}
     rich = sample.get(f"/api/accounts/{accounts['Sample Super Fund']}/super-statements").json()
-    assert len(rich) == 1
-    assert rich[0]["financial_year"] == 2026
+    # Two years, newest first: the latest has the options, the year before is a balance roll only
+    # (so the super returns card has two years to show, ADR-0040).
+    assert [r["financial_year"] for r in rich] == [2026, 2025]
+    assert rich[1]["options"] == [] and rich[1]["closing"] == rich[0]["opening"]
+    rich = rich[:1]
     assert [o["name"] for o in rich[0]["options"]] == ["Growth", "Balanced", "High Growth"]
     assert [c["status"] for c in rich[0]["checks"]] == ["ok", "ok", "ok"]
     assert rich[0]["ticked_checks"] == []

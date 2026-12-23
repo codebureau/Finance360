@@ -1359,6 +1359,11 @@ NOT_AUDITED: dict[str, str] = {
     "position.super_statements.get_super_statement": "read",
     "position.super_statements.list_super_statements": "read",
     "position.super_statements.list_super_years": "read",
+    "position.super_statements.require_super_account": "read (refuses a non-super Account)",
+    "projection.super_returns.account_super_returns": (
+        "read: the returns view is calculated on request and stores nothing (ADR-0040 section 6)"
+    ),
+    "projection.super_returns.plan_return": "read (part of the returns view)",
     "position.valuations.current_valuations": "read",
     "position.valuations.list_valuations": "read",
     "position.valuations.has_current_after": "read",

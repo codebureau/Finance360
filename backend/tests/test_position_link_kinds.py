@@ -228,7 +228,10 @@ def test_the_kinds_find_records_to_link(sample: TestClient, data_dir: Path) -> N
             assert account.candidates(s, "100%") == []  # a wildcard is just text
             assert len(account.candidates(s, "")) <= 20
             found = [label for _, label in statement.candidates(s, "Sample Super Fund")]
-            assert found == ["Super statement FY 2025-26, Sample Super Fund"]
+            assert sorted(found) == [
+                "Super statement FY 2024-25, Sample Super Fund",
+                "Super statement FY 2025-26, Sample Super Fund",
+            ]
             assert statement.candidates(s, "100%") == []
     finally:
         engine.dispose()

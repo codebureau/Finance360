@@ -257,6 +257,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/accounts/{account_id}/super-returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Super Returns
+         * @description A super Account's Own return for each financial year with a Super statement (newest first,
+         *     with the four inputs), and the Plan return: what the Likely Scenario assumes for its mix.
+         */
+        get: operations["getSuperReturns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/accounts/{account_id}/super-statements": {
         parameters: {
             query?: never;
@@ -4236,6 +4257,28 @@ export interface components {
              */
             class: string;
         };
+        /** ClassUsedOut */
+        ClassUsedOut: {
+            /**
+             * Amount
+             * @description Decimal string in the Base currency.
+             */
+            amount: string;
+            /** Asset Class */
+            asset_class: string;
+            /**
+             * Layer
+             * @description Which layer stated the return.
+             * @enum {string}
+             */
+            layer: "scenario" | "household";
+            /** Name */
+            name: string;
+            /** Rate Percent */
+            rate_percent: string;
+            /** Weight Ppm */
+            weight_ppm: number;
+        };
         /** CloseIn */
         CloseIn: {
             /**
@@ -4930,6 +4973,25 @@ export interface components {
             name: string;
             /** Rule Key */
             rule_key: string;
+        };
+        /** FallbackUsedOut */
+        FallbackUsedOut: {
+            /** Account */
+            account: string;
+            /**
+             * Amount
+             * @description Decimal string in the Base currency.
+             */
+            amount: string;
+            /** Detail */
+            detail: string | null;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "no_profile" | "not_classified" | "unallocated" | "not_analysed" | "no_return";
+            /** Reason Text */
+            reason_text: string;
         };
         /** FetchRunDetailOut */
         FetchRunDetailOut: {
@@ -7530,6 +7592,17 @@ export interface components {
             /** Scheduled Change */
             scheduled_change: string | null;
         };
+        /** OwnReturnInputsOut */
+        OwnReturnInputsOut: {
+            /** Contributions In */
+            contributions_in: string;
+            /** Investment Returns */
+            investment_returns: string;
+            /** Opening */
+            opening: string;
+            /** Withdrawals */
+            withdrawals: string;
+        };
         /** OwnerOut */
         OwnerOut: {
             /** Member Id */
@@ -7639,6 +7712,48 @@ export interface components {
              * @description The balance: gross less both portions and take-home. Not a tax calculation.
              */
             tax_and_other: string;
+        };
+        /** PlanReturnOut */
+        PlanReturnOut: {
+            /**
+             * As At
+             * @description The Super statement date the mix was read on.
+             */
+            as_at: string | null;
+            /** Basis */
+            basis: ("category" | "asset_class") | null;
+            /**
+             * Basis Layer
+             * @description scenario, household or default.
+             */
+            basis_layer: string | null;
+            /**
+             * Category Rate Percent
+             * @description The superannuation Category's return in that Scenario.
+             */
+            category_rate_percent: string | null;
+            /** Classes */
+            classes: components["schemas"]["ClassUsedOut"][];
+            /** Fallback */
+            fallback: components["schemas"]["FallbackUsedOut"][];
+            /** Fallback Weight Ppm */
+            fallback_weight_ppm: number;
+            /**
+             * Problems
+             * @description What the Assumptions lack, when assumptions_missing.
+             */
+            problems: string[];
+            /** Profiles */
+            profiles: components["schemas"]["ProfileUsedOut"][];
+            /** @description Null unless status is ok. */
+            rate: components["schemas"]["ReturnOut"] | null;
+            /** Scenario Name */
+            scenario_name: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "no_statement" | "no_likely_scenario" | "assumptions_missing";
         };
         /** PositionCategoryOut */
         PositionCategoryOut: {
@@ -8182,6 +8297,22 @@ export interface components {
             profile: components["schemas"]["ProfileSummaryOut"];
             /** @description Live; never stored. */
             reading: components["schemas"]["ReadingOut"];
+        };
+        /** ProfileUsedOut */
+        ProfileUsedOut: {
+            /** Account */
+            account: string;
+            /**
+             * As At
+             * Format: date
+             */
+            as_at: string;
+            /** Band */
+            band: string | null;
+            /** Dated After */
+            dated_after: boolean;
+            /** Instrument */
+            instrument: string;
         };
         /** ProjectionCategoryOut */
         ProjectionCategoryOut: {
@@ -8871,6 +9002,24 @@ export interface components {
             reason: string;
             /** Reason Text */
             reason_text: string;
+        };
+        /** ReturnOut */
+        ReturnOut: {
+            /**
+             * Percent
+             * @description The same as a percent string, e.g. "6.5".
+             */
+            percent: string | null;
+            /**
+             * Ppm
+             * @description Parts per million of 1 (65000 is 6.5%); null if none.
+             */
+            ppm: number | null;
+            /**
+             * Reason
+             * @description Why there is no figure: a code, not prose. Null when there is one.
+             */
+            reason: ("no_opening" | "denominator_not_positive" | "out_of_range") | null;
         };
         /** ReturnProfileOut */
         ReturnProfileOut: {
@@ -9779,6 +9928,20 @@ export interface components {
              * @enum {string}
              */
             status: "ok" | "warn" | "not_applicable";
+        };
+        /** SuperReturnsOut */
+        SuperReturnsOut: {
+            /** Account Id */
+            account_id: number;
+            /** Account Name */
+            account_name: string;
+            /** @description One figure for the Account (the Likely Scenario, today), not one per year. */
+            plan_return: components["schemas"]["PlanReturnOut"];
+            /**
+             * Years
+             * @description Newest financial year first.
+             */
+            years: components["schemas"]["YearReturnOut"][];
         };
         /** SuperStatementIn */
         SuperStatementIn: {
@@ -12287,6 +12450,33 @@ export interface components {
              */
             take_home_given_up: string | null;
         };
+        /** YearReturnOut */
+        YearReturnOut: {
+            /** Currency */
+            currency: string;
+            /**
+             * Financial Year
+             * @description The year the financial year ends in, e.g. 2026.
+             */
+            financial_year: number;
+            inputs: components["schemas"]["OwnReturnInputsOut"];
+            own_return: components["schemas"]["ReturnOut"];
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+            /**
+             * Statement Id
+             * @description The Super statement the four inputs came from.
+             */
+            statement_id: number;
+        };
         /** YearRowOut */
         YearRowOut: {
             /**
@@ -13183,6 +13373,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TransactionOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageBody"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getSuperReturns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuperReturnsOut"];
                 };
             };
             /** @description Not Found */

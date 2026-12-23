@@ -97,7 +97,7 @@ def _bands(composition: Composition) -> dict[str, Band]:
     return out
 
 
-def _profiles(account_name: str, composition: Composition) -> tuple[ProfileFact, ...]:
+def profile_facts(account_name: str, composition: Composition) -> tuple[ProfileFact, ...]:
     facts: list[ProfileFact] = []
     for part in composition.parts:
         if part.profile_as_at is not None:
@@ -178,7 +178,7 @@ def projection_mix(
                         by_year[t].setdefault((owner, category.key), []).extend(items)
                     now = _bands(composition) if composition is not None else {}
                     if t == 0 and composition is not None:
-                        facts = _profiles(line.name, composition)
+                        facts = profile_facts(line.name, composition)
                         for owner in owners:
                             profiles.setdefault((owner, category.key), []).extend(facts)
                     for name, band in now.items():

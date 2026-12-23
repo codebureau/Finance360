@@ -341,12 +341,16 @@ them through the service layer on first run, so audit and validation apply:
   no Account identifier exists. It is shown masked (`••• 0001`) everywhere and matches the account
   number in the sample exports below.
 
-  The top-level `super_statements` (two invented Super statements, each naming its Account and the
+  The top-level `super_statements` (five invented Super statements, each naming its Account and the
   financial year it ends in) are read by
   `finance360.capabilities.position.super_statements.load_fixture_super_statements` only while no
   Super statement exists; each is created through the service, so its 30 June Valuation is recorded
   with it and both are audited with source `fixture`. Every check agrees in both, so neither needs a
   tick.
+  - `Sample Super Fund` also has FY 2024-25, a balance roll only (opening 162,329.16, in 16,200.00, returns
+    14,500.00, withdrawals 3,050.00, closing 189,979.16, the 30 June 2025 Valuation the statement now
+    records), so the super returns card (ADR-0040) has two years: Own return 8.58% then 3.82%, against a
+    Plan return of 7.27% (the Likely Scenario on the fund's latest mix).
   - `Sample Super Fund` (Alex), FY 2025-26, is the rich one: opening 189,979.16 (the 30 June 2025
     Valuation), contributions in 17,400.00, returns 7,528.34, withdrawals 3,407.50, closing
     211,500.00. The outflow breakdown is contributions tax 2,160.00 + fees before rebate 1,030.00 -
