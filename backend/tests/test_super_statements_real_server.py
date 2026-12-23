@@ -43,7 +43,8 @@ def test_super_statement_writes_work_over_a_real_server_and_are_read_back_at_onc
 ) -> None:
     http = signed_in
     fund = _fund(http)
-    [loaded] = http.get(f"/api/accounts/{fund}/super-statements").json()
+    [loaded, earlier] = http.get(f"/api/accounts/{fund}/super-statements").json()
+    assert earlier["financial_year"] == 2025  # the year before, which this test leaves alone
     assert loaded["closing"] == "211500.00"
     body = {key: loaded[key] for key in BODY_KEYS}
     body["options"] = [{"name": o["name"], "value": o["value"]} for o in loaded["options"]]
@@ -61,17 +62,18 @@ def test_super_statement_writes_work_over_a_real_server_and_are_read_back_at_onc
     )
     assert fixed.status_code == 200, fixed.text
     # committed before the response returned, so the next reads see the statement and its Valuation
-    [current] = http.get(f"/api/accounts/{fund}/super-statements").json()
+    [current, _] = http.get(f"/api/accounts/{fund}/super-statements").json()
     assert (current["id"], current["closing"]) == (fixed.json()["id"], "211600.00")
     assert _june_valuations(http, fund) == ["211600.00"]
 
     assert http.delete(f"/api/super-statements/{current['id']}").status_code == 204
-    assert http.get(f"/api/accounts/{fund}/super-statements").json() == []
+    left = http.get(f"/api/accounts/{fund}/super-statements").json()
+    assert [x["id"] for x in left] == [earlier["id"]]
     assert _june_valuations(http, fund) == []
     trail = http.get(
         "/api/audit", params={"entity_type": "super_statement", "account_id": fund}
     ).json()["items"]
-    assert [e["action"] for e in trail][::-1] == ["create", "supersede", "supersede"]
+    assert [e["action"] for e in trail][::-1] == ["create", "create", "supersede", "supersede"]
 
 
 def test_mapping_an_investment_option_works_over_a_real_server_and_is_read_back_at_once(

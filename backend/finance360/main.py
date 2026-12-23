@@ -45,6 +45,7 @@ from finance360.api import (
     questions,
     rule_figures,
     scenarios,
+    super_returns,
     super_statements,
     target_allocation,
     tax,
@@ -448,6 +449,7 @@ def create_app(
     app.include_router(account_identifiers.router, dependencies=signed_in)
     app.include_router(valuations.router, dependencies=signed_in)
     app.include_router(super_statements.router, dependencies=signed_in)
+    app.include_router(super_returns.router, dependencies=signed_in)
     app.include_router(fx_rates.router, dependencies=signed_in)
     app.include_router(instruments.router, dependencies=signed_in)
     app.include_router(prices.router, dependencies=signed_in)

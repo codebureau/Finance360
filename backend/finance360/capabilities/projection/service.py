@@ -614,7 +614,7 @@ _FALLBACK_REASON = {
 }
 
 
-def _year_mix(items: Sequence[MixItem]) -> asset_returns.YearMix:
+def year_mix(items: Sequence[MixItem]) -> asset_returns.YearMix:
     """A line's items for one year as the pure rate function takes them: each asset class once, and
     each other kind of money as a fallback item that says where it is."""
     classes: dict[str, Money] = {}
@@ -644,7 +644,7 @@ def _line_returns(
     """One line's return in each year on the asset-class basis, and what it was made of."""
     category_rate = request.returns[category_key]
     key = (member_id, category_key)
-    mixes = [_year_mix(year.get(key, ())) for year in mix.years]
+    mixes = [year_mix(year.get(key, ())) for year in mix.years]
     rated = {k: source.value for k, source in request.asset_class_returns.items()}
     rates = {k: v for k, v in rated.items() if isinstance(v, Rate)}
     spans = asset_returns.line_spans(mixes, rates, category_rate)

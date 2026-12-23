@@ -551,7 +551,7 @@ def _seed_super_statements(session: Session, data_dir: Path) -> None:
     recording its 30 June Valuation beside the Valuations that were already there."""
     from finance360.capabilities.position import super_statements
 
-    assert super_statements.load_fixture_super_statements(session, data_dir) == 4
+    assert super_statements.load_fixture_super_statements(session, data_dir) == 5
 
 
 def _seed_library(session: Session, data_dir: Path) -> None:
@@ -1260,9 +1260,9 @@ def test_upgrading_a_populated_database_changes_no_existing_row(tmp_path: Path) 
         if name not in ("audit_event", "meta", "login", "auth_event"):
             width = len(table.columns)  # 0023 appended a column to ``household``
             rows = [r[:width] for r in final.tables[name].rows]
-            if name == "valuation":  # 0027's four statements each recorded their 30 June Valuation
+            if name == "valuation":  # 0027's five statements each recorded their 30 June Valuation
                 assert rows[: len(table.rows)] == list(table.rows), name
-                assert len(rows) == len(table.rows) + 4, name
+                assert len(rows) == len(table.rows) + 5, name
             else:
                 assert rows == list(table.rows), name
     # The seeders add their own version keys to ``meta`` (``assumption_seed_version``); the
@@ -1309,7 +1309,7 @@ def test_upgrading_a_populated_database_changes_no_existing_row(tmp_path: Path) 
     assert len(final.tables["tax_whatif"].rows) == 2, "the Tax estimate step's seeder ran"
     assert len(final.tables["tax_estimate"].rows) == 1
     assert len(final.tables["document_profile"].rows) == 1, "the profile step's seeder ran"
-    assert len(final.tables["super_statement"].rows) == 4, "the Super statement step's seeder ran"
+    assert len(final.tables["super_statement"].rows) == 5, "the Super statement step's seeder ran"
     assert len(final.tables["super_statement_option"].rows) == 5
     valuation_columns = [c[0] for c in final.tables["valuation"].columns]
     statement_columns = [c[0] for c in final.tables["super_statement"].columns]
@@ -1955,7 +1955,7 @@ def test_downgrading_0030_makes_a_carried_capture_typed_and_keeps_everything_els
 def test_downgrading_0027_drops_only_the_super_statement_tables(tmp_path: Path) -> None:
     upgrade_populated(tmp_path)
     before = head_as_of_0027(tmp_path)
-    assert len(before.tables["super_statement"].rows) == 4
+    assert len(before.tables["super_statement"].rows) == 5
     config = alembic_config(tmp_path, MIGRATIONS_DIR)
     command.downgrade(config, "0026")
     after = snapshot(tmp_path)

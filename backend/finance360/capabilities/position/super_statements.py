@@ -288,6 +288,14 @@ def _require_super(account: Account) -> None:
         )
 
 
+def require_super_account(session: Session, account_id: int) -> Account:
+    """The Account, or ``NotFoundError`` when unknown and ``ValidationError`` when it is not a
+    super fund Account (for a view that reads the Super statements, ADR-0040)."""
+    account = _account(session, account_id)
+    _require_super(account)
+    return account
+
+
 def _check_period(data: SuperStatementInput, errors: list[FieldError]) -> None:
     start, end = data.period_start, data.period_end
     if not (start.month == 7 and start.day == 1 and end == date(start.year + 1, 6, 30)):
@@ -824,6 +832,7 @@ __all__ = [
     "load_fixture_super_statements",
     "outflow_parts_total",
     "remove_super_statement",
+    "require_super_account",
     "roll_difference",
     "ticked_checks",
 ]

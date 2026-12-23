@@ -153,7 +153,6 @@
         { "as_at": "2025-03-31", "amount": "187114.58", "source": "statement", "note": "Invented Sample Super Fund member statement" },
         { "as_at": "2025-04-30", "amount": "187354.25", "source": "statement", "note": "Invented Sample Super Fund member statement" },
         { "as_at": "2025-05-31", "amount": "189732.92", "source": "statement", "note": "Invented Sample Super Fund member statement" },
-        { "as_at": "2025-06-30", "amount": "189979.16", "source": "statement", "note": "Invented Sample Super Fund member statement" },
         { "as_at": "2025-07-31", "amount": "191583.49", "source": "statement", "note": "Invented Sample Super Fund member statement" },
         { "as_at": "2025-08-31", "amount": "193404.28", "source": "statement", "note": "Invented Sample Super Fund member statement" },
         { "as_at": "2025-11-30", "amount": "195103.89", "source": "statement", "note": "Invented Sample Super Fund member statement" },
@@ -356,6 +355,15 @@
     }
   ],
   "super_statements": [
+    {
+      "account": "Sample Super Fund",
+      "financial_year": 2025,
+      "opening": "162329.16",
+      "contributions_in": "16200.00",
+      "investment_returns": "14500.00",
+      "withdrawals": "3050.00",
+      "closing": "189979.16"
+    },
     {
       "account": "Sample Super Fund",
       "financial_year": 2026,
