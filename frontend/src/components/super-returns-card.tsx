@@ -8,6 +8,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import {
   fetchSuperReturns,
   figureText,
+  gapMessage,
+  optionMixText,
   percentText,
   planStatusText,
   superReturnsHeadline,
@@ -18,8 +20,9 @@ import {
 
 /**
  * "What your super earned" on a super Account (ADR-0040, view key `super.returns`): a headline and
- * a dot chart of each year's Own return against the Plan return, with the working behind "Show
- * figures". The Option-mix return is coming later.
+ * a dot chart of each year's Own return, Option-mix return and the Plan return, the gap message for
+ * any year whose gap is beyond the tolerance (shown without opening anything), and the working behind
+ * "Show figures".
  */
 export function SuperReturnsCard({ accountId }: { accountId: number }) {
   const query = useQuery({ queryKey: ["super-returns", accountId], queryFn: () => fetchSuperReturns(accountId) });
@@ -28,6 +31,9 @@ export function SuperReturnsCard({ accountId }: { accountId: number }) {
   const data = query.data;
   const headline = superReturnsHeadline(data);
   const plan = data.plan_return;
+  const gapNotes = data.years
+    .map((y) => ({ id: y.statement_id, message: gapMessage(y) }))
+    .filter((n): n is { id: number; message: string } => n.message !== null);
   return (
     <ViewCard
       title="What your super earned"
@@ -35,11 +41,18 @@ export function SuperReturnsCard({ accountId }: { accountId: number }) {
       figures={<Working data={data} />}
       figuresName="super returns"
     >
+      {gapNotes.map((n) => (
+        <p key={n.id} role="note" className="rounded-md border border-warning bg-warning/10 p-3 text-sm">
+          {n.message}
+        </p>
+      ))}
       {data.years.length > 0 && <SuperReturnsChart data={data} headline={headline} />}
       {plan.status !== "ok" && <p className="text-sm text-muted-foreground">{planStatusText(plan)}</p>}
       <p className="text-xs text-muted-foreground">
         Own return is the year&apos;s earnings over the opening balance plus half the money in less out, as if it
-        arrived evenly through the year. The plan figure is what the Likely Scenario assumes for the Account&apos;s mix
+        arrived evenly through the year. The Option-mix return is what the Account would have earned if each option it
+        held earned the fund&apos;s published return for it, weighted by year-end value: a reference, not a target. The
+        plan figure is what the Likely Scenario assumes for the Account&apos;s mix
         today, not what the plan assumed in each past year.
       </p>
     </ViewCard>
@@ -50,6 +63,7 @@ function Working({ data }: { data: SuperReturns }) {
   return (
     <div className="flex flex-col gap-6">
       {data.years.length > 0 && <OwnWorking data={data} />}
+      {data.years.length > 0 && <MixWorking data={data} />}
       <PlanWorking plan={data.plan_return} />
     </div>
   );
@@ -99,6 +113,58 @@ function OwnWorking({ data }: { data: SuperReturns }) {
           </TableBody>
         </Table>
       </div>
+    </section>
+  );
+}
+
+function MixWorking({ data }: { data: SuperReturns }) {
+  return (
+    <section aria-label="How each Option-mix return was worked out" className="flex flex-col gap-2">
+      <h3 className="text-sm font-semibold">How each Option-mix return was worked out</h3>
+      <p className="text-sm text-muted-foreground">
+        Option-mix return = the sum of each option&apos;s year-end value times its published return, over the sum of the
+        values. An option with no value is ignored. If an option with a value has no published return the figure is not
+        worked out: enter it on the statement. Nothing is guessed or averaged.
+      </p>
+      {data.years.map((y) => {
+        return (
+          <div key={y.statement_id} className="flex flex-col gap-2">
+            <h4 className="text-sm font-medium">
+              FY {yearName(y.financial_year)}: {optionMixText(y.option_mix_return)}
+            </h4>
+            {y.options.length > 0 && (
+              <div className="overflow-x-auto">
+                <Table aria-label={`Investment options for FY ${yearName(y.financial_year)}`}>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Option</TableHead>
+                      <TableHead className="text-right">Value</TableHead>
+                      <TableHead className="text-right">Share</TableHead>
+                      <TableHead className="text-right">Published return</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {y.options.map((o, i) => (
+                      <TableRow key={`${o.name}-${i}`}>
+                        <TableCell className="break-words">{o.name}</TableCell>
+                        <TableCell className="text-right">
+                          <Money amount={o.value} currency={y.currency} />
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {o.weight_ppm === null ? "—" : percentText(o.weight_ppm)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {o.published_return?.ppm == null ? "Not stated" : percentText(o.published_return.ppm)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </div>
+        );
+      })}
     </section>
   );
 }

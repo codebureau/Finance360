@@ -266,8 +266,9 @@ export interface paths {
         };
         /**
          * Get Super Returns
-         * @description A super Account's Own return for each financial year with a Super statement (newest first,
-         *     with the four inputs), and the Plan return: what the Likely Scenario assumes for its mix.
+         * @description A super Account's Own return and Option-mix return for each financial year with a Super
+         *     statement (newest first, with the inputs and the gap), and the Plan return: what the Likely
+         *     Scenario assumes for its mix.
          */
         get: operations["getSuperReturns"];
         put?: never;
@@ -7527,6 +7528,11 @@ export interface components {
              */
             name: string;
             /**
+             * Published Return
+             * @description The fund's stated 1-year return for this option as a signed percent, e.g. 8.5 or -3.25 (at most 4 decimal places); null/blank when not stated (not zero).
+             */
+            published_return?: string | null;
+            /**
              * Unit Price
              * @description At most 6 decimal places; not negative.
              */
@@ -7547,6 +7553,11 @@ export interface components {
         OptionLineOut: {
             /** Name */
             name: string;
+            /**
+             * Published Return
+             * @description A signed percent string, or null when not stated.
+             */
+            published_return: string | null;
             /** Unit Price */
             unit_price: string | null;
             /** Units */
@@ -7582,6 +7593,43 @@ export interface components {
             instrument_name: string;
             /** Option Name */
             option_name: string;
+        };
+        /** OptionMixLineOut */
+        OptionMixLineOut: {
+            /** Name */
+            name: string;
+            /** @description The fund's stated 1-year return; null when not stated (not zero). */
+            published_return: components["schemas"]["ReturnOut"] | null;
+            /**
+             * Value
+             * @description Stated year-end value, a decimal string in the currency.
+             */
+            value: string;
+            /**
+             * Weight Ppm
+             * @description Share of the option lines' value in ppm; null for a line with no value.
+             */
+            weight_ppm: number | null;
+        };
+        /** OptionMixReturnOut */
+        OptionMixReturnOut: {
+            /**
+             * Missing
+             * @description When incomplete: the valued options with no Published return.
+             */
+            missing: string[];
+            /** Percent */
+            percent: string | null;
+            /**
+             * Ppm
+             * @description Parts per million of 1; null if none.
+             */
+            ppm: number | null;
+            /**
+             * Reason
+             * @description Why there is no figure: a code, not prose. Null when there is one.
+             */
+            reason: ("no_options" | "no_option_value" | "incomplete") | null;
         };
         /** OwnConfirmOut */
         OwnConfirmOut: {
@@ -9002,6 +9050,28 @@ export interface components {
             reason: string;
             /** Reason Text */
             reason_text: string;
+        };
+        /** ReturnGapOut */
+        ReturnGapOut: {
+            /**
+             * Causes
+             * @description The usual causes of a flagged gap.
+             */
+            causes: string[];
+            /**
+             * Flagged
+             * @description True only when the gap is strictly beyond the tolerance.
+             */
+            flagged: boolean;
+            /** Percent */
+            percent: string | null;
+            /**
+             * Ppm
+             * @description Own return minus Option-mix return; null unless both.
+             */
+            ppm: number | null;
+            /** Tolerance Ppm */
+            tolerance_ppm: number;
         };
         /** ReturnOut */
         ReturnOut: {
@@ -12459,7 +12529,11 @@ export interface components {
              * @description The year the financial year ends in, e.g. 2026.
              */
             financial_year: number;
+            gap: components["schemas"]["ReturnGapOut"];
             inputs: components["schemas"]["OwnReturnInputsOut"];
+            option_mix_return: components["schemas"]["OptionMixReturnOut"];
+            /** Options */
+            options: components["schemas"]["OptionMixLineOut"][];
             own_return: components["schemas"]["ReturnOut"];
             /**
              * Period End

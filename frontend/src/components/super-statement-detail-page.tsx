@@ -222,6 +222,7 @@ function StatementView({ account, statement }: { account: Account; statement: Su
                   <TableHead className="hidden text-right sm:table-cell">Units</TableHead>
                   <TableHead className="hidden text-right sm:table-cell">Unit price</TableHead>
                   <TableHead className="text-right">Value ({statement.currency})</TableHead>
+                  <TableHead className="text-right">Published return</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -243,6 +244,9 @@ function StatementView({ account, statement }: { account: Account; statement: Su
                     </TableCell>
                     <TableCell className="text-right">
                       <Money amount={o.value} currency={statement.currency} />
+                    </TableCell>
+                    <TableCell className="text-right font-mono tabular-nums">
+                      {o.published_return === null ? "—" : `${o.published_return}%`}
                     </TableCell>
                   </TableRow>
                 ))}

@@ -134,7 +134,7 @@ test("the list shows each year's closing balance, its option count and the check
     [fund],
     [
       saved({
-        options: [{ name: "Growth", units: null, unit_price: null, value: "1120.00" }],
+        options: [{ name: "Growth", units: null, unit_price: null, value: "1120.00", published_return: null }],
         ticked_checks: ["roll"],
       }),
       saved({ id: 6, financial_year: 2024, closing: "800.00" }),
@@ -216,6 +216,7 @@ test("the optional breakdown, contributions received and option rows are sent wh
   fireEvent.change(form.getAllByLabelText(/^Option \d name/)[0], { target: { value: "Growth" } });
   fireEvent.change(form.getByLabelText("Option 1 units"), { target: { value: "100.5" } });
   fireEvent.change(form.getByLabelText("Option 1 value"), { target: { value: "700.00" } });
+  fireEvent.change(form.getByLabelText("Option 1 published return"), { target: { value: "-3.25" } });
   fireEvent.change(form.getAllByLabelText(/^Option \d name/)[1], { target: { value: "Mistake" } });
   fireEvent.click(form.getByRole("button", { name: "Remove option 2" }));
   expect(form.getAllByLabelText(/^Option \d name/)).toHaveLength(1);
@@ -229,7 +230,7 @@ test("the optional breakdown, contributions received and option rows are sent wh
     division_293_released: "0.00", // a stated zero stays a zero
     other_withdrawals: null,
     concessional_received: "150.00",
-    options: [{ name: "Growth", units: "100.5", unit_price: null, value: "700.00" }],
+    options: [{ name: "Growth", units: "100.5", unit_price: null, value: "700.00", published_return: "-3.25" }],
     ticked_checks: [],
   });
 });
@@ -279,7 +280,7 @@ test("clicking a row opens the statement read-only, with every figure and the ti
       saved({
         contributions_tax: "31.00",
         concessional_received: "150.00",
-        options: [{ name: "Growth", units: "100.000000", unit_price: "11.200000", value: "1120.00" }],
+        options: [{ name: "Growth", units: "100.000000", unit_price: "11.200000", value: "1120.00", published_return: "8.5" }],
         ticked_checks: ["roll"],
         checks: [
           { name: "roll", status: "warn", message: "The roll is out by 1.00." },

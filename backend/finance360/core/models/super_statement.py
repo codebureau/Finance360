@@ -16,7 +16,17 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, CheckConstraint, Date, ForeignKey, Index, String, Text, text
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    Date,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from finance360.core.columns import ScaledDecimal
@@ -106,6 +116,11 @@ class SuperStatementOption(Base):
         CheckConstraint("length(trim(name)) > 0", name="name_not_blank"),
         CheckConstraint("units IS NULL OR units >= 0", name="units_not_negative"),
         CheckConstraint("unit_price IS NULL OR unit_price >= 0", name="unit_price_not_negative"),
+        CheckConstraint(
+            "published_return_ppm IS NULL "
+            "OR (published_return_ppm > -1000000 AND published_return_ppm <= 1000000)",
+            name="published_return_range",
+        ),
         Index("ix_super_statement_option_statement_id", "statement_id", "position"),
     )
 
@@ -118,3 +133,6 @@ class SuperStatementOption(Base):
     unit_price: Mapped[Decimal | None] = mapped_column(ScaledDecimal(PRICE_SCALE))
     #: Stated value in the statement's currency; never recomputed from units x price.
     value_minor: Mapped[int] = mapped_column(BigInteger)
+    #: The fund's stated 1-year return for this option, in a ``Rate``'s ppm (ADR-0040).
+    #: ``NULL`` is "not stated", which is not zero.
+    published_return_ppm: Mapped[int | None] = mapped_column(Integer)

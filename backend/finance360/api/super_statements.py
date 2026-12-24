@@ -16,6 +16,7 @@ from finance360.api.household import ERRORS, ContextDep, MessageBody, SessionDep
 from finance360.api.notices import NoticeOut, notice_out
 from finance360.capabilities.notices import service as notices
 from finance360.capabilities.position import super_statements as service
+from finance360.core.exposure import percent_string
 from finance360.core.models.notice import Notice
 from finance360.core.models.super_statement import AMOUNTS, UNITS_SCALE, SuperStatement
 from finance360.core.money import Money, format_amount
@@ -29,6 +30,12 @@ _AMOUNT = "Decimal string in the Account's currency, e.g. 1234.56."
 _OPTIONAL = "Decimal string, or null/blank when the statement does not state it (not zero)."
 
 
+_PUBLISHED = (
+    "The fund's stated 1-year return for this option as a signed percent, e.g. 8.5 or -3.25 "
+    "(at most 4 decimal places); null/blank when not stated (not zero)."
+)
+
+
 class OptionLineIn(BaseModel):
     name: str = ""
     value: str = Field(default="", description=_AMOUNT)
@@ -36,6 +43,7 @@ class OptionLineIn(BaseModel):
     unit_price: str | None = Field(
         default=None, description="At most 6 decimal places; not negative."
     )
+    published_return: str | None = Field(default=None, description=_PUBLISHED)
 
 
 class SuperStatementIn(BaseModel):
@@ -72,6 +80,9 @@ class OptionLineOut(BaseModel):
     units: str | None
     unit_price: str | None
     value: str
+    published_return: str | None = Field(
+        description="A signed percent string, or null when not stated."
+    )
 
 
 class SuperStatementOut(BaseModel):
@@ -127,7 +138,8 @@ def _input(body: SuperStatementIn) -> service.SuperStatementInput:
         concessional_received=body.concessional_received,
         non_concessional_received=body.non_concessional_received,
         options=[
-            service.OptionLineInput(o.name, o.value, o.units, o.unit_price) for o in body.options
+            service.OptionLineInput(o.name, o.value, o.units, o.unit_price, o.published_return)
+            for o in body.options
         ],
         ticked_checks=body.ticked_checks,
     )
@@ -164,6 +176,9 @@ def _out(statement: SuperStatement, notice: Notice | None = None) -> SuperStatem
                 if o.unit_price is None
                 else format(o.unit_price, f".{PRICE_SCALE}f"),
                 value=format_amount(Money(o.value_minor, statement.currency)),
+                published_return=None
+                if o.published_return_ppm is None
+                else percent_string(o.published_return_ppm),
             )
             for o in statement.options
         ],

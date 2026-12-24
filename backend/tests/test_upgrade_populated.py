@@ -82,6 +82,17 @@ def _without_effort_level(path: Path) -> None:
     path.write_text(json.dumps(data), encoding="utf-8")
 
 
+def _without_published_returns(path: Path) -> None:
+    """The fixture as it stood before 0045 (no Published return on an option line): the column does
+    not exist yet when 0027's seeder writes the Super statements, and an option line is append-only,
+    so a database upgraded from before holds NULL there (not stated)."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    for statement in data.get("super_statements", []):
+        for option in statement.get("options", []):
+            option.pop("published_return", None)
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
 def _seed_baseline(session: Session, data_dir: Path) -> None:
     seed_catalogue(session)
     bootstrap(session, data_dir)
@@ -881,6 +892,9 @@ def _schema_as_it_stood(engine: Engine) -> Iterator[None]:
             return statement, parameters
         groups = re.findall(r"\(([^()]*)\)", values)
         assert all(g.split(", ").count("?") == len(cols) for g in groups), statement
+        # SQLAlchemy's "insertmanyvalues" (a multi-row INSERT .. RETURNING, e.g. a statement's
+        # option lines) reports ``many`` but hands over one flat parameter tuple for the batch.
+        many = many and bool(parameters) and isinstance(parameters[0], (tuple, list))
 
         def trim(row: tuple[Any, ...]) -> tuple[Any, ...]:
             # NULL, or the column's migration default where the service now states it (``sg_base``
@@ -1161,11 +1175,30 @@ def head_as_of_0027(data_dir: Path) -> Snapshot:
     return Snapshot(tables, head.triggers, head.indexes)
 
 
+def head_as_of_0044(data_dir: Path) -> Snapshot:
+    """The head snapshot as 0044 held it, for the downgrade tests that pass back through 0045:
+    ``super_statement_option`` has no ``published_return_ppm`` (its last column) and no trigger for
+    it."""
+    head = snapshot(data_dir)
+    option = head.tables["super_statement_option"]
+    assert option.columns[-1][0] == "published_return_ppm"
+    tables = dict(head.tables)
+    tables["super_statement_option"] = Table(
+        option.columns[:-1], tuple(r[:-1] for r in option.rows)
+    )
+    triggers = {
+        k: v
+        for k, v in head.triggers.items()
+        if k != "super_statement_option_published_return_ppm_integer"
+    }
+    return Snapshot(tables, triggers, head.indexes)
+
+
 def head_as_of_0043(data_dir: Path) -> Snapshot:
     """The head snapshot as 0043 held it, for the downgrade tests that pass back through 0044: no
     ``obligation`` or ``obligation_lease`` table, and ``income_stream`` has no ``sg_base`` (its
     last column)."""
-    head = snapshot(data_dir)
+    head = head_as_of_0044(data_dir)
     tables = {
         name: t for name, t in head.tables.items() if name not in ("obligation", "obligation_lease")
     }
@@ -1219,6 +1252,7 @@ def upgrade_populated(data_dir: Path, scripts: Path = MIGRATIONS_DIR) -> tuple[S
     data_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy(FIXTURE, data_dir / "household.json")
     _without_effort_level(data_dir / "household.json")
+    _without_published_returns(data_dir / "household.json")
     config = alembic_config(data_dir, scripts)
     command.upgrade(config, BASELINE)
     _seed(data_dir, BASELINE)
@@ -1310,7 +1344,7 @@ def test_upgrading_a_populated_database_changes_no_existing_row(tmp_path: Path) 
     assert len(final.tables["tax_estimate"].rows) == 1
     assert len(final.tables["document_profile"].rows) == 1, "the profile step's seeder ran"
     assert len(final.tables["super_statement"].rows) == 5, "the Super statement step's seeder ran"
-    assert len(final.tables["super_statement_option"].rows) == 5
+    assert len(final.tables["super_statement_option"].rows) == 8
     valuation_columns = [c[0] for c in final.tables["valuation"].columns]
     statement_columns = [c[0] for c in final.tables["super_statement"].columns]
     valuations_by_id = {r[0]: r for r in final.tables["valuation"].rows}
@@ -2514,6 +2548,7 @@ def test_downgrading_0042_drops_the_target_and_the_threshold_and_keeps_every_oth
     finally:
         conn.close()
     before = snapshot(tmp_path)
+    triggers_before = head_as_of_0044(tmp_path).triggers  # 0045's trigger goes with its column
     assert len(before.tables["target_allocation"].rows) == 7
     config = alembic_config(tmp_path, MIGRATIONS_DIR)
     command.downgrade(config, "0041")
@@ -2523,7 +2558,7 @@ def test_downgrading_0042_drops_the_target_and_the_threshold_and_keeps_every_oth
     for name, table in after.tables.items():
         width = len(table.columns)
         assert table.rows == tuple(r[:width] for r in before.tables[name].rows), name
-    assert after.triggers == before.triggers
+    assert after.triggers == triggers_before
     command.upgrade(config, "head")
     command.check(config)
     again = snapshot(tmp_path)
@@ -2700,3 +2735,64 @@ def test_the_database_refuses_a_lease_that_breaks_its_own_rules(tmp_path: Path) 
         lease(oid)  # the valid one goes in
     finally:
         conn.close()
+
+
+# --- 0045: super_statement_option.published_return_ppm ----------------------------------------
+
+
+def test_upgrading_to_0045_adds_a_null_column_and_keeps_the_append_only_triggers(
+    tmp_path: Path,
+) -> None:
+    """The column is added in place (not a table rebuild, which would drop the table's triggers):
+    every existing option line keeps its values and holds NULL (not stated, which is not zero), the
+    update and delete guards still fire, and the CHECK and integer guard refuse a bad figure."""
+    _baseline, final = upgrade_populated(tmp_path)
+    options = final.tables["super_statement_option"]
+    names = [str(c[0]) for c in options.columns]
+    assert names[-1] == "published_return_ppm" and len(options.rows) == 8
+    assert {r[-1] for r in options.rows} == {None}
+    for trigger in (
+        "super_statement_option_no_update",
+        "super_statement_option_no_delete",
+        "super_statement_option_value_minor_integer",
+        "super_statement_option_published_return_ppm_integer",
+    ):
+        assert trigger in final.triggers, trigger
+    conn = sqlite3.connect(db_path(tmp_path))
+    try:
+        statement = conn.execute("SELECT statement_id FROM super_statement_option").fetchone()[0]
+
+        def insert(position: int, published: object) -> None:
+            conn.execute(
+                "INSERT INTO super_statement_option "
+                "(statement_id, position, name, value_minor, published_return_ppm) "
+                "VALUES (?, ?, 'Sample', 100, ?)",
+                (statement, position, published),
+            )
+
+        with pytest.raises(sqlite3.IntegrityError, match="published_return_range"):
+            insert(90, -1_000_000)
+        with pytest.raises(sqlite3.IntegrityError, match="published_return_range"):
+            insert(91, 1_000_001)
+        with pytest.raises(sqlite3.IntegrityError, match="must be an integer"):
+            insert(92, "8.5")
+        for position, ok in ((93, -999_999), (94, 1_000_000), (95, None), (96, 0)):
+            insert(position, ok)
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            conn.execute("UPDATE super_statement_option SET published_return_ppm = 5")
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            conn.execute("DELETE FROM super_statement_option")
+    finally:
+        conn.close()
+
+
+def test_downgrading_0045_drops_only_the_published_return_column(tmp_path: Path) -> None:
+    upgrade_populated(tmp_path)
+    before = head_as_of_0044(tmp_path)
+    config = alembic_config(tmp_path, MIGRATIONS_DIR)
+    command.downgrade(config, "0044")
+    after = snapshot(tmp_path)
+    assert after.tables == before.tables
+    assert after.triggers == before.triggers
+    command.upgrade(config, "head")
+    command.check(config)

@@ -179,6 +179,7 @@ const COLUMN_NAMES: Record<string, string> = {
   units: "Units",
   unit_price: "Unit price",
   value: "Value",
+  published_return: "Published return",
   label: "Label",
   weight: "Weight",
 };

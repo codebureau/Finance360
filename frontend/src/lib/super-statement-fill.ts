@@ -6,7 +6,14 @@ const TARGET = "position.super_statement";
 const ROLL_KEYS: string[] = ROLL_FIELDS.map((f) => f.key);
 
 /** One Investment option as the form holds it: text, so nothing is rounded on the way. */
-export type OptionDraft = { name: string; units: string; unit_price: string; value: string };
+/** `published_return` is a signed percent (e.g. "-3.25"), or blank when not stated. */
+export type OptionDraft = {
+  name: string;
+  units: string;
+  unit_price: string;
+  value: string;
+  published_return: string;
+};
 
 /** The form's own checks (ADR-0025 section 3), which a Reading's checks agree with. */
 export type CheckName = "roll" | "outflows" | "options";
@@ -85,6 +92,7 @@ export function fillOf(reading: Reading): SuperFill {
         units: text("units"),
         unit_price: text("unit_price"),
         value: text("value"),
+        published_return: text("published_return"),
       });
       optionPages.push(row.page);
     });
@@ -146,6 +154,6 @@ export function headlineOf(fill: SuperFill): string {
 }
 
 /** Every Investment option's cells read, with the PDF's page, for the figures behind the summary. */
-export function optionsText(fill: SuperFill): { name: string; units: string; unit_price: string; value: string; page: number }[] {
+export function optionsText(fill: SuperFill): (OptionDraft & { page: number })[] {
   return fill.options.map((o, i) => ({ ...o, page: fill.optionPages[i] ?? 0 }));
 }

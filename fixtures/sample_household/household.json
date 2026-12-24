@@ -362,7 +362,12 @@
       "contributions_in": "16200.00",
       "investment_returns": "14500.00",
       "withdrawals": "3050.00",
-      "closing": "189979.16"
+      "closing": "189979.16",
+      "options": [
+        {"name": "Growth", "value": "62000.00", "published_return": "7.4"},
+        {"name": "Balanced", "value": "85000.00", "published_return": "5.8"},
+        {"name": "High Growth", "value": "42979.16", "published_return": "8.2"}
+      ]
     },
     {
       "account": "Sample Super Fund",
@@ -381,9 +386,9 @@
       "concessional_received": "14400.00",
       "non_concessional_received": "3000.00",
       "options": [
-        { "name": "Growth", "units": "20000.000000", "unit_price": "3.412500", "value": "68250.00" },
-        { "name": "Balanced", "units": "40000.000000", "unit_price": "2.250000", "value": "90000.00" },
-        { "name": "High Growth", "units": "10000.001900", "unit_price": "5.325000", "value": "53250.01" }
+        { "name": "Growth", "units": "20000.000000", "unit_price": "3.412500", "value": "68250.00", "published_return": "4.1" },
+        { "name": "Balanced", "units": "40000.000000", "unit_price": "2.250000", "value": "90000.00", "published_return": "3.6" },
+        { "name": "High Growth", "units": "10000.001900", "unit_price": "5.325000", "value": "53250.01", "published_return": "4.6" }
       ]
     },
     {
