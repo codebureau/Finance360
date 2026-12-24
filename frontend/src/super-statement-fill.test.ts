@@ -35,10 +35,10 @@ describe("the synthetic statement fills the form exactly", () => {
       non_concessional_received: "6000.00",
     });
     expect(fill.options).toEqual([
-      { name: "Sample Growth Option", units: "12500.250000", unit_price: "2.480000", value: "31000.62" },
-      { name: "Sample Balanced Option", units: "20000.000000", unit_price: "1.750000", value: "35000.00" },
-      { name: "Sample High Growth Option", units: "8000.500000", unit_price: "3.200000", value: "25601.60" },
-      { name: "Sample Conservative Option", units: "10000.000000", unit_price: "2.569778", value: "25697.78" },
+      { name: "Sample Growth Option", units: "12500.250000", unit_price: "2.480000", value: "31000.62", published_return: "" },
+      { name: "Sample Balanced Option", units: "20000.000000", unit_price: "1.750000", value: "35000.00", published_return: "" },
+      { name: "Sample High Growth Option", units: "8000.500000", unit_price: "3.200000", value: "25601.60", published_return: "" },
+      { name: "Sample Conservative Option", units: "10000.000000", unit_price: "2.569778", value: "25697.78", published_return: "" },
     ]);
     expect(fill.optionPages).toEqual([1, 1, 1, 1]);
     expect(fill.failed).toEqual([]);
@@ -84,6 +84,7 @@ describe("a Reading with gaps is never guessed at", () => {
       units: "20000.000000",
       unit_price: "",
       value: "35000.00",
+      published_return: "",
     });
     expect(fill.cellsLeft).toEqual([{ row: 2, column: "unit_price" }]);
     expect(leftToType(fill)).toContain("Option 2: unit price");
@@ -125,5 +126,18 @@ describe("a Reading's checks are named as the form names them", () => {
     const fill = fillOf(reading);
     expect(fill.failed).toEqual(["outflows", "options"]);
     expect(fill.skipped).toEqual(["roll"]);
+  });
+});
+
+describe("a published return in the Reading fills the option row, signed and exact", () => {
+  test("a negative return is kept as read and a cell not read is left blank and named", () => {
+    const reading = clone();
+    const [first, second] = reading.tables[0].rows;
+    first.cells.push({ key: "published_return", found: true, kind: "percent", text: "-3.25%", value: "-3.25", reason: null });
+    second.cells.push({ key: "published_return", found: false, kind: null, text: "n/a", value: null, reason: "not_a_percent" });
+    const fill = fillOf(reading);
+    expect(fill.options.map((o) => o.published_return)).toEqual(["-3.25", "", "", ""]);
+    expect(fill.cellsLeft).toEqual([{ row: 2, column: "published_return" }]);
+    expect(leftToType(fill)).toContain("Option 2: published return");
   });
 });

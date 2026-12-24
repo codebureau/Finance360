@@ -36,6 +36,9 @@ function OptionLine({ fill, index }: { fill: SuperFill; index: number }) {
         {o.unit_price && `$${o.unit_price}`}
       </span>
       {o.value && <Money amount={o.value} />}
+      {o.published_return && (
+        <span className="text-muted-foreground">published return {o.published_return}%</span>
+      )}
       <span className="text-xs text-muted-foreground">page {fill.optionPages[index]}</span>
     </li>
   );

@@ -74,6 +74,8 @@ ROW_GROUPS = (
             Column("units", "decimal", False, UNITS_SCALE),
             Column("unit_price", "decimal", False, PRICE_SCALE),
             Column("value", "money", True),
+            # The fund's stated 1-year return for the option; can be negative (ADR-0040).
+            Column("published_return", "signed_percent", False),
         ),
         # The lines add up to the closing balance, a cent allowed on each line (funds round).
         (Check("sum_to_field", "value", OPTION_TOLERANCE_MINOR, "minor", True, "closing"),),

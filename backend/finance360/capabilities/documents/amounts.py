@@ -42,6 +42,7 @@ def parse_money(text: str) -> Money | None:
 
 _DECIMAL = re.compile(r"^\$?\s*(?P<whole>\d{1,3}(?:,\d{3})+|\d+)(?:\.(?P<frac>\d+))?$")
 _PERCENT = re.compile(r"^(?P<whole>\d+)(?:\.(?P<frac>\d+))?\s*%?$")
+_SIGNED_PERCENT = re.compile(r"^(?P<neg>-)?\s*(?P<whole>\d+)(?:\.(?P<frac>\d+))?\s*%?$")
 #: The most decimal places a printed percent may have: parts per million is its resolution.
 PERCENT_PLACES = 4
 #: A percent is a count of parts per million (``core.rate``): 100% is this many.
@@ -84,6 +85,23 @@ def parse_percent(text: str) -> int | str:
     return ppm if ppm <= MAX_PERCENT_PPM else r.OUT_OF_RANGE
 
 
+def parse_signed_percent(text: str) -> int | str:
+    """Exact parts per million from ``-3.25``, ``-3.25%`` or ``8.5``: as ``parse_percent`` but a
+    leading minus is allowed (a published return can be negative), with the same four decimal
+    places. The reason codes are ``not_a_percent``, ``too_precise`` and ``out_of_range`` (a
+    figure at or below -100% or above 100%: the range of a ``Rate``)."""
+    match = _SIGNED_PERCENT.match(text.translate(_DASHES).strip())
+    if match is None:
+        return r.NOT_A_PERCENT
+    frac = match["frac"] or ""
+    if len(frac) > PERCENT_PLACES:
+        return r.TOO_PRECISE
+    ppm = int(match["whole"]) * PPM_PER_PERCENT + int(frac.ljust(PERCENT_PLACES, "0"))
+    if match["neg"]:
+        ppm = -ppm
+    return ppm if -MAX_PERCENT_PPM < ppm <= MAX_PERCENT_PPM else r.OUT_OF_RANGE
+
+
 def has_figure(text: str, kind: str) -> bool:
     """True when a cell's text holds a figure of the column's type: it parses, or it is a figure the
     target would refuse (negative, too precise, above 100%), which is still worth naming. A word
@@ -96,4 +114,7 @@ def has_figure(text: str, kind: str) -> bool:
     if kind == "percent":
         parsed = parse_percent(text)
         return not isinstance(parsed, str) or parsed in (r.NEGATIVE, r.TOO_PRECISE, r.OUT_OF_RANGE)
+    if kind == "signed_percent":
+        parsed = parse_signed_percent(text)
+        return not isinstance(parsed, str) or parsed in (r.TOO_PRECISE, r.OUT_OF_RANGE)
     return False

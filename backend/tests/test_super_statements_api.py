@@ -78,7 +78,13 @@ def test_add_list_correct_and_remove_keep_the_valuation_in_step(client: TestClie
         insurance_premiums="0.00",
         concessional_received="150.00",
         options=[
-            {"name": "Growth", "value": "700.00", "units": "100.5", "unit_price": "6.965174"},
+            {
+                "name": "Growth",
+                "value": "700.00",
+                "units": "100.5",
+                "unit_price": "6.965174",
+                "published_return": "-3.25",
+            },
             {"name": "Balanced", "value": "520.01"},
         ],
     )
@@ -94,7 +100,9 @@ def test_add_list_correct_and_remove_keep_the_valuation_in_step(client: TestClie
         "units": "100.500000",
         "unit_price": "6.965174",
         "value": "700.00",
+        "published_return": "-3.25",
     }
+    assert statement["options"][1]["published_return"] is None  # not stated, not zero
     assert statement["options"][1]["units"] is None
     assert [c["status"] for c in statement["checks"]] == ["ok", "ok", "ok"]
     assert statement["ticked_checks"] == []
@@ -236,10 +244,16 @@ def test_the_sample_household_has_a_rich_and_a_roll_only_statement_that_agree(
 ) -> None:
     accounts = {a["name"]: a["id"] for a in sample.get("/api/accounts").json()}
     rich = sample.get(f"/api/accounts/{accounts['Sample Super Fund']}/super-statements").json()
-    # Two years, newest first: the latest has the options, the year before is a balance roll only
-    # (so the super returns card has two years to show, ADR-0040).
+    # Two years, newest first, each with Investment options carrying Published returns (so the
+    # super returns card has two years to show, ADR-0040): the earlier adds up to its closing.
     assert [r["financial_year"] for r in rich] == [2026, 2025]
-    assert rich[1]["options"] == [] and rich[1]["closing"] == rich[0]["opening"]
+    assert rich[1]["closing"] == rich[0]["opening"]
+    assert [(o["name"], o["value"], o["published_return"]) for o in rich[1]["options"]] == [
+        ("Growth", "62000.00", "7.4"),
+        ("Balanced", "85000.00", "5.8"),
+        ("High Growth", "42979.16", "8.2"),
+    ]
+    assert [c["status"] for c in rich[1]["checks"]] == ["ok", "not_applicable", "ok"]
     rich = rich[:1]
     assert [o["name"] for o in rich[0]["options"]] == ["Growth", "Balanced", "High Growth"]
     assert [c["status"] for c in rich[0]["checks"]] == ["ok", "ok", "ok"]

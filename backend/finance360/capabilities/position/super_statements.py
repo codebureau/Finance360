@@ -46,6 +46,7 @@ from finance360.core.models.super_statement import (
 from finance360.core.models.valuation import Valuation
 from finance360.core.money import INT64_MAX, Money, MoneyError, format_amount, parse_amount
 from finance360.core.price import PRICE_SCALE
+from finance360.core.rate import Rate, RateError
 from finance360.core.rulepack import fy_label, fy_of
 
 SUPER_ACCOUNT_TYPE = "super_fund_account"
@@ -80,6 +81,9 @@ class OptionLineInput:
     #: A plain decimal string (at most 6 decimal places), or ``None`` when not stated.
     units: str | None = None
     unit_price: str | None = None
+    #: The fund's stated 1-year return for this option as a signed percent, e.g. ``-3.25``
+    #: (at most 4 decimal places), or ``None`` when not stated (which is not zero). ADR-0040.
+    published_return: str | None = None
 
 
 @dataclass(frozen=True)
@@ -234,6 +238,7 @@ class _OptionChecked:
     units: Decimal | None
     unit_price: Decimal | None
     value: int
+    published_return_ppm: int | None = None
 
 
 @dataclass(frozen=True)
@@ -272,6 +277,22 @@ def _parse_scaled(text: str, scale: int) -> Decimal | str:
     if value.scaleb(scale) > INT64_MAX:
         return "That is too large."
     return value
+
+
+def parse_published_return(text: str | None) -> int | None | str:
+    """A Published return as parts per million, ``None`` when blank, or an error message. Exact:
+    a signed percent with at most 4 decimal places, never rounded."""
+    if text is None or not text.strip():
+        return None
+    clean = text.strip().replace(",", "").removesuffix("%").strip()
+    try:
+        return Rate.from_percent(clean).ppm
+    except RateError as error:
+        if "decimal places" in str(error):
+            return "At most 4 decimal places."
+        if "above -100%" in str(error):
+            return "Enter a return above -100% and at most 100%."
+        return "Enter a percent, e.g. 8.5 or -3.25."
 
 
 def _account(session: Session, account_id: int) -> Account:
@@ -368,7 +389,11 @@ def _parse_options(
                 scaled.append(None)
             else:
                 scaled.append(parsed)
-        lines.append(_OptionChecked(name, scaled[0], scaled[1], value))
+        published = parse_published_return(line.published_return)
+        if isinstance(published, str):
+            errors.append(FieldError(f"{prefix}.published_return", published))
+            published = None
+        lines.append(_OptionChecked(name, scaled[0], scaled[1], value, published))
     return lines
 
 
@@ -473,6 +498,16 @@ def ticked_checks(statement: SuperStatement) -> list[str]:
 
 
 @dataclass(frozen=True)
+class OptionYear:
+    """One Investment option line as stated: its year-end value and Published return."""
+
+    name: str
+    value: Money
+    #: ``None`` means the statement did not state it (not zero).
+    published_return: Rate | None
+
+
+@dataclass(frozen=True)
 class SuperYear:
     """One Account's financial year as the fund stated it: what tax and returns read (ADR-0025)."""
 
@@ -496,6 +531,8 @@ class SuperYear:
     insurance_premiums: Money | None
     concessional_received: Money | None
     non_concessional_received: Money | None
+    #: The Investment option lines in statement order (ADR-0040 reads their Published returns).
+    options: tuple[OptionYear, ...] = ()
 
 
 def list_super_years(
@@ -536,6 +573,14 @@ def list_super_years(
                 insurance_premiums=s.amount("insurance_premiums"),
                 concessional_received=s.amount("concessional_received"),
                 non_concessional_received=s.amount("non_concessional_received"),
+                options=tuple(
+                    OptionYear(
+                        o.name,
+                        Money(o.value_minor, s.currency),
+                        None if o.published_return_ppm is None else Rate(o.published_return_ppm),
+                    )
+                    for o in s.options
+                ),
             )
         )
     return years
@@ -562,6 +607,7 @@ def _snapshot(statement: SuperStatement) -> dict[str, Any]:
                 "units": None if o.units is None else str(o.units),
                 "unit_price": None if o.unit_price is None else str(o.unit_price),
                 "value": {"minor": o.value_minor, "ccy": statement.currency},
+                "published_return_ppm": o.published_return_ppm,
             }
             for o in statement.options
         ],
@@ -645,6 +691,7 @@ def _insert(
             units=o.units,
             unit_price=o.unit_price,
             value_minor=o.value,
+            published_return_ppm=o.published_return_ppm,
         )
         for i, o in enumerate(checked.options)
     ]
@@ -689,8 +736,14 @@ def _same(old: SuperStatement, checked: _Checked) -> bool:
         and old.period_end == checked.period_end
         and all(getattr(old, f"{n}_minor") == checked.amounts[n] for n in AMOUNTS)
         and ticked_checks(old) == checked.ticked
-        and [(o.name, o.units, o.unit_price, o.value_minor) for o in old.options]
-        == [(o.name, o.units, o.unit_price, o.value) for o in checked.options]
+        and [
+            (o.name, o.units, o.unit_price, o.value_minor, o.published_return_ppm)
+            for o in old.options
+        ]
+        == [
+            (o.name, o.units, o.unit_price, o.value, o.published_return_ppm)
+            for o in checked.options
+        ]
     )
 
 
@@ -820,6 +873,7 @@ __all__ = [
     "OPTIONAL_AMOUNTS",
     "CheckResult",
     "OptionLineInput",
+    "OptionYear",
     "SuperStatementInput",
     "SuperYear",
     "check_super_statement",
@@ -830,6 +884,7 @@ __all__ = [
     "list_super_statements",
     "list_super_years",
     "load_fixture_super_statements",
+    "parse_published_return",
     "outflow_parts_total",
     "remove_super_statement",
     "require_super_account",

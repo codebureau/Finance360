@@ -117,6 +117,12 @@ class YearReturn:
     period_end: date
     inputs: own.OwnReturnInputs
     own_return: own.OwnReturn
+    #: The statement's option lines, the Option-mix return from them, and the gap (ADR-0040).
+    options: tuple[own.OptionLine, ...] = ()
+    option_mix: own.OptionMixReturn = own.OptionMixReturn(None, own.NO_OPTIONS)
+    #: Own minus Option-mix in ppm, or ``None`` unless both exist.
+    gap_ppm: int | None = None
+    gap_flagged: bool = False
 
 
 @dataclass(frozen=True)
@@ -246,6 +252,10 @@ def account_super_returns(session: Session, account_id: int) -> SuperReturns:
         inputs = own.OwnReturnInputs(
             y.opening, y.contributions_in, y.withdrawals, y.investment_returns
         )
+        worked = own.own_return(inputs)
+        lines = tuple(own.OptionLine(o.name, o.value, o.published_return) for o in y.options)
+        mix = own.option_mix_return(lines)
+        gap = own.return_gap(worked.rate, mix.rate)
         years.append(
             YearReturn(
                 y.financial_year,
@@ -253,7 +263,11 @@ def account_super_returns(session: Session, account_id: int) -> SuperReturns:
                 y.period_start,
                 y.period_end,
                 inputs,
-                own.own_return(inputs),
+                worked,
+                lines,
+                mix,
+                gap,
+                own.gap_flagged(gap),
             )
         )
     if not statements:

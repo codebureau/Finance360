@@ -8,6 +8,7 @@ export type SuperReturns = components["schemas"]["SuperReturnsOut"];
 export type YearReturn = components["schemas"]["YearReturnOut"];
 export type PlanReturn = components["schemas"]["PlanReturnOut"];
 export type ReturnFigure = components["schemas"]["ReturnOut"];
+export type OptionMixReturn = components["schemas"]["OptionMixReturnOut"];
 
 const client = createClient<paths>({
   baseUrl: window.location.origin,
@@ -57,6 +58,36 @@ export function planStatusText(plan: PlanReturn): string {
     default:
       return "";
   }
+}
+
+/** The Option-mix return as text, or the reason there is none (the API sends codes). */
+export function optionMixText(mix: OptionMixReturn): string {
+  if (mix.ppm !== null) return percentText(mix.ppm);
+  switch (mix.reason) {
+    case "no_options":
+      return "No option mix on this statement";
+    case "no_option_value":
+      return "Not calculated: no option value";
+    case "incomplete":
+      return `Incomplete: enter the published return for ${mix.missing.join(", ")}`;
+    default:
+      return "Not calculated";
+  }
+}
+
+/** A gap in ppm as percentage points to two places, unsigned (display only). */
+export const pointsText = (ppm: number) => `${percentText(Math.abs(ppm)).replace("%", "")} percentage points`;
+
+/** The message for a flagged gap, naming the usual causes (the API sends the list); else `null`. */
+export function gapMessage(y: YearReturn): string | null {
+  const { gap, own_return: own, option_mix_return: mix } = y;
+  if (!gap.flagged || gap.ppm === null || own.ppm === null || mix.ppm === null) return null;
+  const side = gap.ppm > 0 ? "above" : "below";
+  return (
+    `In ${yearName(y.financial_year)} the Own return (${percentText(own.ppm)}) is ${pointsText(gap.ppm)} ${side} ` +
+    `the Option-mix return (${percentText(mix.ppm)}). Usual causes: ${gap.causes.join("; ")}. ` +
+    "The fund's published return is net of its own fees and tax, and the simple method is not date-weighted."
+  );
 }
 
 export const yearName = (year: number) => financialYearLabel(year);

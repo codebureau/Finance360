@@ -12,7 +12,12 @@ import re
 from datetime import date
 
 from finance360.capabilities.documents import reading as r
-from finance360.capabilities.documents.amounts import parse_decimal, parse_money, parse_percent
+from finance360.capabilities.documents.amounts import (
+    parse_decimal,
+    parse_money,
+    parse_percent,
+    parse_signed_percent,
+)
 from finance360.capabilities.documents.matcher import Hit, Matches, Miss, RawRow, TableHit
 from finance360.capabilities.documents.profile import (
     ColumnSpec,
@@ -252,8 +257,8 @@ def _cell(
         if isinstance(decimal, str):
             return missing(decimal)
         return r.Cell(column.key, True, raw_text, decimal, None, box)
-    if column.type == "percent":
-        ppm = parse_percent(raw_text)
+    if column.type in ("percent", "signed_percent"):
+        ppm = (parse_signed_percent if column.type == "signed_percent" else parse_percent)(raw_text)
         if isinstance(ppm, str):
             return missing(ppm)
         return r.Cell(column.key, True, raw_text, ppm, None, box)

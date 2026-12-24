@@ -8,7 +8,7 @@ import { useChartTheme } from "@/lib/use-chart-theme";
 // ECharts is a large dependency, so it loads on demand.
 const EChart = lazy(() => import("@/components/echart"));
 
-/** Own return (a circle) and Plan return (a diamond and a dashed line) per financial year (ADR-0040). */
+/** Own return (a circle), Option-mix return (a triangle) and Plan return (a diamond and a dashed line) per financial year (ADR-0040). */
 export function SuperReturnsChart({
   data,
   headline,

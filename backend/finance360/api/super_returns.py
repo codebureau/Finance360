@@ -19,8 +19,9 @@ from finance360.api.household import ERRORS, SessionDep
 from finance360.capabilities.position import super_returns as own
 from finance360.capabilities.projection import returns as asset_returns
 from finance360.capabilities.projection import super_returns as service
-from finance360.core.money import Money, format_amount
-from finance360.core.rate import Rate
+from finance360.core.exposure import percent_string
+from finance360.core.money import Money, format_amount, round_div
+from finance360.core.rate import PPM, Rate
 
 router = APIRouter(prefix="/api", tags=["super-returns"])
 
@@ -40,6 +41,36 @@ class OwnReturnInputsOut(BaseModel):
     investment_returns: str
 
 
+class OptionMixReturnOut(BaseModel):
+    ppm: int | None = Field(description="Parts per million of 1; null if none.")
+    percent: str | None
+    reason: Literal["no_options", "no_option_value", "incomplete"] | None = Field(
+        description="Why there is no figure: a code, not prose. Null when there is one."
+    )
+    missing: list[str] = Field(
+        description="When incomplete: the valued options with no Published return."
+    )
+
+
+class OptionMixLineOut(BaseModel):
+    name: str
+    value: str = Field(description="Stated year-end value, a decimal string in the currency.")
+    published_return: ReturnOut | None = Field(
+        description="The fund's stated 1-year return; null when not stated (not zero)."
+    )
+    weight_ppm: int | None = Field(
+        description="Share of the option lines' value in ppm; null for a line with no value."
+    )
+
+
+class ReturnGapOut(BaseModel):
+    ppm: int | None = Field(description="Own return minus Option-mix return; null unless both.")
+    percent: str | None
+    flagged: bool = Field(description="True only when the gap is strictly beyond the tolerance.")
+    tolerance_ppm: int
+    causes: list[str] = Field(description="The usual causes of a flagged gap.")
+
+
 class YearReturnOut(BaseModel):
     financial_year: int = Field(description="The year the financial year ends in, e.g. 2026.")
     statement_id: int = Field(description="The Super statement the four inputs came from.")
@@ -48,6 +79,9 @@ class YearReturnOut(BaseModel):
     currency: str
     inputs: OwnReturnInputsOut
     own_return: ReturnOut
+    option_mix_return: OptionMixReturnOut
+    options: list[OptionMixLineOut]
+    gap: ReturnGapOut
 
 
 class ClassUsedOut(BaseModel):
@@ -109,6 +143,32 @@ def _rate(rate: Rate | None, reason: own.OwnReturnReason | None = None) -> Retur
     )
 
 
+def _mix_out(mix: own.OptionMixReturn) -> OptionMixReturnOut:
+    return OptionMixReturnOut(
+        ppm=None if mix.rate is None else mix.rate.ppm,
+        percent=None if mix.rate is None else mix.rate.to_percent(),
+        reason=mix.reason,
+        missing=list(mix.missing),
+    )
+
+
+def _options_out(lines: tuple[own.OptionLine, ...]) -> list[OptionMixLineOut]:
+    total = sum(line.value.amount_minor for line in lines)
+    return [
+        OptionMixLineOut(
+            name=line.name,
+            value=_money(line.value),
+            published_return=None
+            if line.published_return is None
+            else _rate(line.published_return),
+            weight_ppm=None
+            if line.value.amount_minor == 0 or total <= 0
+            else round_div(line.value.amount_minor * PPM, total),
+        )
+        for line in lines
+    ]
+
+
 def _money(money: Money) -> str:
     return format_amount(money)
 
@@ -167,8 +227,9 @@ def _plan_out(plan: service.PlanReturn) -> PlanReturnOut:
     responses=ERRORS,  # type: ignore[arg-type]
 )
 def get_super_returns(account_id: int, session: SessionDep) -> SuperReturnsOut:
-    """A super Account's Own return for each financial year with a Super statement (newest first,
-    with the four inputs), and the Plan return: what the Likely Scenario assumes for its mix."""
+    """A super Account's Own return and Option-mix return for each financial year with a Super
+    statement (newest first, with the inputs and the gap), and the Plan return: what the Likely
+    Scenario assumes for its mix."""
     result = service.account_super_returns(session, account_id)
     return SuperReturnsOut(
         account_id=result.account_id,
@@ -187,6 +248,15 @@ def get_super_returns(account_id: int, session: SessionDep) -> SuperReturnsOut:
                     investment_returns=_money(y.inputs.investment_returns),
                 ),
                 own_return=_rate(y.own_return.rate, y.own_return.reason),
+                option_mix_return=_mix_out(y.option_mix),
+                options=_options_out(y.options),
+                gap=ReturnGapOut(
+                    ppm=y.gap_ppm,
+                    percent=None if y.gap_ppm is None else percent_string(y.gap_ppm),
+                    flagged=y.gap_flagged,
+                    tolerance_ppm=own.RETURN_GAP_TOLERANCE.ppm,
+                    causes=list(own.GAP_CAUSES),
+                ),
             )
             for y in result.years
         ],

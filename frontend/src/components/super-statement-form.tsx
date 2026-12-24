@@ -88,6 +88,7 @@ function toInput(
       value: o.value,
       units: o.units.trim() === "" ? null : o.units,
       unit_price: o.unit_price.trim() === "" ? null : o.unit_price,
+      published_return: o.published_return.trim() === "" ? null : o.published_return,
     })),
     ticked_checks: ticked,
   };
@@ -179,6 +180,7 @@ function SuperStatementForm({
       units: o.units ?? "",
       unit_price: o.unit_price ?? "",
       value: o.value,
+      published_return: o.published_return ?? "",
     })),
   );
   // A tick answers the message it was given for; `true` is a tick saved with the statement.
@@ -419,6 +421,21 @@ function SuperStatementForm({
               />
               <FieldMessage error={save.error} field={`options.${i}.value`} />
             </label>
+            <label className="flex flex-col gap-1 text-sm">
+              Published return (%, optional)
+              <input
+                className={`${inputClass} text-right font-mono`}
+                inputMode="decimal"
+                placeholder="e.g. 8.5 or -3.25"
+                value={o.published_return}
+                aria-label={`Option ${i + 1} published return`}
+                onChange={(e) => setOption(i, { published_return: e.target.value })}
+              />
+              <span className="text-xs text-muted-foreground">
+                The fund's stated 1-year return for this option. Leave blank when not stated.
+              </span>
+              <FieldMessage error={save.error} field={`options.${i}.published_return`} />
+            </label>
             {reader.markOption(i)}
             <Button
               type="button"
@@ -440,7 +457,7 @@ function SuperStatementForm({
           variant="outline"
           className="w-fit"
           onClick={() => {
-            setOptions((list) => [...list, { name: "", units: "", unit_price: "", value: "" }]);
+            setOptions((list) => [...list, { name: "", units: "", unit_price: "", value: "", published_return: "" }]);
             reader.optionsChanged();
           }}
         >

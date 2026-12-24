@@ -27,6 +27,7 @@ from finance360.core.models.audit import AuditEvent
 from finance360.core.models.super_statement import SuperStatement, SuperStatementOption
 from finance360.core.models.valuation import Valuation
 from finance360.core.money import Money
+from finance360.core.rate import Rate
 
 CTX = AuditContext("owner", "owner", "api")
 TODAY = date(2026, 10, 17)
@@ -159,6 +160,77 @@ def test_a_correction_supersedes_the_statement_and_corrects_its_valuation(
         old_valuation = s.get(Valuation, first_valuation)
         assert old_valuation is not None
         assert old_valuation.superseded_by_id == live[0].id  # superseded with the statement
+
+
+def test_published_returns_are_stored_exactly_and_a_correction_supersedes_them(
+    session_factory: sessionmaker[Session],
+) -> None:
+    def options(growth: str | None) -> list[OptionLineInput]:
+        return [
+            OptionLineInput("Growth", "700.00", published_return=growth),
+            OptionLineInput("Balanced", "520.01", published_return="-3.2501"),
+            OptionLineInput("Cash", "0.00"),
+        ]
+
+    with session_factory.begin() as s:
+        account = _account(s)
+        first = svc.create_super_statement(
+            s, CTX, account, _rich(options=options("8.5")), today=TODAY
+        )
+        first_id = first.id
+        # Exact parts per million; a blank is not stated (NULL), never zero.
+        assert [o.published_return_ppm for o in first.options] == [85_000, -32_501, None]
+        # A changed return is a correction: the old line keeps its figure, the new carries its own.
+        second = svc.correct_super_statement(
+            s, CTX, first_id, _rich(options=options("-1.25")), today=TODAY
+        )
+        s.flush()
+        old = s.get(SuperStatement, first_id)
+        assert old is not None and old.superseded_by_id == second.id
+        assert [o.published_return_ppm for o in old.options] == [85_000, -32_501, None]
+        assert [o.published_return_ppm for o in second.options] == [-12_500, -32_501, None]
+        # The same figures again change nothing; the audit snapshot carries the return.
+        assert (
+            svc.correct_super_statement(
+                s, CTX, second.id, _rich(options=options("-1.25")), today=TODAY
+            ).id
+            == second.id
+        )
+        latest = svc.list_super_years(s, account_id=account)[0]
+        assert [(o.name, o.published_return) for o in latest.options] == [
+            ("Growth", Rate(-12_500)),
+            ("Balanced", Rate(-32_501)),
+            ("Cash", None),
+        ]
+        event = s.scalars(
+            select(AuditEvent).where(AuditEvent.action == "supersede").order_by(AuditEvent.id)
+        ).all()[-1]
+        assert [o["published_return_ppm"] for o in (event.after or {})["options"]] == [
+            -12_500,
+            -32_501,
+            None,
+        ]
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("8.12345", "At most 4 decimal places."),
+        ("-100", "Enter a return above -100% and at most 100%."),
+        ("100.5", "Enter a return above -100% and at most 100%."),
+        ("lots", "Enter a percent, e.g. 8.5 or -3.25."),
+    ],
+)
+def test_a_bad_published_return_is_refused_against_its_own_field(
+    session_factory: sessionmaker[Session], text: str, message: str
+) -> None:
+    with session_factory.begin() as s:
+        account = _account(s)
+        bad = _rich(options=[OptionLineInput("Growth", "1220.01", published_return=text)])
+        with pytest.raises(ValidationError) as caught:
+            svc.create_super_statement(s, CTX, account, bad, today=TODAY)
+        assert _fields(caught) == {"options.0.published_return": message}
+        assert s.scalar(select(func.count()).select_from(SuperStatement)) == 0
 
 
 def test_a_correction_that_changes_nothing_writes_nothing(
@@ -427,7 +499,11 @@ def test_the_database_keeps_statements_and_lines_append_only_and_integer(
             "UPDATE super_statement SET closing_minor = 1",
             "DELETE FROM super_statement_option",
             "UPDATE super_statement_option SET name = 'x'",
-            "INSERT INTO super_statement_option VALUES (99, :sid, 9, 'F', 1, 1, 1.5)",
+            (
+                "INSERT INTO super_statement_option "
+                "(id, statement_id, position, name, units, unit_price, value_minor) "
+                "VALUES (99, :sid, 9, 'F', 1, 1, 1.5)"
+            ),
         ):
             with pytest.raises(DBAPIError):
                 s.execute(text(sql), {"sid": statement_id} if ":sid" in sql else {})

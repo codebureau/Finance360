@@ -1,11 +1,11 @@
 import type { CategoricalPalette } from "@/lib/chart-palette";
 import { colourOf } from "@/lib/charts/share";
 import { escapeHtml } from "@/lib/history-chart";
-import { percentText, yearName, type SuperReturns } from "@/lib/super-returns";
+import { optionMixText, percentText, yearName, type SuperReturns } from "@/lib/super-returns";
 
 /**
  * A dot chart of a super Account's returns (ADR-0040 section 6): one column per financial year,
- * oldest on the left, on one percentage axis. The Own return is a circle, the Plan return a
+ * oldest on the left, on one percentage axis. The Own return is a circle, the Option-mix return a triangle, the Plan return a
  * diamond (so the two are told apart by shape and by the legend, never by colour alone), and the
  * Plan return is also a dashed reference line, since it is one figure for the Account (today's,
  * not each year's). A year with no Own return has no dot; the figures table says why. Pure, so it
@@ -14,6 +14,7 @@ import { percentText, yearName, type SuperReturns } from "@/lib/super-returns";
  */
 
 export const OWN_NAME = "Own return";
+export const OPTION_MIX_NAME = "Option-mix return";
 export const PLAN_NAME = "Plan return";
 
 /** Whole ppm to percent, for plotting only. */
@@ -29,6 +30,7 @@ export function buildSuperReturnsOption(data: SuperReturns, pal: CategoricalPale
   const planPpm = data.plan_return.status === "ok" ? (data.plan_return.rate?.ppm ?? null) : null;
   const own = colourOf({ token: 0 }, pal);
   const plan = colourOf({ token: 1 }, pal);
+  const mix = colourOf({ token: 2 }, pal);
   return {
     animation: false,
     textStyle: { color: pal.text },
@@ -45,6 +47,7 @@ export function buildSuperReturnsOption(data: SuperReturns, pal: CategoricalPale
         return [
           `<strong>${escapeHtml(yearName(y.financial_year))}</strong>`,
           `${OWN_NAME}: ${escapeHtml(y.own_return.ppm === null ? "not worked out" : percentText(y.own_return.ppm))}`,
+          `${OPTION_MIX_NAME}: ${escapeHtml(optionMixText(y.option_mix_return))}`,
           ...(planPpm === null ? [] : [`${PLAN_NAME}: ${escapeHtml(percentText(planPpm))}`]),
         ].join("<br/>");
       },
@@ -83,6 +86,25 @@ export function buildSuperReturnsOption(data: SuperReturns, pal: CategoricalPale
         },
       },
       {
+        name: OPTION_MIX_NAME,
+        type: "line" as const,
+        symbol: "triangle",
+        symbolSize: 12,
+        lineStyle: { width: 0 },
+        itemStyle: { color: mix.color, opacity: mix.opacity },
+        data: years.map((y) => (y.option_mix_return.ppm === null ? null : plot(y.option_mix_return.ppm))),
+        label: {
+          show: true,
+          position: "bottom" as const,
+          color: pal.text,
+          fontSize: 11,
+          formatter: (p: { dataIndex: number }) => {
+            const ppm = years[p.dataIndex].option_mix_return.ppm;
+            return ppm === null ? "" : percentText(ppm);
+          },
+        },
+      },
+      {
         name: PLAN_NAME,
         type: "line" as const,
         symbol: "diamond",
@@ -106,5 +128,5 @@ export function buildSuperReturnsOption(data: SuperReturns, pal: CategoricalPale
 }
 
 export function superReturnsChartLabel(data: SuperReturns, headline?: string | null): string {
-  return `Dot chart of the Own return and the Plan return for ${data.account_name}, one column per financial year. ${headline ? `${headline} ` : ""}The figures are under Show figures.`;
+  return `Dot chart of the Own return, the Option-mix return and the Plan return for ${data.account_name}, one column per financial year. ${headline ? `${headline} ` : ""}The figures are under Show figures.`;
 }

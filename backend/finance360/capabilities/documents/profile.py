@@ -23,7 +23,7 @@ from finance360.core.figures import has_identifier_run
 
 TYPES = ("money", "fy", "text", "date")
 #: What a table column's cells can be (ADR-0034 section 2).
-COLUMN_TYPES = ("text", "money", "decimal", "percent")
+COLUMN_TYPES = ("text", "money", "decimal", "percent", "signed_percent")
 #: The most rows a table reads and the most columns a table may have (ADR-0034 section 1).
 MAX_ROWS = 100
 MAX_COLUMNS = 12
